@@ -16,7 +16,9 @@ using their own credential store. Pass replacement tokens via
   Connector RS256 signature, issuer, audience, lifetime, Teams endorsement,
   and signed service URL, then checks the configured bot and tenant. Do not
   route unverified requests to a simulator endpoint.
-- Apply host access rules before using `Chat` and `Turn`. Modern thread sends
+- Apply host access rules before using `Chat` and `Turn`. A top-level Teams
+  message is a main-chat event for policy, even if it starts a reply chain. Its
+  replies stay anchored to that chain. Modern thread sends
   use the authenticated containing chat/channel ID and explicitly supplied
   reply-chain root; missing or ambiguous scope is not silently redirected.
   Some legacy, meeting, and targeted/private activities are deliberately

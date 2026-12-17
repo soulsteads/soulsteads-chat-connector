@@ -1,5 +1,5 @@
 //! Explicit provider-bound Teams prompts; nothing is executed here.
-use super::{ChatContext, Teams, TeamsSigningKeys, controls};
+use super::{Teams, TeamsSigningKeys, controls};
 use crate::{
     Error, Message,
     access::{AccessPolicy, Interaction},
@@ -128,15 +128,14 @@ impl Teams {
         pending: &TeamsPendingControl,
         policy: &AccessPolicy<'_>,
     ) -> Result<Option<TeamsSelection>, Error> {
-        let legacy = self.route(&pending.origin)?;
+        let (_, reply_chain) = self.route(&pending.origin)?;
         if event["recipient"]["isTargeted"] == true {
             return Ok(None);
         }
         // A confirmed native prompt ID anchors the selection. For modern
         // Teams, reject a callback claiming a different reply chain rather
         // than trusting it as a correction to the stored route.
-        if !legacy
-            && let ChatContext::Thread(original) = pending.origin.context()
+        if let Some(original) = reply_chain
             && event["channelData"]["replyChain"]["id"].as_str() != Some(original)
         {
             return Ok(None);
@@ -154,7 +153,7 @@ impl Teams {
             bot: &self.bot,
             tenant: &self.tenant,
             conversation: pending.origin.conversation_id(),
-            thread: pending.origin.thread_id(),
+            thread: reply_chain.or(pending.origin.thread_id()),
             actor: pending.origin.sender_id(),
             provider_prompt: &pending.post,
             correlation: &pending.correlation,

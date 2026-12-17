@@ -126,6 +126,11 @@ enum Destination {
         connector: std::sync::Arc<()>,
         legacy_route: bool,
     },
+    #[cfg(feature = "teams")]
+    TeamsReplyChain {
+        connector: std::sync::Arc<()>,
+        root: String,
+    },
     #[cfg(feature = "web")]
     Web {
         session: std::sync::Arc<()>,
@@ -200,7 +205,7 @@ impl Message {
         ))]
         match self.destination.as_ref() {
             #[cfg(feature = "teams")]
-            Destination::Teams { .. } => None,
+            Destination::Teams { .. } | Destination::TeamsReplyChain { .. } => None,
             #[cfg(feature = "web")]
             Destination::Web { attachment, .. } => attachment.as_ref().map(Attachment::info),
             #[cfg(feature = "telegram")]
