@@ -48,7 +48,9 @@ a room name or URL typed in chat. Your app owns sender and room admission,
 deduplication, queueing, and what the agent does with a message.
 
 The crate isn't on crates.io yet. Add it from Git and enable only the
-providers you use. For example, add this to your app's `Cargo.toml`:
+providers you use. **Your app needs no Slack, Discord, Telegram, or other chat SDK.** Provider clients, payloads, and formatting stay in this crate. Set up each provider you enable, then keep agent-facing delivery on `Chat` and the shared `Message` and `Turn` types. Your app still owns authentication, network hosting, and action permissions.
+
+For example, add this to your app's `Cargo.toml`:
 
 ```toml
 [dependencies]
