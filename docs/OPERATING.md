@@ -22,7 +22,7 @@ them at runtime. Your app decides which people and conversations may invoke it.
    routing data. For example, a handler can check both the sender and the
    conversation before letting its bot respond:
    ```rust
-   use soulsteads_chat::{Error, Message, Receipt, Reply};
+   use soulsteads_chat_connector::{Error, Message, Receipt, Reply};
 
    async fn answer(
        connector: &impl Reply,
@@ -70,7 +70,7 @@ cargo clippy --locked --all-features --all-targets -- -D warnings
 cargo test --locked --all-features --all-targets
 cargo check --locked --no-default-features
 cargo package --locked --all-features
-bash scripts/check-consumer.sh target/package/soulsteads-chat-*.crate
+bash scripts/check-consumer.sh target/package/soulsteads-chat-connector-*.crate
 ```
 
 An account-free fixture verifies transport payloads and reply routing, not a

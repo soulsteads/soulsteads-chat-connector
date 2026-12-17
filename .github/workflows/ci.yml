@@ -50,9 +50,9 @@ jobs:
       - run: cargo test --locked --no-default-features --features web --all-targets
       - run: cargo package --locked --all-features
       - name: Verify the packaged crate in a separate Rust app
-        run: bash scripts/check-consumer.sh target/package/soulsteads-chat-*.crate
+        run: bash scripts/check-consumer.sh target/package/soulsteads-chat-connector-*.crate
       - name: Verify private Git dependency in a fresh Rust app
-        if: github.repository == 'soulsteads/soulsteads-chat' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
+        if: github.repository_id == '1500199827' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
         env:
           CHAT_READ_TOKEN: ${{ github.token }}
           CHAT_REV: ${{ github.event.pull_request.head.sha || github.sha }}

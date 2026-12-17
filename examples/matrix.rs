@@ -1,4 +1,4 @@
-use soulsteads_chat::{Reply, matrix::Matrix};
+use soulsteads_chat_connector::{Reply, matrix::Matrix};
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {

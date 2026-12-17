@@ -1,6 +1,6 @@
 # Web chat provider API
 
-Enable the `web` feature to use `soulsteads_chat::web::WebChat` inside an
+Enable the `web` feature to use `soulsteads_chat_connector::web::WebChat` inside an
 existing application such as Agent Messaging. The crate provides a bounded,
 in-memory chat transport and transcript projection. It does not serve HTTP,
 ship a frontend, or create a workspace.

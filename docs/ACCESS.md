@@ -6,7 +6,7 @@ host decide whether the sender may run the requested action. Keep an
 unrelated bots or workspaces. The rules match provider IDs, not display names.
 
 ```rust
-use soulsteads_chat::{
+use soulsteads_chat_connector::{
     Provider,
     access::{AccessPolicy, AccessRule, ContextScope, Interaction, SenderScope},
 };

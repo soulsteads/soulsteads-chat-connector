@@ -4,8 +4,8 @@ After your app admits a message, bind its connector and the original event
 to a single turn. Give it updates from your agent, not platform API calls:
 
 ```rust
-use soulsteads_chat::{AgentEvent, Chat, Error, Message, ToolDisplay, ToolUpdate, Turn};
-use soulsteads_chat::format::ToolStatus;
+use soulsteads_chat_connector::{AgentEvent, Chat, Error, Message, ToolDisplay, ToolUpdate, Turn};
+use soulsteads_chat_connector::format::ToolStatus;
 
 async fn present(chat: &dyn Chat, event: &Message, answer: &str) -> Result<(), Error> {
     let mut turn = Turn::new(chat, event, ToolDisplay::default());

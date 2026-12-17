@@ -1,6 +1,6 @@
 # Format outbound replies
 
-Soulsteads Chat's normal `Reply::reply` uses the existing plain-text path.
+Soulsteads Chat Connector's normal `Reply::reply` uses the existing plain-text path.
 Call `Chat::respond(&message, agent_text)` to translate Markdown automatically.
 For a preview without sending, use `format::render(message.provider(), agent_text)`.
 

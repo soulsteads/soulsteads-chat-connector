@@ -7,7 +7,7 @@ use axum::{
     response::{IntoResponse, Response},
     routing::get,
 };
-use soulsteads_chat::{Error, Message, Reply, whatsapp::WhatsApp};
+use soulsteads_chat_connector::{Error, Message, Reply, whatsapp::WhatsApp};
 use std::{
     collections::{HashMap, HashSet, VecDeque},
     sync::{Arc, Mutex},

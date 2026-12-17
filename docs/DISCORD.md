@@ -22,7 +22,7 @@ Use the managed listener to receive normalized messages. It handles heartbeats
 and tries to resume a disconnected session with bounded backoff.
 
 ```rust,no_run
-use soulsteads_chat::{Reply, discord::{Discord, ListenerEvent, Scope}};
+use soulsteads_chat_connector::{Reply, discord::{Discord, ListenerEvent, Scope}};
 
 async fn serve(
     discord: &Discord,

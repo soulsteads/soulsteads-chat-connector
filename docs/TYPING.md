@@ -1,7 +1,7 @@
 # Typing indicators
 
 Call `connector.indicate_typing(&message).await` after your app admits an
-incoming message. Import `soulsteads_chat::Chat` for this shared API.
+incoming message. Import `soulsteads_chat_connector::Chat` for this shared API.
 This sends one ephemeral signal at its original destination, not a chat
 message. It does not start a timer, retry, or use a broader destination as a
 fallback. If your app renews a signal, stop on completion and honor rate limits.

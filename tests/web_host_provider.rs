@@ -1,7 +1,7 @@
 //! Exercise the packaged API from a host with its own room/thread selection.
 //! No router, web service, UI, or model is supplied by the crate here.
 
-use soulsteads_chat::{
+use soulsteads_chat_connector::{
     Attachment, AttachmentChat, Chat, ChatContext, Error, Message, Provider,
     access::{AccessPolicy, AccessRule, ContextScope, Interaction, SenderScope},
     web::WebChat,
@@ -97,7 +97,7 @@ async fn host_owns_admission_and_provider_preserves_the_selected_chat() {
 
 #[tokio::test]
 async fn host_command_picker_and_dispatch_share_the_registered_names_and_permissions() {
-    use soulsteads_chat::commands::{CommandCatalog, CommandSpec};
+    use soulsteads_chat_connector::commands::{CommandCatalog, CommandSpec};
 
     let commands = [CommandSpec {
         name: "reasoning",

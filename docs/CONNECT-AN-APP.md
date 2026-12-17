@@ -1,45 +1,141 @@
 # Connect a Rust app
 
-Choose the Cargo feature for the connector you run. The app configures its
-credentials and approves which sender and conversation IDs can use it.
-After a connector yields an approved message, use the same operations for
-every provider. For a full run with repeated tool updates and one final reply,
-use [the turn API](TURNS.md).
+Use Soulsteads Chat Connector to receive and reply across chat providers. You don't need
+an agent framework, a provider SDK in your app, or any other Soulsteads service.
+
+## 1. Add the crate
+
+This example uses the `web` feature for a local, in-process round trip. Change
+the feature to your provider when you're ready: `telegram`, `slack`,
+`discord`, `mattermost`, `matrix`, or `whatsapp`. You can enable more than one.
+
+```toml
+[dependencies]
+soulsteads-chat-connector = { git = "https://github.com/soulsteads/soulsteads-chat-connector", default-features = false, features = ["web"] }
+tokio = { version = "1", features = ["macros", "rt"] }
+```
+
+The Git repository is private. If Git can access it but Cargo can't, run
+`CARGO_NET_GIT_FETCH_WITH_CLI=true cargo build` to use your normal Git
+authentication. For reproducible builds, add `rev` with a reviewed commit SHA.
+Don't put Git or chat credentials in `Cargo.toml`.
+
+## 2. Try a complete reply flow
+
+Paste this into `src/main.rs` and run `cargo run`. It creates an app-owned
+room, admits only a known sender, and posts one Markdown reply. No keys,
+server, or environment variables are needed.
 
 ```rust
-use soulsteads_chat::{Chat, Error, Message, TypingOutcome, format::{ToolPreview, ToolStatus}};
+use soulsteads_chat_connector::{
+    Chat, Provider,
+    access::{AccessPolicy, AccessRule, ContextScope, Interaction, SenderScope},
+    web::WebChat,
+};
 
-async fn reply_to_agent_output(
-    chat: &dyn Chat,
-    message: &Message,
-    agent_text: &str,
-) -> Result<(), Error> {
-    // Typing is optional and never posts a substitute chat message.
-    match chat.indicate_typing(message).await {
-        Ok(TypingOutcome::Sent | TypingOutcome::Unsupported) => {}
-        Err(error) => eprintln!("Could not indicate typing: {error}"),
+#[tokio::main(flavor = "current_thread")]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let (chat, mut inbox) = WebChat::new("support")?;
+    let rules = [AccessRule {
+        provider: Provider::Web,
+        conversation: "support",
+        context: ContextScope::Main,
+        sender: SenderScope::Exact("local-user"),
+        interaction: Interaction::Text,
+    }];
+    let policy = AccessPolicy::new(&rules);
+
+    // In production, your web app supplies this ID from its authenticated session.
+    chat.submit("local-user", "ping")?;
+    let event = inbox.recv().await.expect("local message was queued");
+    if policy.allows(&event, Interaction::Text) {
+        let receipt = chat.respond_in_context(&event, "**Pong!**").await?;
+        println!("Reply accepted: {}", receipt.message_id);
     }
 
-    chat.show_tool(message, "exec_command", ToolStatus::Completed, ToolPreview {
-        // Supply only command text safe for the conversation.
-        command: Some("cargo test --locked"),
-        ..ToolPreview::default()
-    }).await?;
-    chat.respond(message, agent_text).await?;
+    for row in chat.snapshot_after(0)?.messages {
+        println!("{row:?}");
+    }
     Ok(())
 }
 ```
 
-`respond` translates the agent's Markdown for the message's original chat
-app. It does not execute HTML, replay an uncertain delivery, or invent a
-destination. `show_tool` uses the same icons and status labels across apps.
-Supply output only when the user should see it. Use the lower-level `Reply`
-interface if you intentionally don't want the Markdown translator.
+`WebChat` is a provider, not a web server. Your app owns login, HTTP, and
+browser rendering. See the [Web provider API](WEB.md) before exposing it to browsers.
 
-[Discord's managed listener](DISCORD.md) handles Gateway heartbeats and
-resume. The app sees a normal message or an explicit gap, not a WebSocket
-packet. Other providers use the setup guides for their own inbound delivery.
-See [formatting](FORMATTING.md) and [typing](TYPING.md) for provider limits.
+## 3. Connect a real provider
 
-Use [`AttachmentChat`](ATTACHMENTS.md) when your handler also needs to receive
-images or files and return artifacts. It includes all `Chat` operations.
+Look up the provider's intake method in its [setup guide](README.md#provider-setup).
+The inbound side varies: Telegram polls, Slack and WhatsApp receive signed
+webhooks, Discord and Mattermost listen on WebSockets, and Matrix syncs.
+Once you have a `Message`, the reply code stays the same.
+
+**Pass credentials at construction.** Resolve secrets in your app and supply
+their values to the provider constructor. For example, with `telegram` enabled:
+
+```rust
+use soulsteads_chat_connector::{Error, telegram::Telegram};
+
+fn telegram_from_secret(bot_token: String) -> Result<Telegram, Error> {
+    Telegram::new(bot_token)
+}
+```
+
+The crate doesn't load `.env` or discover credentials. The host app owns
+configuration, secure storage, and refresh or connector replacement. Keep
+`.env` in local test/example tooling, not in the integration contract. Follow
+the provider guide for any extra credentials and IDs it requires.
+
+## Pick the right API
+
+| API | What it does |
+| --- | --- |
+| `Message` | Carries the incoming text, IDs, context and original reply destination. Keep it with the connector that received it. |
+| `Chat::respond_in_context` | Translates Markdown and answers on the same surface: main chat stays main, an established thread stays in that thread. |
+| `Chat::respond` | Uses provider-default routing, which can start a reply thread on a main-chat event. `Reply::reply` is for plain text. |
+| `Chat::indicate_typing` | Sends a native typing signal when supported. It doesn't post a message as a fallback. |
+| `Turn` | Takes agent events and formats, groups, and updates tool notices. See [agent turns](TURNS.md). |
+| `AttachmentChat` | Downloads incoming files and uploads replies with artifacts. See [attachments](ATTACHMENTS.md). |
+| `AccessPolicy` | Checks positive grants for one installation after intake authentication. See [rooms and interactions](ACCESS.md). |
+
+## Use typed provider and tool kinds
+
+Use `Provider` to identify chat platforms in policies and logs. For replies,
+use `event.provider()` or the connector that delivered the message, not a
+platform name supplied by the user. `Provider` is non-exhaustive, so include
+a fallback if you match it in your app.
+
+Use `format::ToolKind` for a tool category you already know. If you only have
+a harness's tool name, `ToolKind::from_name` maps recognized names and uses
+`Other` for unknown ones. The category is for display, not authorization.
+
+```rust
+use soulsteads_chat_connector::{
+    Provider,
+    format::{ToolKind, ToolPreview, ToolStatus, tool_notice},
+};
+
+let notice = tool_notice(
+    Provider::Web,
+    ToolKind::Terminal,
+    ToolStatus::Completed,
+    ToolPreview::default(), // No command arguments or output.
+);
+println!("{}", notice.plain());
+assert_eq!(ToolKind::from_name("exec_command"), ToolKind::Terminal);
+```
+
+Use `Chat::show_tool` or `Turn` when you're passing through harness tool names
+and want the library to translate and deliver the notice for you.
+
+## Handle permissions and delivery
+
+A webhook signature or provider connection authenticates delivery, not the
+sender's authority to invoke your app. Check the actual sender, room, context,
+and operation before starting work or downloading a file. Keep commands and
+approvals separately authorized. Pass only information the current conversation
+may see to the [tool formatter](FORMATTING.md); don't pass secrets or raw logs.
+
+A `Receipt` means the provider returned a message ID, not that somebody saw it.
+If delivery is uncertain, reconcile it before retrying. For queueing,
+deduplication, and restart behavior, see [Running a connector](OPERATING.md).

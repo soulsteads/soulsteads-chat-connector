@@ -7,7 +7,7 @@ use axum::{
     routing::{get, post},
 };
 use serde_json::{Value, json};
-use soulsteads_chat::{
+use soulsteads_chat_connector::{
     Provider,
     access::{AccessPolicy, AccessRule, ContextScope, Interaction, SenderScope},
     web::{WebApprovalChoice, WebChat, WebPendingApproval},

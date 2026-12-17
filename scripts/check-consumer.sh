@@ -3,7 +3,7 @@
 set -euo pipefail
 
 if [[ $# != 1 || ! -f "$1" ]]; then
-    echo "Usage: bash scripts/check-consumer.sh target/package/soulsteads-chat-<version>.crate" >&2
+    echo "Usage: bash scripts/check-consumer.sh target/package/soulsteads-chat-connector-<version>.crate" >&2
     exit 2
 fi
 
@@ -27,21 +27,21 @@ edition = "2024"
 publish = false
 
 [dependencies]
-soulsteads-chat = { path = "../crate", default-features = false, features = ["telegram", "slack", "discord", "mattermost", "matrix", "whatsapp", "web"] }
+soulsteads-chat-connector = { path = "../crate", default-features = false, features = ["telegram", "slack", "discord", "mattermost", "matrix", "whatsapp", "web"] }
 TOML
 cat > "$boundary/src/lib.rs" <<'RS'
-use soulsteads_chat::{Chat, Error, Message, Receipt, Turn, AgentEvent, ToolDisplay};
+use soulsteads_chat_connector::{Chat, Error, Message, Receipt, Turn, AgentEvent, ToolDisplay};
 use std::sync::Arc;
 
 pub fn require_all_adapters_to_implement_the_shared_api() {
     fn check<T: Chat>() {}
-    check::<soulsteads_chat::telegram::Telegram>();
-    check::<soulsteads_chat::slack::Slack>();
-    check::<soulsteads_chat::discord::Discord>();
-    check::<soulsteads_chat::mattermost::Mattermost>();
-    check::<soulsteads_chat::matrix::Matrix>();
-    check::<soulsteads_chat::whatsapp::WhatsApp>();
-    check::<soulsteads_chat::web::WebChat>();
+    check::<soulsteads_chat_connector::telegram::Telegram>();
+    check::<soulsteads_chat_connector::slack::Slack>();
+    check::<soulsteads_chat_connector::discord::Discord>();
+    check::<soulsteads_chat_connector::mattermost::Mattermost>();
+    check::<soulsteads_chat_connector::matrix::Matrix>();
+    check::<soulsteads_chat_connector::whatsapp::WhatsApp>();
+    check::<soulsteads_chat_connector::web::WebChat>();
 }
 
 pub async fn relay(chat: Arc<dyn Chat>, original: &Message, reply: &str) -> Result<Receipt, Error> {
@@ -57,11 +57,11 @@ RS
 cp "$crate/Cargo.lock" "$boundary/Cargo.lock"
 cargo check --offline --manifest-path "$boundary/Cargo.toml"
 dependency_tree="$(cargo tree --offline --locked --manifest-path "$boundary/Cargo.toml" --edges normal --depth 1 --prefix none --format '{p}')"
-if ! awk 'NR == 2 && $1 == "soulsteads-chat" { found = 1 } END { exit !(NR == 2 && found) }' <<< "$dependency_tree"; then
+if ! awk 'NR == 2 && $1 == "soulsteads-chat-connector" { found = 1 } END { exit !(NR == 2 && found) }' <<< "$dependency_tree"; then
     printf 'Unexpected direct consumer dependencies:\n%s\n' "$dependency_tree" >&2
     exit 1
 fi
-printf 'All seven adapters implement Chat; only soulsteads-chat is a direct dependency.\n'
+printf 'All seven adapters implement Chat; only soulsteads-chat-connector is a direct dependency.\n'
 
 cat > "$consumer/Cargo.toml" <<'TOML'
 [package]
@@ -71,7 +71,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
-soulsteads-chat = { path = "../crate", default-features = false, features = ["telegram", "slack", "discord", "mattermost", "matrix", "whatsapp", "web"] }
+soulsteads-chat-connector = { path = "../crate", default-features = false, features = ["telegram", "slack", "discord", "mattermost", "matrix", "whatsapp", "web"] }
 axum = "0.8"
 tokio = { version = "1", features = ["macros", "net", "rt", "sync"] }
 

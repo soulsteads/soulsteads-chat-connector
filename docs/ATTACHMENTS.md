@@ -5,7 +5,7 @@ chat app and pass the connector that admitted the message into your handler.
 If you only need text, the existing `Chat` and `Reply` APIs are unchanged.
 
 ```rust
-use soulsteads_chat::{Attachment, AttachmentChat, Error, Message};
+use soulsteads_chat_connector::{Attachment, AttachmentChat, Error, Message};
 
 async fn reply_with_report(
     chat: &dyn AttachmentChat,

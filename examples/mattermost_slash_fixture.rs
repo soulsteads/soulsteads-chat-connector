@@ -1,6 +1,6 @@
 //! Disposable stdin/stdout fixture for testing an official Mattermost client.
 //! This is not an HTTP server, and it never calls a model or executes a command.
-use soulsteads_chat::{
+use soulsteads_chat_connector::{
     Provider,
     access::{AccessPolicy, AccessRule, ContextScope, Interaction, SenderScope},
     commands::{CommandCatalog, CommandSpec},
