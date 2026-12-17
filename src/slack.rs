@@ -931,6 +931,65 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn automatic_turn_keeps_slack_main_and_thread_posts_in_the_source_context() {
+        use crate::{AgentEvent, ToolDisplay, ToolUpdate, Turn, format::ToolStatus};
+
+        for expected_thread in [None, Some("168000.0001")] {
+            let (origin, calls) = server(vec![
+                (
+                    200,
+                    "",
+                    json!({"ok":true,"channel":"C40","ts":"168000.0003"}).to_string(),
+                ),
+                (
+                    200,
+                    "",
+                    json!({"ok":true,"channel":"C40","ts":"168000.0003"}).to_string(),
+                ),
+                (
+                    200,
+                    "",
+                    json!({"ok":true,"channel":"C40","ts":"168000.0004"}).to_string(),
+                ),
+            ]);
+            let mut bot = Slack::new("xoxb-test", "test-signing-key", "T10", "A20").unwrap();
+            bot.origin = origin;
+            let mut payload = fixture();
+            if expected_thread.is_none() {
+                payload["event"]
+                    .as_object_mut()
+                    .unwrap()
+                    .remove("thread_ts");
+            }
+            let Ingress::Message(incoming) = event(&bot, payload).unwrap() else {
+                panic!("missing signed message");
+            };
+            let mut turn = Turn::new(&bot, &incoming, ToolDisplay::default());
+            for status in [ToolStatus::Running, ToolStatus::Completed] {
+                turn.handle(AgentEvent::Tool(ToolUpdate::new(
+                    "1",
+                    "exec_command",
+                    status,
+                )))
+                .await
+                .unwrap();
+            }
+            turn.handle(AgentEvent::Final("**Ready**")).await.unwrap();
+            let activity = calls.recv().unwrap();
+            let update = calls.recv().unwrap();
+            let reply = calls.recv().unwrap();
+            for post in [activity, reply] {
+                assert!(post.request.starts_with("POST /api/chat.postMessage "));
+                assert_eq!(post.body["thread_ts"].as_str(), expected_thread);
+            }
+            assert!(update.request.starts_with("POST /api/chat.update "));
+            assert_eq!(update.body["ts"], "168000.0003");
+            assert!(update.body.get("thread_ts").is_none());
+            assert!(calls.try_recv().is_err());
+        }
+    }
+
+    #[tokio::test]
     async fn signed_message_replies_to_root_and_checks_installation() {
         let (url, calls) = server(vec![(
             200,

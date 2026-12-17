@@ -278,6 +278,11 @@ impl Reply for Mattermost {
         if !valid_id(post) {
             return Err(Error::Payload);
         }
+        let expected_root = match to.context() {
+            crate::ChatContext::Main => "",
+            crate::ChatContext::Thread(_) => root.as_str(),
+            crate::ChatContext::Unknown => return Err(Error::WrongDestination),
+        };
         // PatchPost updates only the text; it does not replace the reply's
         // root, props or attachments. The renderer already neutralizes tags.
         let result = http::body_json(
@@ -289,7 +294,7 @@ impl Reply for Mattermost {
         .await?;
         if id(&result["id"]) != Some(post)
             || id(&result["channel_id"]) != Some(channel)
-            || id(&result["root_id"]) != Some(root)
+            || result["root_id"].as_str() != Some(expected_root)
         {
             return Err(Error::Payload);
         }

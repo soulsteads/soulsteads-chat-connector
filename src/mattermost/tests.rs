@@ -588,3 +588,58 @@ async fn mattermost_approval_gateway_pins_issued_prompt_and_rechecks_exact_human
         .await
         .unwrap();
 }
+
+#[tokio::test]
+async fn automatic_turn_keeps_mattermost_main_and_thread_posts_in_the_source_context() {
+    use crate::{
+        AgentEvent, ToolDisplay, ToolUpdate, Turn, format::ToolStatus, test_support::server,
+    };
+
+    for root in ["", ROOT] {
+        let (url, calls) = server(vec![
+            (
+                201,
+                "",
+                json!({"id":REPLY,"channel_id":CHANNEL,"root_id":root}).to_string(),
+            ),
+            (
+                200,
+                "",
+                json!({"id":REPLY,"channel_id":CHANNEL,"root_id":root}).to_string(),
+            ),
+            (
+                201,
+                "",
+                json!({"id":"ffffffffffffffffffffffffff","channel_id":CHANNEL,"root_id":root})
+                    .to_string(),
+            ),
+        ]);
+        let bot = Mattermost::new(&url, TOKEN, BOT).unwrap();
+        let event = posted(&envelope(post(root)), bot.api.as_str(), BOT).unwrap();
+        let mut turn = Turn::new(&bot, &event, ToolDisplay::default());
+        for status in [ToolStatus::Running, ToolStatus::Completed] {
+            turn.handle(AgentEvent::Tool(ToolUpdate::new(
+                "1",
+                "exec_command",
+                status,
+            )))
+            .await
+            .unwrap();
+        }
+        turn.handle(AgentEvent::Final("**Ready**")).await.unwrap();
+        let activity = calls.recv().unwrap();
+        let update = calls.recv().unwrap();
+        let reply = calls.recv().unwrap();
+        for post in [activity, reply] {
+            assert!(post.request.starts_with("POST /api/v4/posts?"));
+            assert_eq!(post.body["root_id"], root);
+        }
+        assert!(
+            update
+                .request
+                .starts_with(&format!("PUT /api/v4/posts/{REPLY}/patch "))
+        );
+        assert!(update.body.get("root_id").is_none());
+        assert!(calls.try_recv().is_err());
+    }
+}
