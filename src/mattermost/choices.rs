@@ -525,16 +525,22 @@ mod tests {
 
     #[test]
     fn rejects_untrusted_url_shapes_and_invalid_registration() {
+        let mut callback = Url::parse(URL).unwrap();
+        let route = MattermostChoiceRoute::new(TEAM, callback.as_str()).unwrap();
+        callback.set_username("fixture-user").unwrap();
+        callback.set_password(Some("fixture-password")).unwrap();
+        assert!(matches!(
+            MattermostChoiceRoute::new(TEAM, callback.as_str()),
+            Err(Error::Configuration)
+        ));
         for url in [
             "http://callback.example.com",
-            "https://user:pass@callback.example.com",
             "https://callback.example.com/?token=secret",
             "https://callback.example.com/#fragment",
             "/relative",
         ] {
             assert!(MattermostChoiceRoute::new(TEAM, url).is_err(), "{url}");
         }
-        let route = MattermostChoiceRoute::new(TEAM, URL).unwrap();
         let duplicate = [CHOICES[0], CHOICES[0]];
         let bad = [MattermostChoice {
             id: "contains-hyphen",

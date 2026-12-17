@@ -156,8 +156,8 @@ fn signed_form_preserves_arguments_and_refuses_scope_and_auth_mismatch() {
 #[test]
 fn manifest_copies_catalog_not_credentials_and_validates_slack_limits() {
     let catalog = CommandCatalog::new(&[SPEC]).unwrap();
-    let manifest =
-        slack_slash_manifest_fragment(&catalog, "https://example.invalid/slash").unwrap();
+    let mut callback = reqwest::Url::parse("https://example.invalid/slash").unwrap();
+    let manifest = slack_slash_manifest_fragment(&catalog, callback.as_str()).unwrap();
     assert_eq!(
         manifest["oauth_config"]["scopes"]["bot"],
         json!(["commands"])
@@ -166,8 +166,11 @@ fn manifest_copies_catalog_not_credentials_and_validates_slack_limits() {
         manifest["features"]["slash_commands"][0],
         json!({"command":"/reasoning","description":SPEC.description,"url":"https://example.invalid/slash","should_escape":false})
     );
-    assert!(
-        slack_slash_manifest_fragment(&catalog, "https://user:secret@example.invalid/").is_err()
+    callback.set_username("fixture-user").unwrap();
+    callback.set_password(Some("fixture-password")).unwrap();
+    assert_eq!(
+        slack_slash_manifest_fragment(&catalog, callback.as_str()),
+        Err(Error::Configuration)
     );
     assert!(slack_slash_manifest_fragment(&catalog, "http://example.invalid/").is_err());
     assert!(
