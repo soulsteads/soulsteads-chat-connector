@@ -57,6 +57,8 @@ fn same_installation(a: &Message, b: &Message) -> bool {
     use crate::Destination::*;
     #[allow(unreachable_patterns)]
     match (a.destination.as_ref(), b.destination.as_ref()) {
+        #[cfg(feature = "teams")]
+        (Teams { connector: a, .. }, Teams { connector: b, .. }) => std::sync::Arc::ptr_eq(a, b),
         #[cfg(feature = "telegram")]
         (Telegram { bot: a, .. }, Telegram { bot: b, .. }) => a == b,
         #[cfg(feature = "slack")]

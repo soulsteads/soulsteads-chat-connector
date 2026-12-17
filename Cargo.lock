@@ -1069,10 +1069,12 @@ name = "soulsteads-chat"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "base64 0.22.1",
  "futures-util",
  "hmac",
  "pulldown-cmark",
  "reqwest",
+ "ring",
  "serde",
  "serde_json",
  "sha2",

@@ -9,6 +9,8 @@ description = "Typed incoming messages and thread-safe replies for chat platform
 readme = "README.md"
 
 [features]
+teams = ["formatting", "dep:reqwest", "dep:serde_json", "dep:serde", "dep:ring", "dep:base64"]
+teams-playground = ["teams"]
 default = []
 web = ["formatting", "dep:serde", "dep:tokio"]
 formatting = ["dep:pulldown-cmark", "dep:url"]
@@ -20,6 +22,8 @@ telegram = ["formatting", "dep:reqwest", "reqwest/multipart", "dep:serde_json", 
 slack = ["formatting", "dep:reqwest", "dep:serde_json", "dep:hmac", "dep:sha2"]
 
 [dependencies]
+base64 = { version = "0.22", optional = true }
+ring = { version = "0.17", optional = true }
 serde = { version = "1", features = ["derive"], optional = true }
 pulldown-cmark = { version = "0.13", default-features = false, optional = true }
 url = { version = "2", optional = true }
