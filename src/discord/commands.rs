@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 pub enum GatewayEvent {
     Message(crate::Message),
     ApplicationCommand(ApplicationCommand),
+    ComponentInteraction(super::ComponentInteraction),
     ApprovalReaction(super::DiscordApprovalReaction),
 }
 

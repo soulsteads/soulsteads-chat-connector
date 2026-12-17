@@ -96,3 +96,18 @@ any separate action authorization. Removes, bot reactions, unknown/custom emoji,
 and pre-resume replays are not accepted. A delivery or seeding error may leave a
 visible prompt without an admissible binding; do not retry it automatically.
 No approval decision is executed by the library.
+
+## In-message choices
+
+Use the opt-in guild command Gateway and read `Gateway::next_event` for
+native `ComponentInteraction` events. Authorize and post a
+`DiscordMenuSpec` with up to five buttons or 25 static single-select
+options. Menus stay in the exact channel or thread; a command grant does
+not authorize an approval menu.
+
+Keep the returned `DiscordChoiceMenu` as pending host state. Its
+`authorized_choice` matches the originating actor, guild, physical
+channel, exact bot post and offered value, then rechecks the distinct
+command or approval policy. Call `acknowledge_choice` promptly for a
+private reply before slow work. The host owns expiry, event deduplication
+and an atomic one-time claim; acknowledging a click never executes it.

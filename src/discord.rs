@@ -16,7 +16,12 @@ use tokio_tungstenite::{
 };
 
 mod attachments;
+mod choices;
 mod commands;
+pub use choices::{
+    ChoiceIntent, ComponentInteraction, DiscordChoice, DiscordChoiceMenu, DiscordChoiceStyle,
+    DiscordMenuSpec,
+};
 pub use commands::{ApplicationCommand, GatewayEvent};
 mod listener;
 mod reactions;
@@ -156,7 +161,8 @@ impl Discord {
     }
 
     /// Open a Gateway that additionally exposes application commands from one
-    /// explicitly configured guild. Consume it with Gateway::next_event.
+    /// explicitly configured guild. This also exposes message component clicks.
+    /// Consume it with Gateway::next_event.
     pub async fn connect_with_guild_commands(
         &self,
         scope: Scope,
@@ -179,7 +185,7 @@ impl Discord {
             .await
     }
 
-    /// Opt into application commands and/or approval reactions in one guild.
+    /// Opt into commands/components and/or approval reactions in one guild.
     /// Consume with next_event; reactions never enter next_message.
     pub async fn connect_with_guild_controls(
         &self,
@@ -399,7 +405,9 @@ impl Gateway {
         loop {
             match self.next_event().await? {
                 GatewayEvent::Message(message) => return Ok(message),
-                GatewayEvent::ApplicationCommand(_) | GatewayEvent::ApprovalReaction(_) => continue,
+                GatewayEvent::ApplicationCommand(_)
+                | GatewayEvent::ApprovalReaction(_)
+                | GatewayEvent::ComponentInteraction(_) => continue,
             }
         }
     }
@@ -797,6 +805,10 @@ async fn drive(
                                     commands::parse(&packet["d"], bot_id, guild, &sink.identity)
                                 }) {
                                     sink.send(GatewayEvent::ApplicationCommand(event))?;
+                                } else if let Some(event) = sink.command_guild.as_deref().and_then(|guild| {
+                                    choices::parse(&packet["d"], bot_id, guild, &sink.identity)
+                                }) {
+                                    sink.send(GatewayEvent::ComponentInteraction(event))?;
                                 }
                             }
                             // Historical reactions can have been removed, or the
