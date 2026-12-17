@@ -68,8 +68,9 @@ callback using [`MattermostSlashCommand`](MATTERMOST.md#native-slash-commands).
 The host explicitly registers the menu in Mattermost. A verified callback
 uses the shared catalog and the same channel, actor, and thread rules.
 
-Discord native interaction intake, Slack native command callbacks, and
-provider-specific choice menus are not implemented here yet.
+Mattermost also supports [buttons and static list pickers](MATTERMOST.md#buttons-and-static-list-pickers) on an existing prompt in the exact allowed context.
+
+Discord native interaction intake and Slack native command callbacks are not implemented here yet.
 Slack's classic [slash commands](https://docs.slack.dev/interactivity/implementing-slash-commands/)
 cannot be used in threads. WhatsApp Business and Matrix are not native
 registrations in this crate; a host can opt into admitted text commands

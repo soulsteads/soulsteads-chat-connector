@@ -43,3 +43,32 @@ automatically run a command. Hosts own dispatch, retries, and deduplication.
 For disposable official-client QA, `mattermost_slash_fixture` is a stdin/stdout
 callback helper. It checks one catalog entry against operator-provided fixture
 IDs and returns a fixed test response; it is not a production server.
+
+### Buttons and static list pickers
+
+Use the admitted Mattermost `Message`, a team ID, and an operator-configured
+HTTPS callback endpoint. `MattermostChoiceRoute::new(team_id, callback_url)`
+validates the route. Pass a `MattermostChoiceMenu::Buttons(&choices)` (up to five)
+or `MattermostChoiceMenu::StaticList { label, choices: &choices }` (up to 25)
+to `Mattermost::post_choices`. Each choice has a unique alphanumeric ID and a
+short label. The prompt stays in the main channel or the exact source thread,
+and a choice is only admitted for the original actor with command access in that
+context. This uses interactive attachments, not dynamic channels or user lists,
+and is separate from slash-command registration.
+
+For each prompt, generate 32 independent random bytes with your host's
+cryptographic RNG. Retain the returned `MattermostPendingChoice` privately, keyed
+by its Mattermost post ID. Set a short expiry, and only route the callback through
+a trusted Mattermost network or authenticated reverse proxy. Mattermost sends an
+HTTPS POST with a JSON body; cap reads at 16 KiB. Use the callback post ID only to
+find candidate state, then call `pending.admit(content_type, body, &policy)`.
+The library verifies the nonce in the private integration context and checks
+the exact team, actor, channel, and issued post ID. It returns a registered choice
+with the original stored thread, not any thread claim from the callback. The
+nonce is not a general public webhook signature.
+
+The host atomically claims the pending selection once, checks any additional
+business permission, and owns what happens next. Expired, duplicate, or
+unrecognized actions must not change state. These controls do not grant approval
+or run tools. For a no-op Mattermost acknowledgment, return HTTP 200 with an
+empty JSON object; decide separately how to display the result to the user.

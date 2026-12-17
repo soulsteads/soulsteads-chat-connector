@@ -1,8 +1,13 @@
 //! Mattermost bot transport for authenticated WebSocket posts and REST replies.
 mod attachments;
+mod choices;
 mod slash;
 use crate::{Destination, Error, Message, Provider, Receipt, Reply, check_text, http};
 pub(crate) use attachments::MattermostAttachment;
+pub use choices::{
+    MattermostChoice, MattermostChoiceMenu, MattermostChoiceRoute, MattermostChoiceSelection,
+    MattermostPendingChoice,
+};
 use futures_util::{SinkExt, StreamExt};
 use reqwest::{Url, header::HeaderValue};
 use serde_json::{Value, json};
