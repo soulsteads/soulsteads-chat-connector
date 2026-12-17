@@ -1,6 +1,7 @@
 """Exercise the offline test agent as a real spawned ACP stdio process."""
 import argparse
 import base64
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -8,6 +9,7 @@ import queue
 import subprocess
 import threading
 import tempfile
+import zlib
 
 
 def check(binary, cwd=None):
@@ -176,6 +178,85 @@ def check(binary, cwd=None):
             assert update(events[0])["content"]["text"] == "Fixture received 1 image block(s) and 1 embedded file(s)."
             assert base64.b64decode(update(events[1])["content"]["data"]).startswith(b"\x89PNG\r\n\x1a\n")
             assert update(events[2])["content"]["resource"]["text"].startswith("Offline fixture report.")
+
+            known_png = base64.b64decode(
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4"
+                "nGP4n6DwHwAGYAJ/t9do/QAAAABJRU5ErkJggg=="
+            )
+            known_txt = b"Offline fixture input.\n"
+            secret_label = "not-to-be-reflected.txt"
+
+            def image_part(data):
+                return {"type": "image", "mimeType": "image/png",
+                        "data": base64.b64encode(data).decode()}
+
+            def resource_part(data, blob=False):
+                field = {"blob": base64.b64encode(data).decode()} if blob else {"text": data.decode()}
+                return {"type": "resource", "resource": {
+                    "uri": "urn:fixture:" + secret_label, "mimeType": "text/plain", **field,
+                }}
+
+            def verdict(id, scenario, *parts):
+                prompt(id, "fixture-1", scenario, *parts)
+                events, answer = until(id)
+                assert answer["result"]["stopReason"] == "end_turn"
+                assert len(events) == 1
+                output = update(events[0])["content"]["text"]
+                assert secret_label not in output and "Offline fixture input" not in output
+                prefix, *fields = output.split()
+                assert prefix == "fixture_media_verdict:v1"
+                assert len(fields) == 6, output
+                return dict(field.split("=", 1) for field in fields)
+
+            def media_fields(kind, status, content):
+                return {
+                    kind: status,
+                    kind + "_bytes": str(len(content) if content is not None else 0),
+                    kind + "_sha256": hashlib.sha256(content).hexdigest() if content is not None else "none",
+                }
+
+            expected = {
+                **media_fields("png", "exact", known_png),
+                **media_fields("txt", "exact", known_txt),
+            }
+            assert verdict(81, "fixture:media-verdict", image_part(known_png),
+                           resource_part(known_txt)) == expected
+            assert verdict(82, "fixture:media-verdict", image_part(known_png),
+                           resource_part(known_txt, blob=True)) == expected
+
+            projection = (
+                "fixture:media-verdict\n\n--- Mattermost text attachment: "
+                + secret_label + " ---\n" + known_txt.decode()
+                + "\n--- End Mattermost text attachment ---"
+            )
+            assert verdict(83, projection, image_part(known_png)) == expected
+            no_file_lf = projection.replace("input.\n\n", "input.\n")
+            assert verdict(84, no_file_lf) == {
+                **media_fields("png", "missing", None),
+                **media_fields("txt", "different", known_txt.rstrip(b"\n")),
+            }
+            assert verdict(85, "fixture:media-verdict",
+                           {"type": "image", "mimeType": "image/png", "data": "not base64"}) == {
+                **media_fields("png", "invalid", None),
+                **media_fields("txt", "missing", None),
+            }
+            assert verdict(86, "fixture:media-verdict",
+                           image_part(known_png), image_part(known_png),
+                           resource_part(known_txt)) == {
+                **media_fields("png", "invalid", None),
+                **media_fields("txt", "exact", known_txt),
+            }
+
+            note = b"tEXtComment\x00fixture alternate representation"
+            reencoded = (
+                known_png[:-12] + (len(note) - 4).to_bytes(4, "big") + note
+                + zlib.crc32(note).to_bytes(4, "big") + known_png[-12:]
+            )
+            assert verdict(87, "fixture:media-verdict", image_part(reencoded)) == {
+                **media_fields("png", "different", reencoded),
+                **media_fields("txt", "missing", None),
+            }
+
             prompt(14, "fixture-1", "fixture:long")
             events, end = until(14)
             assert len(update(events[0])["content"]["text"]) > 4000
