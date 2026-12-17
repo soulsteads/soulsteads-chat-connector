@@ -10,6 +10,7 @@ readme = "README.md"
 
 [features]
 default = []
+acp = ["formatting", "dep:serde_json"]
 web = ["formatting", "dep:serde", "dep:tokio"]
 formatting = ["dep:pulldown-cmark", "dep:url"]
 mattermost = ["formatting", "dep:subtle", "dep:reqwest", "dep:serde_json", "dep:tokio", "dep:tokio-tungstenite", "dep:futures-util"]
