@@ -61,3 +61,51 @@ not from a user-supplied ID. Removal events and unrelated reactions are
 not decisions. Acknowledge Slack promptly. Recheck current approval
 policy, deduplicate deliveries, enforce expiry, and atomically claim the
 pending action in the host before executing anything.
+
+## Native slash commands
+
+Create the command catalog in the host, then configure Slack with a dedicated
+HTTPS POST endpoint. To add the commands to an existing app manifest,
+merge `slack_slash_manifest_fragment` into its features and add the requested
+`commands` scope without replacing existing configuration. The crate never
+creates, updates, or installs an app. The same catalog is required at ingress.
+
+On the endpoint, cap the request body before reading it and call
+`Slack::slash_command` with the raw bytes and the original Slack timestamp,
+signature, and Content-Type. This verifies the signature before decoding the
+form, checks the configured workspace and app, and requires a current
+main-chat `Interaction::Command` rule for the exact channel and sender.
+Deduplicate the returned `replay_key` atomically before performing work,
+acknowledge promptly (Slack requires three seconds), and apply any additional
+action-specific permissions.
+
+For a quick result, return HTTP `200` with `Content-Type: application/json`
+and explicitly mark the response private to the invoking user:
+
+```json
+{"response_type":"ephemeral","text":"Reasoning set to high."}
+```
+
+The [loopback host example](../tests/slack_native_slash.rs) exercises this
+response, deduplicates repeated deliveries with an empty `200` acknowledgment,
+and rejects invalid signatures without sending a chat reply. Run it locally:
+
+```sh
+cargo test --locked --features slack --test slack_native_slash
+```
+
+Keep the initial response within Slack's three-second deadline; don't wait
+for an agent to complete a long-running task. This API does not support sending delayed
+private results: it does not expose Slack's `response_url`, trigger ID, or
+deprecated token. If you need delayed private results, use a separately
+supported private delivery path. Never fall back to a public channel post.
+
+Slack does not deliver custom slash command callbacks in message threads.
+There, button/list workflows are separate, and slash-like text that Slack
+delivers via a normal message event remains text with its original thread.
+Never promote a thread event to a top-level command or loosen its policy.
+Enterprise-wide installations and Socket Mode slash callbacks are not
+covered by this signed HTTPS adapter.
+
+[Slack slash commands](https://docs.slack.dev/interactivity/implementing-slash-commands/) ·
+[App manifest](https://docs.slack.dev/reference/app-manifest/)

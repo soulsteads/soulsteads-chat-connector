@@ -11,8 +11,10 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 mod approvals;
 mod menus;
+mod slash;
 pub use approvals::{ApprovalDecision, ApprovalPrompt, ApprovalReaction};
 pub use menus::{MenuChoice, MenuStyle, PostedMenu};
+pub use slash::{SlackSlashCommand, slack_slash_manifest_fragment};
 
 pub struct Slack {
     client: Client,
