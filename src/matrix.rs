@@ -1,7 +1,13 @@
 //! Messages and attachments in explicitly selected, already-joined unencrypted Matrix rooms.
 mod attachments;
+mod choices;
 use crate::{Destination, Error, Message, Provider, Receipt, Reply, check_text, http};
 pub(crate) use attachments::MatrixAttachment;
+pub use choices::{
+    MatrixApprovalDecision, MatrixApprovalMenu, MatrixApprovalSelection, MatrixApprovalSync,
+    MatrixChoice, MatrixChoiceKey, MatrixChoiceMenu, MatrixChoiceSelection, MatrixChoiceSync,
+    MatrixInteraction, MatrixInteractionSync,
+};
 use reqwest::{Url, header::HeaderValue};
 use serde_json::{Value, json};
 use std::{collections::BTreeSet, sync::Arc, time::Duration};
@@ -95,6 +101,44 @@ impl Matrix {
     /// Start with `None` to get a checkpoint without delivering old history.
     /// Subsequent calls pass the saved `next_batch` as `since`.
     pub async fn sync(&self, since: Option<&str>) -> Result<Batch, Error> {
+        Ok(self.sync_with_choices(since, &[]).await?.batch)
+    }
+
+    /// Sync ordinary messages and reactions to explicitly supplied active menus.
+    /// Pass an empty list to keep the default message-only timeline filter.
+    pub async fn sync_with_choices(
+        &self,
+        since: Option<&str>,
+        menus: &[&MatrixChoiceMenu],
+    ) -> Result<MatrixChoiceSync, Error> {
+        let ordered = self.sync_interaction_events(since, menus).await?;
+        let mut batch = Batch {
+            next_batch: ordered.next_batch,
+            messages: vec![],
+            limited_rooms: ordered.limited_rooms,
+        };
+        let mut selections = vec![];
+        for event in ordered.events {
+            match event {
+                MatrixInteraction::Message(message) => batch.messages.push(message),
+                MatrixInteraction::Choice(selection) => selections.push(selection),
+                MatrixInteraction::Approval(_) => unreachable!("raw sync never projects approvals"),
+            }
+        }
+        Ok(MatrixChoiceSync { batch, selections })
+    }
+
+    async fn sync_interaction_events(
+        &self,
+        since: Option<&str>,
+        menus: &[&MatrixChoiceMenu],
+    ) -> Result<MatrixInteractionSync, Error> {
+        if menus.len() > 64 {
+            return Err(Error::Configuration);
+        }
+        if menus.iter().any(|menu| !menu.belongs_to(self)) {
+            return Err(Error::WrongDestination);
+        }
         if since.is_some_and(|cursor| !valid_cursor(cursor)) {
             return Err(Error::Configuration);
         }
@@ -110,7 +154,11 @@ impl Matrix {
                 "account_data": {"types": []},
                 "ephemeral": {"types": []},
                 "timeline": {
-                    "types": ["m.room.message"],
+                    "types": if menus.is_empty() {
+                        vec!["m.room.message"]
+                    } else {
+                        vec!["m.room.message", "m.reaction"]
+                    },
                     "limit": if initial { 0 } else { MAX_TIMELINE }
                 }
             }
@@ -135,13 +183,13 @@ impl Matrix {
             .as_str()
             .filter(|s| valid_cursor(s))
             .ok_or(Error::Payload)?;
-        let mut batch = Batch {
+        let mut result = MatrixInteractionSync {
             next_batch: next_batch.into(),
-            messages: vec![],
+            events: vec![],
             limited_rooms: vec![],
         };
         if initial {
-            return Ok(batch);
+            return Ok(result);
         }
         match &response["rooms"]["join"] {
             Value::Null => {}
@@ -149,25 +197,32 @@ impl Matrix {
                 for (room, data) in joined.iter().filter(|(room, _)| self.rooms.contains(*room)) {
                     let timeline = &data["timeline"];
                     if timeline["limited"] == true {
-                        batch.limited_rooms.push(room.clone());
+                        result.limited_rooms.push(room.clone());
                     }
                     let events = match &timeline["events"] {
                         Value::Array(events) => events,
                         Value::Null => continue,
                         _ => return Err(Error::Payload),
                     };
-                    let mut valid: Vec<_> = events
+                    let mut interactions: Vec<_> = events
                         .iter()
-                        .filter_map(|event| self.message(room, event))
+                        .filter_map(|event| {
+                            self.message(room, event)
+                                .map(MatrixInteraction::Message)
+                                .or_else(|| {
+                                    self.choice(room, event, menus)
+                                        .map(MatrixInteraction::Choice)
+                                })
+                        })
                         .collect();
-                    if !valid.is_empty() && !self.encrypted(room).await? {
-                        batch.messages.append(&mut valid);
+                    if !interactions.is_empty() && !self.encrypted(room).await? {
+                        result.events.append(&mut interactions);
                     }
                 }
             }
             _ => return Err(Error::Payload),
         }
-        Ok(batch)
+        Ok(result)
     }
 
     fn message(&self, room: &str, event: &Value) -> Option<Message> {
