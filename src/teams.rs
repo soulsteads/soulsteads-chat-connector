@@ -2,6 +2,7 @@
 mod auth;
 mod choices;
 mod controls;
+mod slash;
 use crate::{
     ChatContext, Destination, Error, Message, Provider, Receipt, Reply, Typing, TypingOutcome,
     check_text, format::FormattedText, http,
@@ -10,6 +11,7 @@ pub use auth::TeamsSigningKeys;
 pub use choices::{TeamsChoice, TeamsMenu, TeamsPendingControl, TeamsSelection};
 use reqwest::{Client, Url, header::HeaderValue};
 use serde_json::{Value, json};
+pub use slash::{TeamsSlashCommands, TeamsSlashInvocation, TeamsSlashManifest, TeamsSlashScope};
 use std::{
     sync::{Arc, RwLock},
     time::Duration,
@@ -223,7 +225,7 @@ impl Teams {
         if a["type"] != "message"
             || !a["value"].is_null()
             || !a["attachments"].as_array().is_none_or(Vec::is_empty)
-            || a["recipient"]["isTargeted"] == true
+            || (!a["recipient"]["isTargeted"].is_null() && a["recipient"]["isTargeted"] != false)
         {
             return Ok(None);
         }

@@ -177,3 +177,323 @@ fn rejects_replaced_discovery_unknown_channels_duplicate_keys_and_stale_cache() 
         .is_err()
     );
 }
+
+fn targeted_activity(service: &str) -> serde_json::Value {
+    json!({
+        "type":"message", "channelId":"msteams", "serviceUrl":service,
+        "id":"private-prompt-42", "recipient":{"id":"bot","isTargeted":true},
+        "from":{"id":"human", "role":"user"},
+        "conversation":{"id":"group-wire-id","tenantId":"tenant","conversationType":"groupChat"},
+        "channelData":{"tenant":{"id":"tenant"},"chat":{"id":"group-policy-id"}},
+        "text":"reasoning high"
+    })
+}
+
+fn targeted_bearer(service: &str) -> String {
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    let claims = json!({"iss":ISSUER,"aud":AUD,"nbf":now-30,"exp":now+900,"serviceurl":service});
+    token(&header(), &claims.to_string())
+}
+
+#[tokio::test]
+async fn signed_slash_invocation_uses_only_the_microsoft_private_rest_route() {
+    use crate::{
+        Provider,
+        access::{AccessPolicy, AccessRule, ContextScope, Interaction, SenderScope},
+        commands::{CommandCatalog, CommandSpec},
+        teams::{Teams, TeamsSlashCommands, TeamsSlashScope},
+        test_support::server,
+    };
+    // Like other Teams transport tests, substitute only the HTTP origin in this
+    // test. The public constructor still rejects insecure URLs in production.
+    let (origin, calls) = server(vec![(201, "", json!({"id":"private-reply"}).to_string())]);
+    let service = format!("{origin}/connector/");
+    let mut teams = Teams::new(URL, "bot", AUD, "tenant", "fixture-token").unwrap();
+    teams.service = reqwest::Url::parse(&service).unwrap();
+    let bearer = targeted_bearer(&service);
+    let keyset = keys();
+    let entries = [CommandSpec {
+        name: "reasoning",
+        description: "Set reasoning effort",
+    }];
+    let commands = TeamsSlashCommands::new(
+        CommandCatalog::new(&entries).unwrap(),
+        &[TeamsSlashScope::GroupChat],
+    )
+    .unwrap();
+    let rule = AccessRule {
+        provider: Provider::Teams,
+        conversation: "group-policy-id",
+        context: ContextScope::Main,
+        sender: SenderScope::Exact("human"),
+        interaction: Interaction::Command,
+    };
+    let rules = [rule];
+    let policy = AccessPolicy::new(&rules);
+    let original = targeted_activity(&service);
+    let original_body = original.to_string();
+    assert!(
+        teams
+            .ingest(&keyset, &bearer, original_body.as_bytes())
+            .unwrap()
+            .is_none()
+    );
+    assert!(matches!(
+        teams.ingest_slash(
+            &keyset,
+            "Bearer fake",
+            original_body.as_bytes(),
+            &commands,
+            &policy
+        ),
+        Err(Error::Authentication)
+    ));
+    for (key, value) in [
+        ("recipient", json!({"id":"bot","isTargeted":"true"})),
+        ("recipient", json!({"id":"bot","isTargeted":false})),
+        ("from", json!({"id":"other","role":"user"})),
+        ("from", json!({"id":"human","role":"bot"})),
+        ("text", json!("unknown high")),
+        ("text", json!("reasoning\nhigh")),
+        ("value", json!({"choice":"fake"})),
+    ] {
+        let mut changed = original.clone();
+        changed[key] = value;
+        assert!(
+            teams
+                .ingest_slash(
+                    &keyset,
+                    &bearer,
+                    changed.to_string().as_bytes(),
+                    &commands,
+                    &policy
+                )
+                .unwrap()
+                .is_none()
+        );
+        if changed["recipient"]["isTargeted"] == "true" {
+            assert!(
+                teams
+                    .ingest(&keyset, &bearer, changed.to_string().as_bytes())
+                    .unwrap()
+                    .is_none()
+            );
+        }
+    }
+    for changed in [
+        json!({"tenant":{"id":"wrong-tenant"},"chat":{"id":"group-policy-id"}}),
+        json!({"tenant":{"id":"tenant"},"chat":{"id":"wrong-room"}}),
+        json!({"tenant":{"id":"tenant"},"chat":{"id":"group-policy-id"},"replyChain":{"id":"wrong-thread"}}),
+    ] {
+        let mut activity = original.clone();
+        activity["channelData"] = changed;
+        let result = teams.ingest_slash(
+            &keyset,
+            &bearer,
+            activity.to_string().as_bytes(),
+            &commands,
+            &policy,
+        );
+        assert!(matches!(result, Ok(None) | Err(Error::WrongDestination)));
+    }
+    let mut legacy = original.clone();
+    legacy["replyToId"] = json!("ambiguous-thread");
+    assert!(matches!(
+        teams.ingest_slash(
+            &keyset,
+            &bearer,
+            legacy.to_string().as_bytes(),
+            &commands,
+            &policy
+        ),
+        Err(Error::Unsupported)
+    ));
+
+    let wrong_scope = TeamsSlashCommands::new(
+        CommandCatalog::new(&entries).unwrap(),
+        &[TeamsSlashScope::Team],
+    )
+    .unwrap();
+    let non_command_rules = [AccessRule {
+        interaction: Interaction::Text,
+        ..rule
+    }];
+    for (menu, grants) in [
+        (&wrong_scope, policy),
+        (&commands, AccessPolicy::new(&non_command_rules)),
+    ] {
+        assert!(
+            teams
+                .ingest_slash(&keyset, &bearer, original_body.as_bytes(), menu, &grants)
+                .unwrap()
+                .is_none()
+        );
+    }
+    let mut channel = original.clone();
+    channel["conversation"] =
+        json!({"id":"thread-wire-id","tenantId":"tenant","conversationType":"channel"});
+    channel["channelData"] = json!({"tenant":{"id":"tenant"},"channel":{"id":"channel-allowlist-id"},"replyChain":{"id":"root-1"}});
+    channel["text"] = json!("/reasoning medium");
+    let channel_rules = [AccessRule {
+        conversation: "channel-allowlist-id",
+        context: ContextScope::Thread("root-1"),
+        ..rule
+    }];
+    let channel_body = channel.to_string();
+    let admitted = teams
+        .ingest_slash(
+            &keyset,
+            &bearer,
+            channel_body.as_bytes(),
+            &wrong_scope,
+            &AccessPolicy::new(&channel_rules),
+        )
+        .unwrap()
+        .unwrap();
+    assert_eq!(admitted.context(), crate::ChatContext::Thread("root-1"));
+    assert_eq!(admitted.arguments(), "medium");
+    channel["channelData"]["meeting"] = json!({"id":"not-qualified"});
+    assert!(
+        teams
+            .ingest_slash(
+                &keyset,
+                &bearer,
+                channel.to_string().as_bytes(),
+                &wrong_scope,
+                &AccessPolicy::new(&channel_rules)
+            )
+            .unwrap()
+            .is_none()
+    );
+
+    let slash = teams
+        .ingest_slash(
+            &keyset,
+            &bearer,
+            original_body.as_bytes(),
+            &commands,
+            &policy,
+        )
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        (
+            slash.name(),
+            slash.arguments(),
+            slash.sender_id(),
+            slash.conversation_id(),
+            slash.event_id()
+        ),
+        (
+            "reasoning",
+            "high",
+            "human",
+            "group-policy-id",
+            "private-prompt-42"
+        )
+    );
+    let mut other = Teams::new(URL, "bot", AUD, "tenant", "fixture-token").unwrap();
+    other.service = teams.service.clone();
+    assert_eq!(
+        other.reply_to_slash(&slash, "don't route").await,
+        Err(Error::WrongDestination)
+    );
+    assert_eq!(
+        teams
+            .reply_to_slash(&slash, "New effort")
+            .await
+            .unwrap()
+            .message_id,
+        "private-reply"
+    );
+    let outbound = calls.recv().unwrap();
+    assert_eq!(
+        outbound.request,
+        "POST /connector/v3/conversations/group-wire-id/activities?isTargetedActivity=true HTTP/1.1\r\n"
+    );
+    assert_eq!(outbound.body["recipient"], json!({"id":"human"}));
+    assert_eq!(outbound.body["conversation"], json!({"id":"group-wire-id"}));
+    assert_eq!(
+        outbound.body["entities"],
+        json!([{"type":"targetedMessageInfo","messageId":"private-prompt-42"}])
+    );
+    assert!(outbound.body.get("replyToId").is_none());
+    assert!(
+        outbound
+            .headers
+            .iter()
+            .any(|h| h.to_ascii_lowercase() == "authorization: bearer fixture-token")
+    );
+}
+
+#[tokio::test]
+async fn failed_targeted_reply_never_falls_back_or_retries() {
+    use crate::{
+        Provider,
+        access::{AccessPolicy, AccessRule, ContextScope, Interaction, SenderScope},
+        commands::{CommandCatalog, CommandSpec},
+        teams::{Teams, TeamsSlashCommands, TeamsSlashScope},
+        test_support::server,
+    };
+    // A second response is available to catch any accidental retry/fallback.
+    let (origin, calls) = server(vec![(403, "", "{}".into()), (500, "", "{}".into())]);
+    let mut teams = Teams::new(URL, "bot", AUD, "tenant", "fixture-token").unwrap();
+    teams.service = reqwest::Url::parse(&origin).unwrap();
+    let bearer = targeted_bearer(&origin);
+    let rules = [AccessRule {
+        provider: Provider::Teams,
+        conversation: "group-policy-id",
+        context: ContextScope::Main,
+        sender: SenderScope::Exact("human"),
+        interaction: Interaction::Command,
+    }];
+    let entries = [CommandSpec {
+        name: "reasoning",
+        description: "Set reasoning effort",
+    }];
+    let commands = TeamsSlashCommands::new(
+        CommandCatalog::new(&entries).unwrap(),
+        &[TeamsSlashScope::GroupChat],
+    )
+    .unwrap();
+    let activity = targeted_activity(&origin).to_string();
+    let invocation = teams
+        .ingest_slash(
+            &keys(),
+            &bearer,
+            activity.as_bytes(),
+            &commands,
+            &AccessPolicy::new(&rules),
+        )
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        teams.reply_to_slash(&invocation, "New effort").await,
+        Err(Error::Rejected(403))
+    );
+    assert!(
+        calls
+            .recv()
+            .unwrap()
+            .request
+            .contains("?isTargetedActivity=true")
+    );
+    assert!(calls.recv_timeout(Duration::from_millis(75)).is_err());
+    // End the fixture cleanly: this is a separate explicit request, not a retry.
+    assert_eq!(
+        teams
+            .reply_to_slash(&invocation, "second explicit call")
+            .await,
+        Err(Error::Rejected(500))
+    );
+    assert!(
+        calls
+            .recv()
+            .unwrap()
+            .request
+            .contains("?isTargetedActivity=true")
+    );
+}

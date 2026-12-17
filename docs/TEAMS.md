@@ -30,10 +30,63 @@ using their own credential store. Pass replacement tokens via
 
 Microsoft's [Bot Connector authentication](https://learn.microsoft.com/en-us/azure/bot-service/rest-api/bot-framework-rest-connector-authentication)
 and [Teams thread routing](https://learn.microsoft.com/en-us/microsoftteams/platform/bots/how-to/conversations/agent-chat-threads)
-describe these contracts. This preview doesn't register or install Teams apps,
-handle targeted slash-command replies, or download/upload Teams attachments.
+describe these contracts. This preview doesn't install Teams apps or
+transfer Teams attachments.
 Use a disposable Teams tenant to qualify real auth, thread placement, typing,
 native reactions, and cards before production use.
+
+## Native slash commands (preview)
+
+Use the same configured `TeamsSlashCommands` both when building your manifest
+and when handling inbound requests. Select only the team or group-chat scopes
+where you installed the bot. The command list is capped at 12 entries, and
+native discovery is separate from your application's permission rules.
+
+```rust
+use soulsteads_chat::{
+    commands::{CommandCatalog, CommandSpec},
+    teams::{TeamsSlashCommands, TeamsSlashScope},
+};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let entries = [CommandSpec {
+        name: "reasoning",
+        description: "Choose a reasoning effort",
+    }];
+    let commands = TeamsSlashCommands::new(
+        CommandCatalog::new(&entries)?,
+        &[TeamsSlashScope::GroupChat],
+    )?;
+    println!("{}", serde_json::to_string_pretty(&commands.manifest())?);
+    Ok(())
+}
+```
+
+Merge these fields into the matching existing `bots[]` entry. Keep its
+`botId`, installation scopes, and any existing command lists; verify the
+complete manifest against the [manifest schema](https://learn.microsoft.com/en-us/microsoft-365/extensibility/schema/root?view=m365-app-1.28)
+before deploying it. The library does not install or change an app.
+
+Pass the original request to `ingest_slash` with the signing keys and the
+installation's current `AccessPolicy`. Only authenticated targeted messages
+with a known catalog command and an explicit grant for the actor and context
+produce a private handle. Teams inserts a bare command title; someone can
+also type that same name in a targeted message, so a match does not prove a
+composer selection. Deduplicate by installation and event ID before
+dispatch, and don't mix private requests into shared agent history.
+
+Call `reply_to_slash` with the private handle. It uses Microsoft's
+[targeted REST route](https://learn.microsoft.com/en-us/microsoftteams/platform/agents-in-teams/targeted-messages#send-replies-using-rest-apis)
+and the original actor and prompt. It never retries via a public reply, a DM,
+or another destination. Don't feed targeted messages into the generic
+`Turn` or menu paths. Personal chats can use the host's normal text command
+path; meeting-specific slash routes are not implemented.
+
+Loopback tests cover signed admission and the exact private REST request.
+The official Teams client/tenant has not been used to verify visibility,
+scope discovery, or thread behavior on this path. Keep the manifest opt-in
+disabled for production until a disposable tenant check confirms both the
+request and reply are invisible to a second participant.
 
 ## Local Playground
 
