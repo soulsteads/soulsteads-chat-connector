@@ -425,7 +425,7 @@ async fn signed_slash_invocation_uses_only_the_microsoft_private_rest_route() {
         outbound
             .headers
             .iter()
-            .any(|h| h.to_ascii_lowercase() == "authorization: bearer fixture-token")
+            .any(|h| h.eq_ignore_ascii_case("authorization: bearer fixture-token"))
     );
 }
 
