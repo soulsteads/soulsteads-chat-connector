@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2024"
 license = "Apache-2.0"
 authors = ["Scott Glover"]
-repository = "https://github.com/soulsteads/soulsteads-chat"
+repository = "https://github.com/soulsteads/soulsteads-chat-connector"
 description = "Typed incoming messages and thread-safe replies for chat platforms"
 readme = "README.md"
 

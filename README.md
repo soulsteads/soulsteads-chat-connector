@@ -1,6 +1,6 @@
 # Soulsteads Chat
 
-[![Rust CI](https://github.com/soulsteads/soulsteads-chat/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/soulsteads/soulsteads-chat/actions/workflows/ci.yml)
+[![Rust CI](https://github.com/soulsteads/soulsteads-chat-connector/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/soulsteads/soulsteads-chat-connector/actions/workflows/ci.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 [![Rust 2024](https://img.shields.io/badge/Rust-2024-orange?logo=rust)](Cargo.toml)
 
@@ -52,7 +52,7 @@ providers you use. For example, add this to your app's `Cargo.toml`:
 
 ```toml
 [dependencies]
-soulsteads-chat = { git = "https://github.com/soulsteads/soulsteads-chat", default-features = false, features = ["telegram"] }
+soulsteads-chat = { git = "https://github.com/soulsteads/soulsteads-chat-connector", default-features = false, features = ["telegram"] }
 ```
 
 This repository is private. If Git can access it but Cargo can't, try
