@@ -109,3 +109,38 @@ covered by this signed HTTPS adapter.
 
 [Slack slash commands](https://docs.slack.dev/interactivity/implementing-slash-commands/) ·
 [App manifest](https://docs.slack.dev/reference/app-manifest/)
+
+## Native slash commands in Socket Mode
+
+Enable Slack Socket Mode in your Slack app and register the commands in the
+Slack app settings without a Request URL. Include the `commands` scope and
+create an app-level token with `connections:write`. Use the same app and
+workspace when constructing `Slack`. Pass that app-level token directly to
+`Slack::connect_socket_mode`; the crate does not read environment files, install
+apps, or change Slack settings.
+
+Build with the `slack-socket-mode` feature and pass the same command catalog
+and access policy to `SlackSocketMode::next`. The authenticated stream can
+deliver ordinary messages and native commands, without running an HTTP
+webhook or a second connection for those messages.
+
+In the command decision callback, promptly claim the invocation's `replay_key`
+in the host and return `Ignore` for replays or `Accept` for a new invocation.
+If an immediate response is appropriate, return `AcceptWithPrivateReply`;
+the library sends an explicitly ephemeral response when Slack permits a
+response payload, otherwise just an empty ACK. Never run agent/model work
+inside the decision callback: Slack requires acknowledgement within three
+seconds. Process the returned command only after `next` returns it. A socket
+write is not confirmation of client delivery. Do not retry an uncertain ACK
+or post a public replacement. This API does not expose delayed-response URLs.
+
+On disconnect or a failed ACK, discard the socket and reconnect with
+`connect_socket_mode` using the same installation and replay store. The host
+owns backoff, cancellation, reconnect and runner lifecycle; use one intake
+worker per app unless you intentionally distribute events and share deduplication.
+This slice handles normal messages and slash commands; socket deliveries for
+other events are ACKed and ignored (including Block Kit clicks and reactions),
+so it is not a replacement for a host relying on those Socket Mode events.
+
+[Slack Socket Mode](https://docs.slack.dev/apis/events-api/using-socket-mode/) ·
+[App-level token scope](https://docs.slack.dev/reference/scopes/connections.write/)

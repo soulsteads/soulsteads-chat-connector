@@ -88,7 +88,15 @@ impl Slack {
             return Err(Error::Payload);
         }
         self.verify_signature(timestamp, signature, body, now)?;
-        let mut data = parse_form(body)?;
+        self.admit_slash(catalog, policy, parse_form(body)?)
+    }
+
+    pub(super) fn admit_slash<'a>(
+        &self,
+        catalog: &CommandCatalog<'a>,
+        policy: &AccessPolicy<'_>,
+        mut data: BTreeMap<String, String>,
+    ) -> Result<SlackSlashCommand<'a>, Error> {
         if data.get("team_id").map(String::as_str) != Some(&self.workspace)
             || data.get("api_app_id").map(String::as_str) != Some(&self.app)
             || data.contains_key("thread_ts")

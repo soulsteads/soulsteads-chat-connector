@@ -19,6 +19,7 @@ whatsapp = ["formatting", "dep:reqwest", "reqwest/multipart", "dep:serde_json", 
 discord = ["formatting", "dep:reqwest", "reqwest/multipart", "dep:serde_json", "dep:tokio", "dep:tokio-tungstenite", "dep:futures-util"]
 telegram = ["formatting", "dep:reqwest", "reqwest/multipart", "dep:serde_json", "dep:hmac", "dep:sha2"]
 slack = ["formatting", "dep:reqwest", "dep:serde_json", "dep:hmac", "dep:sha2"]
+slack-socket-mode = ["slack", "dep:tokio", "dep:tokio-tungstenite", "dep:futures-util"]
 
 [dependencies]
 serde = { version = "1", features = ["derive"], optional = true }
