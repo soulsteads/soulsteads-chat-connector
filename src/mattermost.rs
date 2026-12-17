@@ -1,6 +1,7 @@
 //! Mattermost bot transport for authenticated WebSocket posts and REST replies.
 mod attachments;
 mod choices;
+mod reactions;
 mod slash;
 use crate::{Destination, Error, Message, Provider, Receipt, Reply, check_text, http};
 pub(crate) use attachments::MattermostAttachment;
@@ -9,6 +10,10 @@ pub use choices::{
     MattermostPendingChoice,
 };
 use futures_util::{SinkExt, StreamExt};
+pub use reactions::{
+    MattermostApprovalDecision, MattermostApprovalEvent, MattermostApprovalGateway,
+    MattermostApprovalReaction, MattermostPendingReactionApproval,
+};
 use reqwest::{Url, header::HeaderValue};
 use serde_json::{Value, json};
 pub use slash::{MattermostSlashCommand, MattermostSlashInvocation};
@@ -86,6 +91,10 @@ impl Mattermost {
     /// that the token is for the configured bot, then checks the authenticated
     /// hello before ingesting posts. Reconnection/backfill is caller-owned.
     pub async fn connect(&self) -> Result<Gateway, Error> {
+        self.connect_inner(false).await
+    }
+
+    async fn connect_inner(&self, approvals: bool) -> Result<Gateway, Error> {
         let bot = http::body_json(
             self.client
                 .get(self.endpoint(&["users", "me"]))
@@ -136,6 +145,7 @@ impl Mattermost {
             self.api.as_str().into(),
             self.bot_id.clone(),
             events,
+            approvals,
         ));
         Ok(Gateway {
             inbox,
@@ -146,7 +156,7 @@ impl Mattermost {
 
 /// Ordered events from one authenticated Mattermost WebSocket connection.
 pub struct Gateway {
-    inbox: mpsc::Receiver<Message>,
+    inbox: mpsc::Receiver<MattermostApprovalEvent>,
     driver: Option<JoinHandle<Result<(), Error>>>,
 }
 
@@ -154,8 +164,15 @@ impl Gateway {
     /// Wait for an event. The socket keeps servicing ping frames independently
     /// of the caller. Drop the connection after a terminal error.
     pub async fn next_message(&mut self) -> Result<Message, Error> {
-        if let Some(message) = self.inbox.recv().await {
-            return Ok(message);
+        match self.next_event().await? {
+            MattermostApprovalEvent::Message(message) => Ok(message),
+            MattermostApprovalEvent::Reaction(_) => Err(Error::Payload),
+        }
+    }
+
+    async fn next_event(&mut self) -> Result<MattermostApprovalEvent, Error> {
+        if let Some(event) = self.inbox.recv().await {
+            return Ok(event);
         }
         if let Some(driver) = &mut self.driver {
             let result = driver.await;
@@ -412,13 +429,17 @@ async fn drive(
     mut socket: Socket,
     origin: String,
     bot: String,
-    events: mpsc::Sender<Message>,
+    events: mpsc::Sender<MattermostApprovalEvent>,
+    approvals: bool,
 ) -> Result<(), Error> {
     loop {
         tokio::select! {
             _ = events.closed() => return Ok(()),
             packet = receive(&mut socket) => {
-                if let Some(event) = posted(&packet?, &origin, &bot) {
+                let packet = packet?;
+                let event = posted(&packet, &origin, &bot).map(MattermostApprovalEvent::Message)
+                    .or_else(|| approvals.then(|| reactions::parse(&packet,&origin,&bot)).flatten().map(MattermostApprovalEvent::Reaction));
+                if let Some(event) = event {
                     events.try_send(event).map_err(|error| match error {
                         mpsc::error::TrySendError::Full(_) => Error::GatewayBackpressure,
                         mpsc::error::TrySendError::Closed(_) => Error::GatewayClosed(None),

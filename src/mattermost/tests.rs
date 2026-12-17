@@ -450,3 +450,141 @@ async fn file_only_post_and_native_file_reply_preserve_thread() {
     .await
     .unwrap();
 }
+
+#[tokio::test]
+async fn mattermost_approval_gateway_pins_issued_prompt_and_rechecks_exact_human() {
+    use crate::access::{AccessPolicy, AccessRule, ContextScope, Interaction, SenderScope};
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let site = format!("http://{}", listener.local_addr().unwrap());
+    let worker = tokio::spawn(async move {
+        let (mut tcp, _) = listener.accept().await.unwrap();
+        auth(&http_call(&mut tcp, "200 OK", json!({"id":BOT,"is_bot":true})).await);
+        let (tcp, _) = listener.accept().await.unwrap();
+        let mut ws = accept_hdr_async(tcp, |request: &Request, response: Response| {
+            assert_eq!(
+                request.headers()["Authorization"],
+                format!("Bearer {TOKEN}")
+            );
+            Ok(response)
+        })
+        .await
+        .unwrap();
+        ws.send(Frame::Text(
+            json!({"event":"hello","broadcast":{"user_id":BOT}})
+                .to_string()
+                .into(),
+        ))
+        .await
+        .unwrap();
+        ws.send(Frame::Text(envelope(post(ROOT)).to_string().into()))
+            .await
+            .unwrap();
+        let (mut tcp, _) = listener.accept().await.unwrap();
+        let member = http_call(&mut tcp, "200 OK", json!({"id":USER,"delete_at":0})).await;
+        assert!(
+            member
+                .line
+                .starts_with(&format!("GET /api/v4/users/{USER} "))
+        );
+        auth(&member);
+        let (mut tcp, _) = listener.accept().await.unwrap();
+        let sent = http_call(
+            &mut tcp,
+            "201 Created",
+            json!({"id":REPLY,"channel_id":CHANNEL,"root_id":ROOT,"user_id":BOT}),
+        )
+        .await;
+        assert!(sent.line.starts_with("POST /api/v4/posts?silent=true "));
+        auth(&sent);
+        assert_eq!(
+            serde_json::from_slice::<Value>(&sent.body).unwrap(),
+            json!({"channel_id":CHANNEL,"root_id":ROOT,"message":"Approve this exact fixture?"})
+        );
+        for (kind, actor, emoji, broadcast) in [
+            ("reaction_removed", USER, "white_check_mark", CHANNEL),
+            ("reaction_added", BOT, "white_check_mark", CHANNEL),
+            ("reaction_added", USER, "confetti", CHANNEL),
+            ("reaction_added", USER, "white_check_mark", ROOT),
+            ("reaction_added", USER, "white_check_mark", CHANNEL),
+            ("reaction_added", USER, "x", CHANNEL),
+        ] {
+            let value = json!({"user_id":actor,"post_id":REPLY,"emoji_name":emoji,
+                "create_at":1200,"delete_at":0,"remote_id":"","channel_id":CHANNEL});
+            ws.send(Frame::Text(json!({"event":kind,"broadcast":{"channel_id":broadcast},"data":{"reaction":value.to_string()}}).to_string().into())).await.unwrap();
+        }
+        let (mut tcp, _) = listener.accept().await.unwrap();
+        auth(&http_call(&mut tcp, "200 OK", json!({"id":USER,"delete_at":0})).await);
+        let (mut tcp, _) = listener.accept().await.unwrap();
+        auth(
+            &http_call(
+                &mut tcp,
+                "200 OK",
+                json!({"id":USER,"delete_at":0,"is_bot":true}),
+            )
+            .await,
+        );
+    });
+    let mm = Mattermost::new(&site, TOKEN, BOT).unwrap();
+    let fixture = async {
+        let mut stream = mm.connect_with_approval_reactions().await.unwrap();
+        let MattermostApprovalEvent::Message(to) = stream.next_event().await.unwrap() else {
+            panic!("expected message")
+        };
+        let rule = AccessRule {
+            provider: Provider::Mattermost,
+            conversation: CHANNEL,
+            context: ContextScope::Thread(ROOT),
+            sender: SenderScope::Exact(USER),
+            interaction: Interaction::Approval,
+        };
+        let allowed = [rule];
+        let policy = AccessPolicy::new(&allowed);
+        let commands = [AccessRule {
+            interaction: Interaction::Command,
+            ..rule
+        }];
+        assert!(
+            mm.post_reaction_approval(&to, "Should not send", &AccessPolicy::new(&commands))
+                .await
+                .is_err()
+        );
+        let pending = mm
+            .post_reaction_approval(&to, "Approve this exact fixture?", &policy)
+            .await
+            .unwrap();
+        let MattermostApprovalEvent::Reaction(first) = stream.next_event().await.unwrap() else {
+            panic!("expected reaction")
+        };
+        assert_eq!(first.post_id(), pending.post_id());
+        assert_eq!(first.occurred_at_millis(), 1200);
+        let wrong = [AccessRule {
+            context: ContextScope::Main,
+            ..rule
+        }];
+        assert!(
+            mm.admit_approval_reaction(&pending, &first, &AccessPolicy::new(&wrong))
+                .await
+                .is_err()
+        );
+        let other = Mattermost::new("https://other.example", TOKEN, BOT).unwrap();
+        assert!(
+            other
+                .admit_approval_reaction(&pending, &first, &policy)
+                .await
+                .is_err()
+        );
+        let result = mm.admit_approval_reaction(&pending, &first, &policy).await;
+        assert_eq!(result, Ok(MattermostApprovalDecision::Approve));
+        let MattermostApprovalEvent::Reaction(second) = stream.next_event().await.unwrap() else {
+            panic!("expected reaction")
+        };
+        assert_eq!(
+            mm.admit_approval_reaction(&pending, &second, &policy).await,
+            Err(Error::WrongDestination)
+        );
+        worker.await.unwrap();
+    };
+    tokio::time::timeout(Duration::from_secs(8), fixture)
+        .await
+        .unwrap();
+}
