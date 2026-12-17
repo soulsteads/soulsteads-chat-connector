@@ -4,10 +4,15 @@ use reqwest::Client;
 use serde_json::{Value, json};
 use std::time::Duration;
 
+mod choices;
 mod commands;
 mod deferred;
 mod media;
 mod reactions;
+pub use choices::{
+    TelegramChoice, TelegramChoiceCallback, TelegramInteractiveBatch, TelegramInteractiveEvent,
+    TelegramPendingMenu,
+};
 pub use commands::TelegramCommandScope;
 pub(crate) use media::TelegramAttachment;
 pub use reactions::{

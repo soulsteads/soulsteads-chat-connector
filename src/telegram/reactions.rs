@@ -1,5 +1,8 @@
 //! Explicitly enabled Telegram approval reactions; never executes an action.
-use super::Telegram;
+use super::{
+    Telegram,
+    choices::{TelegramInteractiveBatch, TelegramInteractiveEvent, parse_callback},
+};
 use crate::{
     ChatContext, Error, Message, Provider,
     access::{AccessPolicy, Interaction},
@@ -177,13 +180,56 @@ impl Telegram {
         offset: Option<i64>,
         wait_seconds: u8,
     ) -> Result<TelegramApprovalBatch, Error> {
-        let payload = self
-            .poll_updates(offset, wait_seconds, &["message", "message_reaction"])
+        let batch = self
+            .poll_interactions(offset, wait_seconds, false, true)
             .await?;
-        let entries = payload["result"].as_array().ok_or(Error::Payload)?;
-        let mut result = TelegramApprovalBatch {
+        let mut approval = TelegramApprovalBatch {
             messages: vec![],
             reactions: vec![],
+            next_offset: batch.next_offset,
+        };
+        for event in batch.events {
+            match event {
+                TelegramInteractiveEvent::Message(message) => approval.messages.push(message),
+                TelegramInteractiveEvent::Reaction(reaction) => approval.reactions.push(reaction),
+                TelegramInteractiveEvent::Choice(_) => {}
+            }
+        }
+        Ok(approval)
+    }
+
+    /// Long-poll ordinary messages and inline keyboard callbacks. Set
+    /// `include_approval_reactions` to also receive individual reactions
+    /// (requires Telegram administrator access). Run one poller per bot;
+    /// this replaces, rather than runs alongside, the other poll methods.
+    pub async fn poll_interactive(
+        &self,
+        offset: Option<i64>,
+        wait_seconds: u8,
+        include_approval_reactions: bool,
+    ) -> Result<TelegramInteractiveBatch, Error> {
+        self.poll_interactions(offset, wait_seconds, true, include_approval_reactions)
+            .await
+    }
+
+    async fn poll_interactions(
+        &self,
+        offset: Option<i64>,
+        wait_seconds: u8,
+        callbacks: bool,
+        reactions: bool,
+    ) -> Result<TelegramInteractiveBatch, Error> {
+        let mut allowed = vec!["message"];
+        if callbacks {
+            allowed.push("callback_query");
+        }
+        if reactions {
+            allowed.push("message_reaction");
+        }
+        let payload = self.poll_updates(offset, wait_seconds, &allowed).await?;
+        let entries = payload["result"].as_array().ok_or(Error::Payload)?;
+        let mut result = TelegramInteractiveBatch {
+            events: vec![],
             next_offset: None,
         };
         let mut seen = BTreeSet::new();
@@ -198,13 +244,27 @@ impl Telegram {
                 continue;
             }
             if let Some(message) = self.message(id, &event["message"])? {
-                result.messages.push(message);
-            } else if event["message"].is_null()
-                && event["message_reaction_count"].is_null()
-                && let Some(mut reaction) = parse_reaction(id, &event["message_reaction"])
-            {
-                reaction.bot = self.bot_id.clone();
-                result.reactions.push(reaction);
+                result
+                    .events
+                    .push(TelegramInteractiveEvent::Message(message));
+            } else if event["message"].is_null() && event["message_reaction_count"].is_null() {
+                if callbacks
+                    && event["message_reaction"].is_null()
+                    && let Some(callback) =
+                        parse_callback(&self.bot_id, id, &event["callback_query"])
+                {
+                    result
+                        .events
+                        .push(TelegramInteractiveEvent::Choice(callback));
+                } else if reactions
+                    && event["callback_query"].is_null()
+                    && let Some(mut reaction) = parse_reaction(id, &event["message_reaction"])
+                {
+                    reaction.bot = self.bot_id.clone();
+                    result
+                        .events
+                        .push(TelegramInteractiveEvent::Reaction(reaction));
+                }
             }
         }
         Ok(result)
