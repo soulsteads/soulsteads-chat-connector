@@ -1,10 +1,12 @@
 //! Mattermost bot transport for authenticated WebSocket posts and REST replies.
 mod attachments;
+mod slash;
 use crate::{Destination, Error, Message, Provider, Receipt, Reply, check_text, http};
 pub(crate) use attachments::MattermostAttachment;
 use futures_util::{SinkExt, StreamExt};
 use reqwest::{Url, header::HeaderValue};
 use serde_json::{Value, json};
+pub use slash::{MattermostSlashCommand, MattermostSlashInvocation};
 use std::time::Duration;
 use tokio::{net::TcpStream, sync::mpsc, task::JoinHandle};
 use tokio_tungstenite::{
