@@ -18,7 +18,9 @@ pub use approvals::{ApprovalDecision, ApprovalPrompt, ApprovalReaction};
 pub use menus::{MenuChoice, MenuStyle, PostedMenu};
 pub use slash::{SlackSlashCommand, slack_slash_manifest_fragment};
 #[cfg(feature = "slack-socket-mode")]
-pub use socket::{SlackSocketDecision, SlackSocketEvent, SlackSocketMode};
+pub use socket::{
+    SlackSocketChoice, SlackSocketDecision, SlackSocketEvent, SlackSocketMode, SlackSocketReaction,
+};
 
 pub struct Slack {
     client: Client,

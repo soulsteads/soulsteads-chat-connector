@@ -152,6 +152,15 @@ impl Slack {
     ) -> Result<Option<ApprovalReaction<'a>>, Error> {
         self.verify_signature(timestamp, signature, body, now)?;
         let data: Value = serde_json::from_slice(body).map_err(|_| Error::Payload)?;
+        self.resolve_approval_reaction(prompt, &data, policy)
+    }
+
+    pub(super) fn resolve_approval_reaction<'a>(
+        &self,
+        prompt: &'a ApprovalPrompt,
+        data: &Value,
+        policy: &AccessPolicy<'_>,
+    ) -> Result<Option<ApprovalReaction<'a>>, Error> {
         let event = &data["event"];
         if data["type"] != "event_callback" || event["type"] != "reaction_added" {
             return Ok(None);

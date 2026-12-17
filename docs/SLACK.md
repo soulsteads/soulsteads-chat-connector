@@ -30,7 +30,7 @@ See the [Slack Events API](https://docs.slack.dev/apis/events-api/).
 ## Native choice menus
 
 Pass the current access policy to `Slack::post_menu`. Posting and accepting a
-choice both require a Command grant in the original context.
+choice both require a Command grant in the original context on either transport.
 Use `MenuStyle::Dropdown` (up to 25 options) or
 `MenuStyle::Buttons` (up to 5 buttons). The message stays in the originating
 channel or exact existing thread. The app needs `chat:write` and Slack
@@ -138,9 +138,16 @@ On disconnect or a failed ACK, discard the socket and reconnect with
 `connect_socket_mode` using the same installation and replay store. The host
 owns backoff, cancellation, reconnect and runner lifecycle; use one intake
 worker per app unless you intentionally distribute events and share deduplication.
-This slice handles normal messages and slash commands; socket deliveries for
-other events are ACKed and ignored (including Block Kit clicks and reactions),
-so it is not a replacement for a host relying on those Socket Mode events.
+The same stream also returns `Choice` and `ApprovalReaction` candidates
+with an empty ACK. Use the channel and post timestamp to look up the exact
+pending `PostedMenu` or `ApprovalPrompt`; call the candidate's `authorize`
+with current policy. A choice needs a Command grant and a reaction needs
+an Approval grant. Check expiry and claim the replay key/event ID and
+pending action atomically before applying a result. The ACK is transport
+only, not authorization or a durable host receipt. Unsupported interactions
+and reaction removals are ACKed and ignored. This does not update an app's
+event subscriptions; configure Slack's interactivity and `reaction_added`
+subscription if you want those events.
 
 [Slack Socket Mode](https://docs.slack.dev/apis/events-api/using-socket-mode/) ·
 [App-level token scope](https://docs.slack.dev/reference/scopes/connections.write/)

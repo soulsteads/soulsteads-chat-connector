@@ -1,7 +1,10 @@
 //! Slack Socket Mode ingress. No raw-payload public admission entry point.
 use super::{Slack, SlackSlashCommand};
+#[path = "socket_interactions.rs"]
+mod interactions;
 use crate::{Error, Message, access::AccessPolicy, check_text, commands::CommandCatalog, http};
 use futures_util::{SinkExt, StreamExt};
+pub use interactions::{SlackSocketChoice, SlackSocketReaction};
 use reqwest::{Url, header};
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, time::Duration};
@@ -44,6 +47,8 @@ pub enum SlackSocketDecision {
 pub enum SlackSocketEvent<'a> {
     Message(Message),
     Command(SlackSlashCommand<'a>),
+    Choice(SlackSocketChoice),
+    ApprovalReaction(SlackSocketReaction),
 }
 
 impl Slack {
@@ -128,7 +133,7 @@ fn is_slack_socket(url: &Url) -> bool {
 }
 
 impl SlackSocketMode<'_> {
-    /// Receive an ordinary text message or an admitted slash command. For
+    /// Receive ordinary text, a slash command, or a pending interaction candidate. For
     /// commands, `decide` must do only the immediate replay claim/response
     /// choice and return promptly; no agent turn should run inside it.
     ///
@@ -136,7 +141,9 @@ impl SlackSocketMode<'_> {
     /// ACK invalidates the socket and returns no command. A successful local
     /// websocket send is not confirmation that Slack rendered the reply.
     /// A refresh/close returns a transport error; reconnect with a fresh URL.
-    /// Other Slack events (including Block Kit callbacks) are ACKed and ignored.
+    /// Choices and reaction candidates return only after an empty ACK; the host
+    /// then resolves them against current policy and its pending state.
+    /// Unsupported Slack events are ACKed and ignored.
     pub async fn next<'a>(
         &mut self,
         catalog: &CommandCatalog<'a>,
@@ -189,6 +196,13 @@ impl SlackSocketMode<'_> {
                             Some(SlackSocketEvent::Command(command))
                         }
                     }),
+                "interactive" => {
+                    SlackSocketChoice::parse(self.slack, body).map(SlackSocketEvent::Choice)
+                }
+                "events_api" if body["event"]["type"] == "reaction_added" => {
+                    SlackSocketReaction::parse(self.slack, body)
+                        .map(SlackSocketEvent::ApprovalReaction)
+                }
                 "events_api" if body["type"] == "event_callback" => {
                     match self.slack.message(body) {
                         Ok(super::Ingress::Message(message)) => {
