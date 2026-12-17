@@ -7,8 +7,13 @@ use std::time::Duration;
 mod commands;
 mod deferred;
 mod media;
+mod reactions;
 pub use commands::TelegramCommandScope;
 pub(crate) use media::TelegramAttachment;
+pub use reactions::{
+    TelegramApprovalBatch, TelegramApprovalDecision, TelegramApprovalReaction,
+    TelegramPendingReactionApproval,
+};
 
 pub struct Telegram {
     client: Client,
@@ -56,15 +61,10 @@ impl Telegram {
     /// Long-poll for ordinary messages. Do not run multiple pollers for the
     /// same bot or combine polling with an active webhook.
     pub async fn poll(&self, offset: Option<i64>, wait_seconds: u8) -> Result<Batch, Error> {
-        if wait_seconds > 30 || offset.is_some_and(|offset| offset < 0) {
-            return Err(Error::Configuration);
-        }
-        let mut body = json!({"timeout":wait_seconds,"allowed_updates":["message"]});
-        if let Some(offset) = offset {
-            body["offset"] = json!(offset);
-        }
-        let response = http::json(self.client.post(self.url("getUpdates")).json(&body)).await?;
-        let events = response["result"].as_array().ok_or(Error::Payload)?;
+        let payload = self
+            .poll_updates(offset, wait_seconds, &["message"])
+            .await?;
+        let events = payload["result"].as_array().ok_or(Error::Payload)?;
         let mut batch = Batch {
             messages: vec![],
             next_offset: None,
@@ -85,6 +85,22 @@ impl Telegram {
             }
         }
         Ok(batch)
+    }
+
+    async fn poll_updates(
+        &self,
+        offset: Option<i64>,
+        wait_seconds: u8,
+        allowed_updates: &[&str],
+    ) -> Result<Value, Error> {
+        if wait_seconds > 30 || offset.is_some_and(|offset| offset < 0) {
+            return Err(Error::Configuration);
+        }
+        let mut body = json!({"timeout":wait_seconds,"allowed_updates":allowed_updates});
+        if let Some(offset) = offset {
+            body["offset"] = json!(offset);
+        }
+        http::json(self.client.post(self.url("getUpdates")).json(&body)).await
     }
 
     fn message(&self, update_id: i64, message: &Value) -> Result<Option<Message>, Error> {

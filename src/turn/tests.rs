@@ -256,3 +256,147 @@ fn posted_reply_is_bound_to_private_installation_even_if_visible_ids_match() {
     assert_eq!(posted.validate(&original), Ok(()));
     assert_eq!(posted.validate(&other), Err(Error::WrongDestination));
 }
+
+#[cfg(feature = "acp")]
+#[tokio::test]
+async fn acp_tool_updates_use_the_provider_dialect_and_keep_raw_data_private() {
+    use serde_json::json;
+    for provider in [
+        Provider::Telegram,
+        Provider::Slack,
+        Provider::Discord,
+        Provider::Mattermost,
+        Provider::Matrix,
+        Provider::WhatsApp,
+        Provider::Web,
+    ] {
+        let mut message = incoming();
+        message.provider = provider;
+        let editable = provider != Provider::WhatsApp;
+        let connector = Fake::new(editable);
+        let mut turn = Turn::new(&connector, &message, ToolDisplay::default());
+        let started = json!({
+            "sessionUpdate":"tool_call", "toolCallId":"one", "kind":"execute",
+            "status":"in_progress","title":"RAW_PRIVATE_TITLE @everyone",
+            "rawInput":{"command":"RAW_PRIVATE_COMMAND"},
+            "rawOutput":{"output":"RAW_PRIVATE_OUTPUT"},
+            "content":[{"type":"content","content":{"type":"text","text":"RAW_PRIVATE_CONTENT"}}]
+        });
+        assert!(matches!(
+            turn.handle_acp_tool_update(&started, AcpToolPreview::default())
+                .await
+                .unwrap(),
+            Some(TurnDelivery::Activity)
+        ));
+        let delta = json!({
+            "sessionUpdate":"tool_call_update", "toolCallId":"one",
+            "title":"STILL_RAW_PRIVATE", "rawOutput":{"exitCode":77}
+        });
+        turn.handle_acp_tool_update(
+            &delta,
+            AcpToolPreview {
+                command: Some("cargo test --locked"),
+                input: Some("APPROVED_BUT_HIDDEN_INPUT"),
+                output: Some("APPROVED_BUT_HIDDEN_OUTPUT"),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        if editable {
+            let wire = connector.wire.lock().unwrap();
+            assert_eq!(wire.len(), 2);
+            assert!(wire[1].1.contains("💻 Terminal — running"));
+        } else {
+            assert_eq!(connector.writes("post"), 0);
+        }
+        let end = json!({
+            "sessionUpdate":"tool_call_update","toolCallId":"one","status":"completed",
+            "rawOutput":{"exitCode":77}
+        });
+        turn.handle_acp_tool_update(&end, AcpToolPreview::default())
+            .await
+            .unwrap();
+        turn.handle(AgentEvent::Final("Done")).await.unwrap();
+        let wire = connector.wire.lock().unwrap();
+        assert_eq!(wire.iter().filter(|(kind, _)| *kind == "post").count(), 1);
+        let final_notice = &wire[wire.len() - 2].1;
+        assert!(
+            final_notice.contains("💻 Terminal — completed"),
+            "{provider:?}"
+        );
+        assert!(final_notice.contains("cargo test --locked"), "{provider:?}");
+        if provider == Provider::Telegram
+            || provider == Provider::Matrix
+            || provider == Provider::Web
+        {
+            assert!(
+                final_notice.contains("<code>") || final_notice.contains("<pre>"),
+                "{provider:?}"
+            );
+        } else {
+            assert!(final_notice.contains("```"), "{provider:?}");
+        }
+        for (_, rendered) in wire.iter() {
+            assert!(
+                !rendered.contains("RAW_PRIVATE") && !rendered.contains("APPROVED_BUT_HIDDEN"),
+                "{provider:?}"
+            );
+        }
+    }
+}
+
+#[cfg(feature = "acp")]
+#[tokio::test]
+async fn acp_ignores_unrouted_and_unknown_deltas_and_groups_only_explicit_ids() {
+    use serde_json::json;
+    let connector = Fake::new(true);
+    let message = incoming();
+    let mut turn = Turn::new(&connector, &message, ToolDisplay::default());
+    for update in [
+        json!({"sessionUpdate":"agent_message_chunk","content":"not a tool"}),
+        json!({"sessionUpdate":"tool_call_update","toolCallId":"missing","status":"completed"}),
+    ] {
+        assert!(
+            turn.handle_acp_tool_update(&update, AcpToolPreview::default())
+                .await
+                .unwrap()
+                .is_none()
+        );
+    }
+    assert_eq!(connector.writes("post"), 0);
+    let malformed = json!({"sessionUpdate":"tool_call","toolCallId":"a\nb","status":"failed"});
+    assert!(matches!(
+        turn.handle_acp_tool_update(&malformed, AcpToolPreview::default())
+            .await,
+        Err(Error::Payload)
+    ));
+
+    let add = |id| json!({"sessionUpdate":"tool_call","toolCallId":id,"kind":"read","status":"in_progress","title":"shell"});
+    turn.handle_acp_tool_update(
+        &add("read1"),
+        AcpToolPreview {
+            repeat_group: Some("mcp:fs:read"),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    turn.handle_acp_tool_update(
+        &add("read2"),
+        AcpToolPreview {
+            repeat_group: Some("mcp:fs:read"),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    let odd = json!({"sessionUpdate":"tool_call_update","toolCallId":"read2","kind":"unknownfuture","status":"unknownfuture"});
+    turn.handle_acp_tool_update(&odd, AcpToolPreview::default())
+        .await
+        .unwrap();
+    let wire = connector.wire.lock().unwrap();
+    assert_eq!(wire.len(), 2);
+    assert!(wire[1].1.contains("📖 Read — running (2x)"));
+    assert!(!wire[1].1.contains("Terminal"));
+}

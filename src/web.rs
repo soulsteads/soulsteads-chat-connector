@@ -2,10 +2,12 @@
 //! authentication, session routing, and any durable history or job state.
 
 use crate::format::{FormattedText, Syntax};
+mod approvals;
 use crate::{
     Attachment, AttachmentChat, AttachmentFuture, AttachmentInfo, Destination, Error, Message,
     PostedReply, Provider, Receipt, Reply, Typing, TypingOutcome, check_text,
 };
+pub use approvals::{WebApprovalChoice, WebPendingApproval};
 use serde::Serialize;
 use std::{
     collections::VecDeque,

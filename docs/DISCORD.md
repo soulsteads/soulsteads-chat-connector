@@ -68,3 +68,31 @@ then call `Gateway::take_recovery`:
 
 A resume ticket is only for an in-process disconnect. It is not persisted across
 an application restart.
+
+## Native slash commands
+
+Register an explicitly configured, no-options catalog command in a single guild with `register_guild_command`. This does not register global commands or remove other commands. Store the returned Discord command ID beside the catalog entry.
+
+Use `connect_with_guild_commands` and read `Gateway::next_event()`. Native `ApplicationCommand` events remain separate from ordinary messages. Before acting, check the exact registered command ID, guild, actor, and physical channel (threads have their own channel IDs). Acknowledge promptly with `acknowledge_guild_command`; it sends one ephemeral response without mentions and does not retry. This v1 adapter does not implement deferred responses, command options, buttons, or list callbacks.
+
+### Guild approval reactions
+
+Use `connect_with_guild_controls(scope, guild_id, commands, approval_reactions)`
+for just the guild features the host wants. Use `Gateway::next_event`:
+`next_message` never presents a reaction as a chat message. This opts into
+Discord's Guild Message Reactions intent; the bot needs permission to send the
+prompt and add reactions in the target channel or thread.
+
+After resolving an incoming guild message's physical channel context, call
+`post_reaction_approval(&message, text, &policy)` with an exact Approval grant
+for the actor and room or thread. It posts a reply without mentions and adds
+✅ and ❌. Retain the returned pending prompt by its provider-issued post ID.
+Use an `ApprovalReaction` event's post ID only as a lookup hint; call
+`pending.admit(&reaction, &current_policy)` before interpreting it. Guild,
+installation, physical channel, prompt, and original actor must all match.
+
+The host expires prompts, atomically consumes an admitted decision once, and owns
+any separate action authorization. Removes, bot reactions, unknown/custom emoji,
+and pre-resume replays are not accepted. A delivery or seeding error may leave a
+visible prompt without an admissible binding; do not retry it automatically.
+No approval decision is executed by the library.

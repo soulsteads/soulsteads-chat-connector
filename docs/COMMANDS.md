@@ -63,8 +63,14 @@ route; this crate does not ship a chat server. Use the same catalog to
 recognize the submitted command. Keep the reasoning settings and their
 available values in the agent/host, not in the connector.
 
-Discord native interaction intake, Slack and Mattermost native command
-callbacks, and provider-specific choice menus are not implemented here yet.
+Mattermost custom slash commands can be admitted through the host's HTTPS
+callback using [`MattermostSlashCommand`](MATTERMOST.md#native-slash-commands).
+The host explicitly registers the menu in Mattermost. A verified callback
+uses the shared catalog and the same channel, actor, and thread rules.
+
+Mattermost also supports [buttons and static list pickers](MATTERMOST.md#buttons-and-static-list-pickers) on an existing prompt in the exact allowed context.
+
+Discord supports a no-options native slash command in an explicitly configured guild. Slack uses signed Block Kit controls in the host's allowed channel or thread, not native slash callbacks. See [cross-chat qualification](testing/cross-chat-controls.md) for current provider evidence.
 Slack's classic [slash commands](https://docs.slack.dev/interactivity/implementing-slash-commands/)
 cannot be used in threads. WhatsApp Business and Matrix are not native
 registrations in this crate; a host can opt into admitted text commands

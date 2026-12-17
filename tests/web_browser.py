@@ -34,6 +34,7 @@ with subprocess.Popen([binary], env=env, stderr=subprocess.PIPE, text=True, star
                 previous=index * 4
                 replies=p.locator('article[data-role="assistant"]')
                 value=f"<b>plain {width}</b>"
+                expect(p.locator("#typing")).to_be_hidden()
                 p.locator("#message").fill(value)
                 p.get_by_role("button", name="Send").click()
                 p.locator("#typing").wait_for(state="visible")
@@ -51,6 +52,7 @@ with subprocess.Popen([binary], env=env, stderr=subprocess.PIPE, text=True, star
                 expect(p.locator(f'article[data-id="{preview_id}"]')).to_contain_text(
                     "The local demo received your message."
                 )
+                expect(p.locator("#typing")).to_be_hidden()
                 expect(p.locator('article[data-role="assistant"]')).to_have_count(previous+2)
                 assert p.locator('article[data-role="assistant"]').last.locator(".message-body b").inner_text()=="Pong."
                 assert p.locator('article[data-role="user"]').last.locator(".message-body").inner_text()==value

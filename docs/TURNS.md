@@ -49,3 +49,25 @@ Agent Messaging.
 With the optional [web transport](WEB.md), feed raw `TextDelta` chunks to
 update a single browser reply. Other connectors buffer the chunks and wait
 for `Final`; an empty final body uses the buffered output.
+
+
+### From ACP v1
+
+Enable the optional `acp` crate feature to display ACP tool progress without
+rewriting its status and category mapping. For an authenticated, size-bounded
+`session/update` notification, verify the session belongs to the turn, then pass
+its `params.update` object directly:
+
+```rust,ignore
+turn.handle_acp_tool_update(&notification["params"]["update"], AcpToolPreview::default())
+    .await?;
+```
+
+The adapter owns tool ID, status, emoji category, and provider formatting.
+Sparse updates retain earlier status and category. It does not trust ACP tool
+titles, raw input, raw output, or text content as previews. To include a safe
+terminal command, pass reviewed text as `AcpToolPreview { command: Some(text),
+..Default::default() }`. Use the separate preview fields for approved input and
+output and enable them explicitly in `ToolDisplay`. The host still owns routing,
+tool authorization and execution, and final or interrupted turn notification.
+This feature does not depend on a specific ACP client or agent harness.

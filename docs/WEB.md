@@ -75,3 +75,14 @@ approval/cancellation handlers in the host. The separate-app test
 `tests/web_host_provider.rs` verifies the library boundary; it does not
 claim that the public Messaging workspace already consumes this private
 crate.
+
+## Approval controls
+
+Use `post_approval_prompt` to create the exact pending row after checking the actor's Approval policy. Render approved buttons beside `prompt_id()` in your host UI; the library does not ship a production HTTP server. Route each click through your authenticated session and pass its actor to `admit_approval_click`. The adapter checks actor, instance, row, policy and expiry, and consumes the in-memory handle once. The host owns durable approval state and any execution.
+
+For an account-free browser check, build the loopback-only example and run Playwright:
+
+```sh
+cargo build --locked --features web --example web_approval_fixture
+python3 tests/web_approval_browser.py target/debug/examples/web_approval_fixture
+```

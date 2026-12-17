@@ -1,6 +1,13 @@
 //! Official WhatsApp Business Cloud API, using Meta's signed Webhooks.
+mod approvals;
+pub use approvals::{WhatsAppApprovalDecision, WhatsAppApprovalMenu, WhatsAppApprovalSelection};
 mod media;
+mod quick_replies;
 pub(crate) use media::WhatsAppAttachment;
+pub use quick_replies::{
+    WhatsAppListMenu, WhatsAppListRow, WhatsAppListSelection, WhatsAppQuickReplyButton,
+    WhatsAppQuickReplyMenu, WhatsAppQuickReplySelection,
+};
 
 use crate::{Destination, Error, Message, Provider, Receipt, Reply, check_text, http};
 use hmac::{Hmac, Mac};
@@ -93,6 +100,40 @@ impl WhatsApp {
     /// parsing. An authenticated delivery can contain zero or many messages.
     /// Persist event IDs yourself to deduplicate across deliveries/restarts.
     pub fn events(&self, header: &str, body: &[u8]) -> Result<Vec<Message>, Error> {
+        let payload = self.verified_payload(header, body)?;
+        let mut seen = HashSet::new();
+        let mut events = Vec::new();
+        for item in self.scoped_items(&payload) {
+            let (Some(contact), Some(message), Some((text, attachment))) = (
+                sender(item),
+                item["id"].as_str().filter(|s| message_id(s)),
+                media::parse(item),
+            ) else {
+                continue;
+            };
+            if !seen.insert(message) {
+                continue;
+            }
+            events.push(Message {
+                provider: Provider::WhatsApp,
+                event_id: message.into(),
+                sender_id: contact.into(),
+                conversation_id: contact.into(),
+                thread_id: None,
+                text: text.into(),
+                destination: Box::new(Destination::WhatsApp {
+                    account: self.account.clone(),
+                    phone: self.phone.clone(),
+                    contact: contact.into(),
+                    message: message.into(),
+                    attachment,
+                }),
+            });
+        }
+        Ok(events)
+    }
+
+    fn verified_payload(&self, header: &str, body: &[u8]) -> Result<Value, Error> {
         if body.len() > MAX_BODY {
             return Err(Error::Payload);
         }
@@ -106,62 +147,30 @@ impl WhatsApp {
         if !payload.is_object() {
             return Err(Error::Payload);
         }
-        if payload["object"] != "whatsapp_business_account" {
-            return Ok(Vec::new());
-        }
+        Ok(payload)
+    }
 
-        let mut seen = HashSet::new();
-        let mut events = Vec::new();
-        for entry in array(&payload["entry"]) {
-            if entry["id"].as_str() != Some(&self.account) {
-                continue;
-            }
-            for change in array(&entry["changes"]) {
+    fn scoped_items<'a>(&'a self, payload: &'a Value) -> impl Iterator<Item = &'a Value> {
+        array(&payload["entry"])
+            .filter(|entry| {
+                payload["object"] == "whatsapp_business_account"
+                    && entry["id"].as_str() == Some(&self.account)
+            })
+            .flat_map(|entry| array(&entry["changes"]))
+            .filter_map(|change| {
                 let value = &change["value"];
-                if change["field"] != "messages"
-                    || value["messaging_product"] != "whatsapp"
-                    || value["metadata"]["phone_number_id"].as_str() != Some(&self.phone)
-                    || !value["group_id"].is_null()
-                {
-                    continue;
-                }
-                for item in array(&value["messages"]) {
-                    if !item["group_id"].is_null()
-                        || !item["context"]["group_id"].is_null()
-                        || (!item["recipient_type"].is_null()
-                            && item["recipient_type"] != "individual")
-                    {
-                        continue;
-                    }
-                    let (Some(contact), Some(message), Some((text, attachment))) = (
-                        sender(item),
-                        item["id"].as_str().filter(|s| message_id(s)),
-                        media::parse(item),
-                    ) else {
-                        continue;
-                    };
-                    if !seen.insert(message) {
-                        continue;
-                    }
-                    events.push(Message {
-                        provider: Provider::WhatsApp,
-                        event_id: message.into(),
-                        sender_id: contact.into(),
-                        conversation_id: contact.into(),
-                        thread_id: None,
-                        text: text.into(),
-                        destination: Box::new(Destination::WhatsApp {
-                            account: self.account.clone(),
-                            phone: self.phone.clone(),
-                            contact: contact.into(),
-                            message: message.into(),
-                            attachment,
-                        }),
-                    });
-                }
-            }
-        }
-        Ok(events)
+                (change["field"] == "messages"
+                    && value["messaging_product"] == "whatsapp"
+                    && value["metadata"]["phone_number_id"].as_str() == Some(&self.phone)
+                    && value["group_id"].is_null())
+                .then_some(value)
+            })
+            .flat_map(|value| array(&value["messages"]))
+            .filter(|item| {
+                item["group_id"].is_null()
+                    && item["context"]["group_id"].is_null()
+                    && (item["recipient_type"].is_null() || item["recipient_type"] == "individual")
+            })
     }
 }
 
@@ -568,5 +577,284 @@ mod tests {
             "message_id":"wamid.first","typing_indicator":{"type":"text"}})
         );
         assert!(calls.try_recv().is_err());
+    }
+
+    #[tokio::test]
+    async fn native_buttons_wait_for_a_known_selection_from_the_exact_actor_and_prompt() {
+        let (url, requests) = server(vec![(
+            200,
+            "",
+            json!({"messages":[{"id":"wamid.menu"}]}).to_string(),
+        )]);
+        let mut connector = bot("1234", "5678");
+        connector.origin = url;
+        let make_body = |entries: Vec<Value>| {
+            json!({"object":"whatsapp_business_account","entry":entries}).to_string()
+        };
+        let body = make_body(vec![entry(
+            "1234",
+            "5678",
+            vec![event("wamid.first", "15125550100")],
+        )]);
+        let incoming = connector
+            .events(&sign(body.as_bytes()), body.as_bytes())
+            .unwrap();
+        let buttons = [
+            WhatsAppQuickReplyButton {
+                id: "select_fast",
+                title: "Fast",
+            },
+            WhatsAppQuickReplyButton {
+                id: "select_thorough",
+                title: "Thorough",
+            },
+        ];
+        for invalid in [vec![], vec![buttons[0]; 2], vec![buttons[0]; 4]] {
+            assert!(matches!(
+                connector
+                    .reply_with_quick_buttons(&incoming[0], "Choose", &invalid)
+                    .await,
+                Err(Error::Configuration)
+            ));
+        }
+        assert!(requests.try_recv().is_err());
+        let menu = connector
+            .reply_with_quick_buttons(&incoming[0], "Choose", &buttons)
+            .await
+            .unwrap();
+        assert_eq!(menu.message_id(), "wamid.menu");
+        let req = requests.recv().unwrap();
+        assert!(req.request.starts_with("POST /5678/messages "));
+        assert_eq!(
+            req.body,
+            json!({
+                "messaging_product":"whatsapp", "recipient_type":"individual",
+                "to":"15125550100", "context":{"message_id":"wamid.first"}, "type":"interactive",
+                "interactive":{"type":"button","body":{"text":"Choose"},"action":{"buttons":[
+                    {"type":"reply","reply":{"id":"select_fast","title":"Fast"}},
+                    {"type":"reply","reply":{"id":"select_thorough","title":"Thorough"}}
+                ]}}
+            })
+        );
+        let choice = |id, actor, prompt, button| {
+            json!({"id":id,"type":"interactive","from":actor,"context":{"id":prompt},
+                "interactive":{"type":"button_reply","button_reply":{"id":button,"title":"Ignored"}}})
+        };
+        let accepted = choice("wamid.clicked", "15125550100", "wamid.menu", "select_fast");
+        let payload = make_body(vec![
+            entry(
+                "9999",
+                "5678",
+                vec![choice(
+                    "wamid.wrong_account",
+                    "15125550100",
+                    "wamid.menu",
+                    "select_fast",
+                )],
+            ),
+            entry(
+                "1234",
+                "9999",
+                vec![choice(
+                    "wamid.wrong_phone",
+                    "15125550100",
+                    "wamid.menu",
+                    "select_fast",
+                )],
+            ),
+            entry(
+                "1234",
+                "5678",
+                vec![
+                    choice(
+                        "wamid.wrong_actor",
+                        "15125550101",
+                        "wamid.menu",
+                        "select_fast",
+                    ),
+                    choice(
+                        "wamid.wrong_prompt",
+                        "15125550100",
+                        "wamid.other",
+                        "select_fast",
+                    ),
+                    choice(
+                        "wamid.unknown_button",
+                        "15125550100",
+                        "wamid.menu",
+                        "run_something",
+                    ),
+                    accepted.clone(),
+                    accepted,
+                ],
+            ),
+        ]);
+        let body = payload.as_bytes();
+        assert!(matches!(
+            connector.quick_reply_selections("sha256=xyz", body, &menu),
+            Err(Error::Authentication)
+        ));
+        assert!(matches!(
+            bot("1234", "9999").quick_reply_selections(&sign(body), body, &menu),
+            Err(Error::WrongDestination)
+        ));
+        assert!(connector.events(&sign(body), body).unwrap().is_empty());
+        assert_eq!(
+            connector
+                .quick_reply_selections(&sign(body), body, &menu)
+                .unwrap(),
+            [WhatsAppQuickReplySelection {
+                event_id: "wamid.clicked".into(),
+                button_id: "select_fast".into()
+            }]
+        );
+        assert!(requests.try_recv().is_err());
+    }
+
+    #[tokio::test]
+    async fn native_list_bounds_and_signed_row_selection_are_distinct_from_buttons() {
+        let (url, requests) = server(vec![(
+            200,
+            "",
+            json!({"messages":[{"id":"wamid.list"}]}).to_string(),
+        )]);
+        let mut connector = bot("1234", "5678");
+        connector.origin = url;
+        let wrap = |messages| {
+            json!({"object":"whatsapp_business_account","entry":[entry("1234","5678",messages)]})
+                .to_string()
+        };
+        let body = wrap(vec![event("wamid.initial", "15125550100")]);
+        let incoming = connector
+            .events(&sign(body.as_bytes()), body.as_bytes())
+            .unwrap();
+        let ids = (0..11).map(|i| format!("row_{i}")).collect::<Vec<_>>();
+        let rows = ids
+            .iter()
+            .map(|id| WhatsAppListRow {
+                id,
+                title: id,
+                description: None,
+            })
+            .collect::<Vec<_>>();
+        let long_title = "x".repeat(25);
+        let long_description = "x".repeat(73);
+        for invalid in [
+            vec![],
+            rows.clone(),
+            vec![rows[0], rows[0]],
+            vec![WhatsAppListRow {
+                title: &long_title,
+                ..rows[0]
+            }],
+            vec![WhatsAppListRow {
+                description: Some(&long_description),
+                ..rows[0]
+            }],
+        ] {
+            assert!(matches!(
+                connector
+                    .reply_with_list(&incoming[0], "Choose", "Options", &invalid)
+                    .await,
+                Err(Error::Configuration)
+            ));
+        }
+        assert!(matches!(
+            connector
+                .reply_with_list(&incoming[0], "Choose", &"x".repeat(21), &rows[0..1])
+                .await,
+            Err(Error::Configuration)
+        ));
+        assert!(requests.try_recv().is_err());
+
+        let mut accepted_rows = rows[..10].to_vec();
+        accepted_rows[0].description = Some("First option");
+        let list = connector
+            .reply_with_list(&incoming[0], "Choose", "Options", &accepted_rows)
+            .await
+            .unwrap();
+        assert_eq!(list.message_id(), "wamid.list");
+        let req = requests.recv().unwrap();
+        assert!(req.request.starts_with("POST /5678/messages "));
+        let wire_rows = accepted_rows
+            .iter()
+            .map(|row| {
+                let mut item = json!({"id":row.id,"title":row.title});
+                if let Some(description) = row.description {
+                    item["description"] = json!(description);
+                }
+                item
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(
+            req.body,
+            json!({
+                "messaging_product":"whatsapp","recipient_type":"individual",
+                "to":"15125550100","context":{"message_id":"wamid.initial"},"type":"interactive",
+                "interactive":{"type":"list","body":{"text":"Choose"},
+                  "action":{"button":"Options","sections":[{"rows":wire_rows}]}}
+            })
+        );
+        let click = |event_id, actor, quoted, kind: &str, row| {
+            json!({"id":event_id,"from":actor,"type":"interactive","context":{"id":quoted},
+                "interactive":{"type":kind,(kind):{"id":row}}})
+        };
+        let valid = click(
+            "wamid.valid",
+            "15125550100",
+            "wamid.list",
+            "list_reply",
+            "row_9",
+        );
+        let body = wrap(vec![
+            click(
+                "wamid.button",
+                "15125550100",
+                "wamid.list",
+                "button_reply",
+                "row_9",
+            ),
+            click(
+                "wamid.row",
+                "15125550100",
+                "wamid.list",
+                "list_reply",
+                "row_10",
+            ),
+            click(
+                "wamid.actor",
+                "15125550101",
+                "wamid.list",
+                "list_reply",
+                "row_9",
+            ),
+            click(
+                "wamid.prompt",
+                "15125550100",
+                "wamid.other",
+                "list_reply",
+                "row_9",
+            ),
+            valid.clone(),
+            valid,
+        ]);
+        let body = body.as_bytes();
+        assert!(matches!(
+            connector.list_selections("sha256=xyz", body, &list),
+            Err(Error::Authentication)
+        ));
+        assert!(matches!(
+            bot("1234", "9999").list_selections(&sign(body), body, &list),
+            Err(Error::WrongDestination)
+        ));
+        assert!(connector.events(&sign(body), body).unwrap().is_empty());
+        assert_eq!(
+            connector.list_selections(&sign(body), body, &list).unwrap(),
+            [WhatsAppListSelection {
+                event_id: "wamid.valid".into(),
+                row_id: "row_9".into()
+            }]
+        );
+        assert!(requests.try_recv().is_err());
     }
 }
