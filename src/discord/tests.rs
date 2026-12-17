@@ -545,3 +545,246 @@ async fn classifies_guild_channels_without_inheriting_parent_access() {
     }
     assert!(requests.try_recv().is_err());
 }
+
+#[tokio::test]
+async fn guild_command_gateway_to_one_private_acknowledgement() {
+    const GUILD: &str = "900";
+    let (api, requests) = server(vec![(204, "", String::new())]);
+    let mut bot = Discord::new("mock.bot", "100").unwrap();
+    bot.api = api;
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let ws_url = format!("ws://{}", listener.local_addr().unwrap());
+    let peer = tokio::spawn(async move {
+        let (tcp, _) = listener.accept().await.unwrap();
+        let mut socket = accept_async(tcp).await.unwrap();
+        let hello = json!({"op":10,"d":{"heartbeat_interval":60000}});
+        socket
+            .send(Frame::Text(hello.to_string().into()))
+            .await
+            .unwrap();
+        let frame = socket.next().await.unwrap().unwrap();
+        let identify: Value = serde_json::from_str(frame.to_text().unwrap()).unwrap();
+        assert_eq!(identify["op"], 2);
+        let ready = json!({"op":0,"s":1,"t":"READY","d":{"user":{"id":"100"}}});
+        socket
+            .send(Frame::Text(ready.to_string().into()))
+            .await
+            .unwrap();
+        let interaction = |seq: u64, guild: &str| {
+            json!({
+                "op":0, "s":seq, "t":"INTERACTION_CREATE",
+                "d":{"id":"123456","application_id":"100","type":2,"token":"synthetic-token",
+                    "guild_id":guild,"channel_id":"712","member":{"user":{"id":"999","bot":false}},
+                    "data":{"id":"812","name":"reasoning","type":1}}
+            })
+        };
+        socket
+            .send(Frame::Text(interaction(2, "901").to_string().into()))
+            .await
+            .unwrap();
+        socket
+            .send(Frame::Text(interaction(3, GUILD).to_string().into()))
+            .await
+            .unwrap();
+        socket.close(None).await.unwrap();
+    });
+    let mut gateway = bot
+        .connect_with_commands_to(&ws_url, Scope::DirectMessages, Some(GUILD))
+        .await
+        .unwrap();
+    let GatewayEvent::ApplicationCommand(event) = gateway.next_event().await.unwrap() else {
+        panic!("expected typed application command");
+    };
+    assert_eq!(
+        (
+            event.id(),
+            event.guild_id(),
+            event.actor_id(),
+            event.channel_id(),
+            event.command_id(),
+            event.name()
+        ),
+        ("123456", GUILD, "999", "712", "812", "reasoning")
+    );
+    assert!(requests.try_recv().is_err());
+    bot.acknowledge_guild_command(event, "Depth confirmed.")
+        .await
+        .unwrap();
+    let request = requests.recv().unwrap();
+    assert_eq!(
+        request.request.trim(),
+        "POST /interactions/123456/synthetic-token/callback HTTP/1.1"
+    );
+    assert_eq!(
+        request.body,
+        json!({"type":4,"data":{"content":"Depth confirmed.","flags":64,"allowed_mentions":{"parse":[]}}})
+    );
+    assert!(
+        !request
+            .headers
+            .iter()
+            .any(|h| h.to_ascii_lowercase().starts_with("authorization:"))
+    );
+    assert!(gateway.next_event().await.is_err());
+    peer.await.unwrap();
+}
+
+#[tokio::test]
+async fn discord_approval_reactions_require_verified_gateway_and_exact_pending_prompt() {
+    use crate::access::{AccessPolicy, AccessRule, ContextScope, Interaction, SenderScope};
+
+    let (api, requests) = server(vec![
+        (
+            200,
+            "",
+            json!({"id":"301","guild_id":"901","type":11,"parent_id":"300"}).to_string(),
+        ),
+        (
+            200,
+            "",
+            json!({"id":"765","channel_id":"301","guild_id":"901","author":{"id":"100"}})
+                .to_string(),
+        ),
+        (204, "", String::new()),
+        (204, "", String::new()),
+    ]);
+    let mut bot = Discord::new("fixture.token", "100").unwrap();
+    bot.api = api;
+    let mut input = event("410", true);
+    input["guild_id"] = json!("901");
+    input["channel_id"] = json!("301");
+    let mut origin = message(&input, "100", Scope::DirectAndGuildMessages).unwrap();
+    bot.resolve_context(&mut origin).await.unwrap();
+    let rule = AccessRule {
+        provider: Provider::Discord,
+        conversation: "301",
+        context: ContextScope::Thread("301"),
+        sender: SenderScope::Exact("200"),
+        interaction: Interaction::Approval,
+    };
+    let rules = [rule];
+    let policy = AccessPolicy::new(&rules);
+    assert!(matches!(
+        bot.post_reaction_approval(&origin, "Proceed?", &AccessPolicy::default())
+            .await,
+        Err(Error::WrongDestination)
+    ));
+    let pending = bot
+        .post_reaction_approval(&origin, "Proceed?", &policy)
+        .await
+        .unwrap();
+    assert_eq!(pending.post_id(), "765");
+    assert!(
+        requests
+            .recv()
+            .unwrap()
+            .request
+            .starts_with("GET /channels/301 ")
+    );
+    let posted = requests.recv().unwrap();
+    assert!(posted.request.starts_with("POST /channels/301/messages "));
+    assert_eq!(posted.body["message_reference"]["message_id"], "410");
+    assert_eq!(posted.body["allowed_mentions"]["parse"], json!([]));
+    for emoji in ["%E2%9C%85", "%E2%9D%8C"] {
+        let route = format!("PUT /channels/301/messages/765/reactions/{emoji}/@me ");
+        assert!(requests.recv().unwrap().request.starts_with(&route));
+    }
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let ws_url = format!("ws://{}", listener.local_addr().unwrap());
+    let peer = tokio::spawn(async move {
+        let (tcp, _) = listener.accept().await.unwrap();
+        let mut socket = accept_async(tcp).await.unwrap();
+        async fn frame(socket: &mut tokio_tungstenite::WebSocketStream<TcpStream>, value: Value) {
+            socket
+                .send(Frame::Text(value.to_string().into()))
+                .await
+                .unwrap();
+        }
+        frame(
+            &mut socket,
+            json!({"op":10,"d":{"heartbeat_interval":60000}}),
+        )
+        .await;
+        let raw = socket.next().await.unwrap().unwrap();
+        let identify: Value = serde_json::from_str(raw.to_text().unwrap()).unwrap();
+        assert_eq!(
+            identify["d"]["intents"].as_u64().unwrap() & GUILD_MESSAGE_REACTIONS,
+            GUILD_MESSAGE_REACTIONS
+        );
+        frame(
+            &mut socket,
+            json!({"op":0,"s":1,"t":"READY","d":{"user":{"id":"100"},"application":{"id":"100"}}}),
+        )
+        .await;
+        let mut base = json!({"guild_id":"901","channel_id":"301","message_id":"765","user_id":"200",
+            "member":{"user":{"id":"200","bot":false}},"message_author_id":"100",
+            "emoji":{"id":null,"name":"✅"},"type":0,"burst":false});
+        frame(
+            &mut socket,
+            json!({"op":0,"s":2,"t":"MESSAGE_REACTION_REMOVE","d":base}),
+        )
+        .await;
+        for (seq, key, value) in [
+            (3, "guild_id", json!("902")),
+            (4, "emoji", json!({"id":"655","name":"✅"})),
+            (5, "member", json!({"user":{"id":"200","bot":true}})),
+            (6, "emoji", json!({"id":null,"name":"➕"})),
+            (7, "channel_id", json!("300")),
+            (8, "message_id", json!("766")),
+            (9, "user_id", json!("201")),
+        ] {
+            let mut d = base.clone();
+            d[key] = value;
+            if key == "user_id" {
+                d["member"]["user"]["id"] = json!("201");
+            }
+            frame(
+                &mut socket,
+                json!({"op":0,"s":seq,"t":"MESSAGE_REACTION_ADD","d":d}),
+            )
+            .await;
+        }
+        frame(
+            &mut socket,
+            json!({"op":0,"s":10,"t":"MESSAGE_REACTION_ADD","d":base}),
+        )
+        .await;
+        base["emoji"]["name"] = json!("❌");
+        frame(
+            &mut socket,
+            json!({"op":0,"s":11,"t":"MESSAGE_REACTION_ADD","d":base}),
+        )
+        .await;
+        socket.close(None).await.unwrap();
+    });
+
+    let mut gateway = bot
+        .connect_controls_to(&ws_url, Scope::DirectMessages, None, Some("901"))
+        .await
+        .unwrap();
+    for expected in [
+        None,
+        None,
+        None,
+        Some(DiscordApprovalDecision::Approve),
+        Some(DiscordApprovalDecision::Deny),
+    ] {
+        let GatewayEvent::ApprovalReaction(reaction) = gateway.next_event().await.unwrap() else {
+            panic!("a native reaction must not become an ordinary message");
+        };
+        assert_eq!(pending.admit(&reaction, &policy).ok(), expected);
+        assert!(pending.admit(&reaction, &AccessPolicy::default()).is_err());
+        let main_rules = [AccessRule {
+            context: ContextScope::Main,
+            ..rule
+        }];
+        assert!(
+            pending
+                .admit(&reaction, &AccessPolicy::new(&main_rules))
+                .is_err()
+        );
+    }
+    assert!(gateway.next_event().await.is_err());
+    peer.await.unwrap();
+}

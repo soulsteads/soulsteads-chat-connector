@@ -32,7 +32,8 @@ pub trait Chat: Send + Sync {
         })
     }
 
-    /// Display a tool call with a consistent icon and status. The app can
+    /// Display a tool call in the original main chat or exact thread with a
+    /// consistent icon and status. The app can
     /// share a command preview without sharing stdout/stderr. Output appears
     /// only if the caller explicitly includes it in `preview`.
     fn show_tool<'a>(
@@ -102,13 +103,16 @@ impl<T: Reply + Typing + Send + Sync> Chat for T {
         preview: ToolPreview<'a>,
     ) -> ChatOperation<'a, Receipt> {
         Box::pin(async move {
+            if to.context() == crate::ChatContext::Unknown {
+                return Err(Error::Unsupported);
+            }
             let text = format::tool_notice(
                 to.provider(),
                 ToolKind::from_name(tool_name),
                 status,
                 preview,
             );
-            self.reply_formatted(to, &text).await
+            self.reply_formatted_in_context(to, &text).await
         })
     }
 
@@ -126,7 +130,10 @@ impl<T: Reply + Typing + Send + Sync> Chat for T {
         text: &'a format::FormattedText,
     ) -> ChatOperation<'a, PostedReply> {
         Box::pin(async move {
-            self.reply_formatted(to, text)
+            if to.context() == crate::ChatContext::Unknown {
+                return Err(Error::Unsupported);
+            }
+            self.reply_formatted_in_context(to, text)
                 .await
                 .map(|receipt| PostedReply::new(to, receipt))
         })

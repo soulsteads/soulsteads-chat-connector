@@ -16,6 +16,53 @@ consumer="$scratch/consumer"
 # Avoid rebuilding all transitive dependencies in a throwaway target directory.
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/target}"
 
+# A downstream app's only chat dependency is this crate, even with seven adapters.
+boundary="$scratch/boundary"
+mkdir -p "$boundary/src"
+cat > "$boundary/Cargo.toml" <<'TOML'
+[package]
+name = "chat-dependency-boundary"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+soulsteads-chat = { path = "../crate", default-features = false, features = ["telegram", "slack", "discord", "mattermost", "matrix", "whatsapp", "web"] }
+TOML
+cat > "$boundary/src/lib.rs" <<'RS'
+use soulsteads_chat::{Chat, Error, Message, Receipt, Turn, AgentEvent, ToolDisplay};
+use std::sync::Arc;
+
+pub fn require_all_adapters_to_implement_the_shared_api() {
+    fn check<T: Chat>() {}
+    check::<soulsteads_chat::telegram::Telegram>();
+    check::<soulsteads_chat::slack::Slack>();
+    check::<soulsteads_chat::discord::Discord>();
+    check::<soulsteads_chat::mattermost::Mattermost>();
+    check::<soulsteads_chat::matrix::Matrix>();
+    check::<soulsteads_chat::whatsapp::WhatsApp>();
+    check::<soulsteads_chat::web::WebChat>();
+}
+
+pub async fn relay(chat: Arc<dyn Chat>, original: &Message, reply: &str) -> Result<Receipt, Error> {
+    chat.respond_in_context(original, reply).await
+}
+
+pub async fn format_agent_turn(chat: Arc<dyn Chat>, original: &Message, reply: &str) -> Result<(), Error> {
+    let mut turn = Turn::new(chat.as_ref(), original, ToolDisplay::default());
+    turn.handle(AgentEvent::Final(reply)).await?;
+    Ok(())
+}
+RS
+cp "$crate/Cargo.lock" "$boundary/Cargo.lock"
+cargo check --offline --manifest-path "$boundary/Cargo.toml"
+dependency_tree="$(cargo tree --offline --locked --manifest-path "$boundary/Cargo.toml" --edges normal --depth 1 --prefix none --format '{p}')"
+if ! awk 'NR == 2 && $1 == "soulsteads-chat" { found = 1 } END { exit !(NR == 2 && found) }' <<< "$dependency_tree"; then
+    printf 'Unexpected direct consumer dependencies:\n%s\n' "$dependency_tree" >&2
+    exit 1
+fi
+printf 'All seven adapters implement Chat; only soulsteads-chat is a direct dependency.\n'
+
 cat > "$consumer/Cargo.toml" <<'TOML'
 [package]
 name = "chat-consumer-smoke"

@@ -3,8 +3,10 @@
 
 #[path = "client_tools.rs"]
 mod client_tools;
+use base64::{Engine as _, engine::general_purpose::STANDARD};
 use client_tools::{ClientFlow, Operation};
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use std::{
     collections::BTreeMap,
     io::{self, BufRead, Read, Write},
@@ -212,12 +214,16 @@ impl Agent {
                 let Some(blocks) = params["prompt"].as_array() else {
                     return vec![error(id, -32602, "Expected prompt blocks")];
                 };
-                let scenario = blocks
+                let prompt_text = blocks
                     .iter()
                     .find(|b| b["type"] == "text")
                     .and_then(|b| b["text"].as_str())
-                    .unwrap_or("")
-                    .trim();
+                    .unwrap_or("");
+                let scenario = if prompt_text.starts_with("fixture:media-verdict\n") {
+                    "fixture:media-verdict"
+                } else {
+                    prompt_text.trim()
+                };
                 self.next_tool += 1;
                 let tool_id = format!("fixture-tool-{}", self.next_tool);
                 match scenario {
@@ -314,6 +320,11 @@ impl Agent {
                     "fixture:long" => {
                         let text = "Fixture Markdown: **strong**, `literal_name`, and unicode ✓.\n"
                             .repeat(90);
+                        session.last_reply = Some(text.clone());
+                        vec![chunk(sid, "agent_message_chunk", &text), done(id)]
+                    }
+                    "fixture:media-verdict" => {
+                        let text = media_verdict(blocks, prompt_text);
                         session.last_reply = Some(text.clone());
                         vec![chunk(sid, "agent_message_chunk", &text), done(id)]
                     }
@@ -445,6 +456,131 @@ fn config(session: &Session) -> Value {
     json!([{"id":"effort","name":"Reasoning effort","category":"thought_level","type":"select",
         "currentValue":session.effort,"options":[{"value":"low","name":"Low"},
         {"value":"medium","name":"Medium"},{"value":"high","name":"High"}]}])
+}
+
+const FIXTURE_TXT: &[u8] = b"Offline fixture input.\n";
+const MEDIA_VERDICT_LIMIT: usize = 128 * 1024;
+const PNG_HEADER: &[u8] = b"\x89PNG\r\n\x1a\n";
+
+enum MediaVerdict {
+    Exact { size: usize, hash: String },
+    Different { size: usize, hash: String },
+    Missing,
+    Invalid,
+}
+
+impl MediaVerdict {
+    fn classify(actual: &[u8], expected: &[u8]) -> Self {
+        if actual.is_empty() || actual.len() > MEDIA_VERDICT_LIMIT {
+            return Self::Invalid;
+        }
+        let hash = format!("{:x}", Sha256::digest(actual));
+        if actual == expected {
+            Self::Exact {
+                size: actual.len(),
+                hash,
+            }
+        } else {
+            Self::Different {
+                size: actual.len(),
+                hash,
+            }
+        }
+    }
+
+    fn evidence(&self) -> (&'static str, usize, &str) {
+        match self {
+            Self::Exact { size, hash } => ("exact", *size, hash),
+            Self::Different { size, hash } => ("different", *size, hash),
+            Self::Missing => ("missing", 0, "none"),
+            Self::Invalid => ("invalid", 0, "none"),
+        }
+    }
+}
+
+fn media_verdict(blocks: &[Value], prompt_text: &str) -> String {
+    let mut images = blocks.iter().filter(|block| block["type"] == "image");
+    let png = match (images.next(), images.next()) {
+        (None, _) => MediaVerdict::Missing,
+        (Some(block), None) if block["mimeType"] == "image/png" => {
+            match (
+                block["data"].as_str().and_then(decode_media),
+                STANDARD.decode(PNG),
+            ) {
+                (Some(actual), Ok(expected)) if actual.starts_with(PNG_HEADER) => {
+                    MediaVerdict::classify(&actual, &expected)
+                }
+                _ => MediaVerdict::Invalid,
+            }
+        }
+        _ => MediaVerdict::Invalid,
+    };
+
+    let mut resources = blocks.iter().filter(|block| block["type"] == "resource");
+    let projected = prompt_text != "fixture:media-verdict";
+    let txt = match (resources.next(), resources.next()) {
+        (None, _) if projected => verify_mattermost_projection(prompt_text),
+        (None, _) => MediaVerdict::Missing,
+        (Some(block), None) if !projected => {
+            let resource = &block["resource"];
+            if !resource["mimeType"].is_null() && resource["mimeType"] != "text/plain" {
+                MediaVerdict::Invalid
+            } else {
+                match (resource["text"].as_str(), resource["blob"].as_str()) {
+                    (Some(text), None) => MediaVerdict::classify(text.as_bytes(), FIXTURE_TXT),
+                    (None, Some(blob)) => match decode_media(blob) {
+                        Some(bytes) if std::str::from_utf8(&bytes).is_ok() => {
+                            MediaVerdict::classify(&bytes, FIXTURE_TXT)
+                        }
+                        _ => MediaVerdict::Invalid,
+                    },
+                    _ => MediaVerdict::Invalid,
+                }
+            }
+        }
+        _ => MediaVerdict::Invalid,
+    };
+    let (png, png_bytes, png_sha256) = png.evidence();
+    let (txt, txt_bytes, txt_sha256) = txt.evidence();
+    format!(
+        "fixture_media_verdict:v1 png={png} png_bytes={png_bytes} png_sha256={png_sha256} txt={txt} txt_bytes={txt_bytes} txt_sha256={txt_sha256}"
+    )
+}
+
+fn verify_mattermost_projection(prompt: &str) -> MediaVerdict {
+    const PREFIX: &str = "fixture:media-verdict\n\n--- Mattermost text attachment: ";
+    const END: &str = "\n--- End Mattermost text attachment ---";
+    let Some((header, rest)) = prompt
+        .strip_prefix(PREFIX)
+        .and_then(|text| text.split_once('\n'))
+    else {
+        return MediaVerdict::Invalid;
+    };
+    let Some(name) = header.strip_suffix(" ---") else {
+        return MediaVerdict::Invalid;
+    };
+    if name.is_empty()
+        || name.len() > 255
+        || name
+            .chars()
+            .any(|ch| ch.is_control() || ch == '/' || ch == '\\')
+    {
+        return MediaVerdict::Invalid;
+    }
+    let Some(body) = rest.strip_suffix(END) else {
+        return MediaVerdict::Invalid;
+    };
+    if body.contains(END) {
+        return MediaVerdict::Invalid;
+    }
+    MediaVerdict::classify(body.as_bytes(), FIXTURE_TXT)
+}
+
+fn decode_media(data: &str) -> Option<Vec<u8>> {
+    if data.len() > MEDIA_VERDICT_LIMIT.div_ceil(3) * 4 {
+        return None;
+    }
+    STANDARD.decode(data).ok()
 }
 
 fn session_description(sid: &str, session: &Session) -> Value {

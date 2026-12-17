@@ -66,7 +66,7 @@ impl<'a> AccessPolicy<'a> {
         )
     }
 
-    fn matches(
+    pub(crate) fn matches(
         &self,
         provider: Provider,
         conversation: &str,

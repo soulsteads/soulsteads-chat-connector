@@ -4,15 +4,16 @@ version = "0.1.0"
 edition = "2024"
 license = "Apache-2.0"
 authors = ["Scott Glover"]
-repository = "https://github.com/soulsteads/soulsteads-chat"
+repository = "https://github.com/soulsteads/soulsteads-chat-connector"
 description = "Typed incoming messages and thread-safe replies for chat platforms"
 readme = "README.md"
 
 [features]
 default = []
+acp = ["formatting", "dep:serde_json"]
 web = ["formatting", "dep:serde", "dep:tokio"]
 formatting = ["dep:pulldown-cmark", "dep:url"]
-mattermost = ["formatting", "dep:reqwest", "dep:serde_json", "dep:tokio", "dep:tokio-tungstenite", "dep:futures-util"]
+mattermost = ["formatting", "dep:subtle", "dep:reqwest", "dep:serde_json", "dep:tokio", "dep:tokio-tungstenite", "dep:futures-util"]
 matrix = ["formatting", "dep:reqwest", "dep:serde_json", "dep:uuid"]
 whatsapp = ["formatting", "dep:reqwest", "reqwest/multipart", "dep:serde_json", "dep:hmac", "dep:sha2"]
 discord = ["formatting", "dep:reqwest", "reqwest/multipart", "dep:serde_json", "dep:tokio", "dep:tokio-tungstenite", "dep:futures-util"]
@@ -32,8 +33,11 @@ reqwest = { version = "0.12", default-features = false, features = ["json", "rus
 serde_json = { version = "1", optional = true }
 hmac = { version = "0.12", optional = true }
 sha2 = { version = "0.10", optional = true }
+subtle = { version = "2", optional = true }
 
 [dev-dependencies]
+base64 = "0.22"
+sha2 = "0.10"
 serde_json = "1"
 axum = { version = "0.8", features = ["multipart"] }
 tokio = { version = "1", features = ["io-util", "macros", "net", "rt", "sync", "time"] }
@@ -77,4 +81,12 @@ required-features = ["web"]
 
 [[test]]
 name = "web_host_provider"
+required-features = ["web"]
+
+[[example]]
+name = "mattermost_slash_fixture"
+required-features = ["mattermost"]
+
+[[example]]
+name = "web_approval_fixture"
 required-features = ["web"]

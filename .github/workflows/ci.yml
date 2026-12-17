@@ -52,8 +52,18 @@ jobs:
       - name: Verify the packaged crate in a separate Rust app
         run: bash scripts/check-consumer.sh target/package/soulsteads-chat-*.crate
       - name: Verify private Git dependency in a fresh Rust app
-        if: github.repository == 'soulsteads/soulsteads-chat' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
+        if: github.repository_id == '1500199827' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
         env:
           CHAT_READ_TOKEN: ${{ github.token }}
           CHAT_REV: ${{ github.event.pull_request.head.sha || github.sha }}
         run: bash scripts/check-git-consumer.sh "$CHAT_REV"
+      - name: Exercise real Chromium on the combined QA draft
+        if: runner.os == 'Linux' && github.event_name == 'pull_request' && github.head_ref == 'dot/cross-chat-controls-qa'
+        timeout-minutes: 8
+        run: |
+          python3 -m venv "$RUNNER_TEMP/chat-browser"
+          "$RUNNER_TEMP/chat-browser/bin/python" -m pip install playwright==1.62.0
+          "$RUNNER_TEMP/chat-browser/bin/python" -m playwright install --with-deps chromium
+          cargo build --locked --all-features --example web_provider_fixture --example web_approval_fixture
+          "$RUNNER_TEMP/chat-browser/bin/python" tests/web_browser.py target/debug/examples/web_provider_fixture
+          "$RUNNER_TEMP/chat-browser/bin/python" tests/web_approval_browser.py target/debug/examples/web_approval_fixture
