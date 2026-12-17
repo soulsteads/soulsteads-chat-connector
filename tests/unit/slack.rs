@@ -1,10 +1,19 @@
 use super::*;
-use crate::test_support::server;
+use crate::{
+    access::{AccessPolicy, AccessRule, ContextScope, Interaction, SenderScope},
+    test_support::server,
+};
 const TIME: u64 = 1_531_420_618;
 
 fn signature(body: &[u8]) -> String {
+    signature_at("1531420618", body)
+}
+
+fn signature_at(timestamp: &str, body: &[u8]) -> String {
     let mut mac = Hmac::<Sha256>::new_from_slice(b"test-signing-key").unwrap();
-    mac.update(b"v0:1531420618:");
+    mac.update(b"v0:");
+    mac.update(timestamp.as_bytes());
+    mac.update(b":");
     mac.update(body);
     let tag = mac.finalize().into_bytes();
     let mut signature = "v0=".to_string();
@@ -41,6 +50,247 @@ fn normal_signed_thread_message_can_be_a_host_command() {
         ContextScope::Thread("168000.0001"),
         "U50",
     );
+}
+
+fn menu_rule(context: ContextScope<'static>) -> AccessRule<'static> {
+    AccessRule {
+        provider: Provider::Slack,
+        conversation: "C40",
+        context,
+        sender: SenderScope::Exact("U50"),
+        interaction: Interaction::Command,
+    }
+}
+
+#[tokio::test]
+async fn slack_main_menu_does_not_start_or_accept_a_thread() {
+    let (origin, calls) = server(vec![(
+        200,
+        "",
+        json!({"ok":true,"ts":"168001.0002","channel":"C40"}).to_string(),
+    )]);
+    let mut bot = Slack::new("xoxb-fixture", "test-signing-key", "T10", "A20").unwrap();
+    bot.origin = origin;
+    let mut incoming = fixture();
+    incoming["event"]
+        .as_object_mut()
+        .unwrap()
+        .remove("thread_ts");
+    let Ingress::Message(inbound) = event(&bot, incoming).unwrap() else {
+        panic!();
+    };
+    let rules = [menu_rule(ContextScope::Main)];
+    let policy = AccessPolicy::new(&rules);
+    let menu = bot
+        .post_menu(
+            &inbound,
+            "Choose",
+            "main_menu",
+            MenuStyle::Buttons,
+            &[MenuChoice {
+                id: "yes",
+                label: "Yes",
+            }],
+            &policy,
+        )
+        .await
+        .unwrap();
+    assert_eq!(inbound.context(), crate::ChatContext::Main);
+    assert_eq!(menu.thread_id(), None);
+    let call = calls.recv().unwrap();
+    assert_eq!(call.body["channel"], "C40");
+    assert!(call.body.get("thread_ts").is_none());
+    let mut payload = json!({
+        "type":"block_actions","api_app_id":"A20","team":{"id":"T10"},"user":{"id":"U50"},
+        "channel":{"id":"C40"},"container":{"type":"message","channel_id":"C40","message_ts":"168001.0002"},
+        "message":{"ts":"168001.0002"},
+        "actions":[{"type":"button","value":"yes","action_id":"main_menu:yes","block_id":"main_menu"}]
+    });
+    let resolve = |data: &Value| {
+        let mut form = reqwest::Url::parse("https://slack.com/").unwrap();
+        form.query_pairs_mut()
+            .append_pair("payload", &data.to_string());
+        let bytes = form.query().unwrap().as_bytes();
+        bot.menu_action_at(&menu, "1531420618", &signature(bytes), bytes, TIME, &policy)
+    };
+    assert_eq!(resolve(&payload), Ok("yes"));
+    payload["container"]["thread_ts"] = json!("168000.0001");
+    assert_eq!(resolve(&payload), Err(Error::WrongDestination));
+}
+
+#[tokio::test]
+async fn scoped_slack_dropdown_and_button_roundtrip() {
+    let (origin, calls) = server(vec![
+        (
+            200,
+            "",
+            json!({"ok":true,"ts":"168001.0003","channel":"C40"}).to_string(),
+        ),
+        (
+            200,
+            "",
+            json!({"ok":true,"ts":"168001.0004","channel":"C40"}).to_string(),
+        ),
+    ]);
+    let mut bot = Slack::new("xoxb-fixture", "test-signing-key", "T10", "A20").unwrap();
+    bot.origin = origin;
+    let Ingress::Message(inbound) = event(&bot, fixture()).unwrap() else {
+        panic!();
+    };
+    let choices = [
+        MenuChoice {
+            id: "fast",
+            label: "Fast answer",
+        },
+        MenuChoice {
+            id: "slow",
+            label: "Thorough",
+        },
+    ];
+    let form = |value: &Value| {
+        let mut encoded = reqwest::Url::parse("https://slack.com/").unwrap();
+        encoded
+            .query_pairs_mut()
+            .append_pair("payload", &value.to_string());
+        encoded.query().unwrap().as_bytes().to_vec()
+    };
+    let rule = menu_rule(ContextScope::Thread("168000.0001"));
+    let rules = [rule];
+    let policy = AccessPolicy::new(&rules);
+    let text_rules = [AccessRule {
+        interaction: Interaction::Text,
+        ..rule
+    }];
+    let text_only = AccessPolicy::new(&text_rules);
+    let revoked = AccessPolicy::new(&[]);
+    for denied in [&revoked, &text_only] {
+        assert!(matches!(
+            bot.post_menu(
+                &inbound,
+                "Do not post",
+                "denied",
+                MenuStyle::Buttons,
+                &choices,
+                denied
+            )
+            .await,
+            Err(Error::WrongDestination)
+        ));
+    }
+    assert!(calls.try_recv().is_err());
+    for (style, post, id) in [
+        (MenuStyle::Dropdown, "168001.0003", "m1"),
+        (MenuStyle::Buttons, "168001.0004", "m2"),
+    ] {
+        let menu = bot
+            .post_menu(&inbound, "Pick detail", id, style, &choices, &policy)
+            .await
+            .unwrap();
+        assert_eq!(menu.message_id(), post);
+        assert_eq!(menu.thread_id(), Some("168000.0001"));
+        let call = calls.recv().unwrap();
+        assert!(call.request.starts_with("POST /api/chat.postMessage "));
+        assert_eq!(call.body["channel"], "C40");
+        assert_eq!(call.body["thread_ts"], "168000.0001");
+        assert_eq!(call.body["blocks"][1]["block_id"], id);
+        let action = match style {
+            MenuStyle::Dropdown => {
+                assert_eq!(
+                    call.body["blocks"][1]["elements"][0]["options"][1]["value"],
+                    "slow"
+                );
+                json!({"type":"static_select","action_id":id,"block_id":id,"selected_option":{"value":"slow"}})
+            }
+            MenuStyle::Buttons => {
+                assert_eq!(
+                    call.body["blocks"][1]["elements"][1]["action_id"],
+                    "m2:slow"
+                );
+                json!({"type":"button","action_id":"m2:slow","block_id":id,"value":"slow"})
+            }
+        };
+        let payload = json!({
+            "type":"block_actions","api_app_id":"A20","team":{"id":"T10"},"user":{"id":"U50"},
+            "channel":{"id":"C40"},"container":{"type":"message","channel_id":"C40","message_ts":post},
+            "message":{"ts":post,"thread_ts":"168000.0001"},"actions":[action]
+        });
+        let body = form(&payload);
+        assert_eq!(
+            bot.menu_action_at(&menu, "1531420618", &signature(&body), &body, TIME, &policy),
+            Ok("slow")
+        );
+        let timestamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_secs()
+            .to_string();
+        let signed = signature_at(&timestamp, &body);
+        assert_eq!(
+            bot.menu_action(&menu, &timestamp, &signed, &body, &policy),
+            Ok("slow")
+        );
+        for denied in [&revoked, &text_only] {
+            assert_eq!(
+                bot.menu_action(&menu, &timestamp, &signed, &body, denied),
+                Err(Error::WrongDestination)
+            );
+        }
+        assert_eq!(
+            bot.menu_action_at(
+                &menu,
+                "1531420618",
+                &signature(b"not that payload"),
+                &body,
+                TIME,
+                &policy,
+            ),
+            Err(Error::Authentication)
+        );
+        assert_eq!(
+            bot.menu_action_at(
+                &menu,
+                "1531420618",
+                &signature(&body),
+                &body,
+                TIME + 301,
+                &policy
+            ),
+            Err(Error::Authentication)
+        );
+        for (path, value) in [
+            ("/user/id", "U51"),
+            ("/channel/id", "C42"),
+            ("/api_app_id", "A21"),
+            ("/team/id", "T11"),
+            ("/container/message_ts", "168001.0006"),
+            ("/message/thread_ts", "168000.0002"),
+            ("/actions/0/block_id", "other"),
+        ] {
+            let mut altered = payload.clone();
+            *altered.pointer_mut(path).unwrap() = json!(value);
+            let body = form(&altered);
+            assert_eq!(
+                bot.menu_action_at(&menu, "1531420618", &signature(&body), &body, TIME, &policy),
+                Err(Error::WrongDestination)
+            );
+        }
+        let mut altered = payload;
+        match style {
+            MenuStyle::Dropdown => {
+                altered["actions"][0]["selected_option"]["value"] = json!("missing")
+            }
+            MenuStyle::Buttons => {
+                altered["actions"][0]["action_id"] = json!("m2:missing");
+                altered["actions"][0]["value"] = json!("missing");
+            }
+        };
+        let body = form(&altered);
+        assert_eq!(
+            bot.menu_action_at(&menu, "1531420618", &signature(&body), &body, TIME, &policy),
+            Err(Error::Payload)
+        );
+    }
+    assert!(calls.try_recv().is_err());
 }
 
 #[tokio::test]
@@ -406,6 +656,152 @@ async fn edits_only_the_posted_slack_reply_without_reposting() {
             })
         );
     }
+}
+
+#[tokio::test]
+async fn issued_slack_approval_reactions_preserve_actor_post_and_chat_context() {
+    use crate::access::{AccessPolicy, AccessRule, ContextScope, Interaction, SenderScope};
+    let (origin, calls) = server(vec![
+        (
+            200,
+            "",
+            json!({"ok":true,"ts":"168001.0003","channel":"C40"}).to_string(),
+        ),
+        (200, "", json!({"ok":true}).to_string()),
+        (200, "", json!({"ok":true}).to_string()),
+        (
+            200,
+            "",
+            json!({"ok":true,"ts":"168001.0004","channel":"C40"}).to_string(),
+        ),
+        (200, "", json!({"ok":true}).to_string()),
+        (
+            200,
+            "",
+            json!({"ok":false,"error":"not_allowed"}).to_string(),
+        ),
+    ]);
+    let mut bot = Slack::new("xoxb-fixture", "test-signing-key", "T10", "A20").unwrap();
+    bot.origin = origin;
+    for (thread, post) in [(true, "168001.0003"), (false, "168001.0004")] {
+        let mut incoming = fixture();
+        if !thread {
+            incoming["event"]
+                .as_object_mut()
+                .unwrap()
+                .remove("thread_ts");
+        }
+        let Ingress::Message(inbound) = event(&bot, incoming).unwrap() else {
+            panic!();
+        };
+        let rules = [AccessRule {
+            provider: Provider::Slack,
+            conversation: "C40",
+            context: if thread {
+                ContextScope::Thread("168000.0001")
+            } else {
+                ContextScope::Main
+            },
+            sender: SenderScope::Exact("U50"),
+            interaction: Interaction::Approval,
+        }];
+        let policy = AccessPolicy::new(&rules);
+        let deny = AccessPolicy::new(&[]);
+        assert!(matches!(
+            bot.post_approval_reactions(&inbound, "Allow?", &deny).await,
+            Err(Error::Authentication)
+        ));
+        assert!(calls.try_recv().is_err());
+        let prompt = bot
+            .post_approval_reactions(&inbound, "Allow?", &policy)
+            .await
+            .unwrap();
+        assert_eq!(prompt.message_timestamp(), post);
+        assert_eq!(prompt.original_message().context(), inbound.context());
+        let sent = calls.recv().unwrap();
+        assert!(sent.request.starts_with("POST /api/chat.postMessage "));
+        assert_eq!(
+            sent.body.get("thread_ts").and_then(Value::as_str),
+            thread.then_some("168000.0001")
+        );
+        for name in ["white_check_mark", "x"] {
+            let seed = calls.recv().unwrap();
+            assert!(seed.request.starts_with("POST /api/reactions.add "));
+            assert_eq!(
+                seed.body,
+                json!({"channel":"C40","name":name,"timestamp":post})
+            );
+        }
+        assert_eq!(prompt.failed_seeds().len(), usize::from(!thread));
+        let decide = |p: &Value, policy| {
+            let body = serde_json::to_vec(p).unwrap();
+            bot.approval_reaction_at(
+                &prompt,
+                "1531420618",
+                &signature(&body),
+                &body,
+                TIME,
+                policy,
+            )
+        };
+        let good = json!({"type":"event_callback","team_id":"T10","api_app_id":"A20","event_id":"Ev42",
+            "event":{"type":"reaction_added","user":"U50","reaction":"white_check_mark","item":{"type":"message","channel":"C40","ts":post}}});
+        let hit = decide(&good, &policy).unwrap().unwrap();
+        assert_eq!(hit.event_id(), "Ev42");
+        assert_eq!(
+            hit.authorized_decision(&policy),
+            Some(ApprovalDecision::Approve)
+        );
+        assert_eq!(hit.authorized_decision(&deny), None);
+        assert!(decide(&good, &deny).unwrap().is_none());
+        let mut refusal = good.clone();
+        refusal["event"]["reaction"] = json!("x");
+        assert_eq!(
+            decide(&refusal, &policy)
+                .unwrap()
+                .unwrap()
+                .authorized_decision(&policy),
+            Some(ApprovalDecision::Deny)
+        );
+        for (path, v) in [
+            ("/team_id", "T11"),
+            ("/api_app_id", "A21"),
+            ("/event/user", "U51"),
+            ("/event/item/type", "file"),
+            ("/event/item/channel", "C41"),
+            ("/event/item/ts", "168001.0005"),
+            ("/event/reaction", "wave"),
+            ("/event/type", "reaction_removed"),
+        ] {
+            let mut p = good.clone();
+            *p.pointer_mut(path).unwrap() = json!(v);
+            assert!(decide(&p, &policy).unwrap().is_none());
+        }
+        let body = serde_json::to_vec(&good).unwrap();
+        assert!(matches!(
+            bot.approval_reaction_at(
+                &prompt,
+                "1531420618",
+                &signature(b"tampered"),
+                &body,
+                TIME,
+                &policy
+            ),
+            Err(Error::Authentication)
+        ));
+        assert!(matches!(
+            bot.approval_reaction_at(
+                &prompt,
+                "1531420618",
+                &signature(&body),
+                &body,
+                TIME + 301,
+                &policy
+            ),
+            Err(Error::Authentication)
+        ));
+    }
+    assert!(calls.try_recv().is_err());
 }
 
 #[tokio::test]

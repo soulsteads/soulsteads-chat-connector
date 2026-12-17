@@ -9,6 +9,11 @@ use serde_json::{Value, json};
 use sha2::Sha256;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+mod approvals;
+mod menus;
+pub use approvals::{ApprovalDecision, ApprovalPrompt, ApprovalReaction};
+pub use menus::{MenuChoice, MenuStyle, PostedMenu};
+
 pub struct Slack {
     client: Client,
     origin: String,
@@ -81,6 +86,28 @@ impl Slack {
         body: &[u8],
         now: u64,
     ) -> Result<Ingress, Error> {
+        self.verify_signature(timestamp, signature, body, now)?;
+        let payload: Value = serde_json::from_slice(body).map_err(|_| Error::Payload)?;
+        match payload["type"].as_str() {
+            Some("url_verification") => {
+                let challenge = payload["challenge"]
+                    .as_str()
+                    .filter(|s| !s.is_empty())
+                    .ok_or(Error::Payload)?;
+                Ok(Ingress::Challenge(challenge.into()))
+            }
+            Some("event_callback") => self.message(&payload),
+            _ => Ok(Ingress::Ignored),
+        }
+    }
+
+    fn verify_signature(
+        &self,
+        timestamp: &str,
+        signature: &str,
+        body: &[u8],
+        now: u64,
+    ) -> Result<(), Error> {
         if body.len() > 256 * 1024 {
             return Err(Error::Payload);
         }
@@ -103,18 +130,7 @@ impl Slack {
         mac.update(body);
         mac.verify_slice(&supplied)
             .map_err(|_| Error::Authentication)?;
-        let payload: Value = serde_json::from_slice(body).map_err(|_| Error::Payload)?;
-        match payload["type"].as_str() {
-            Some("url_verification") => {
-                let challenge = payload["challenge"]
-                    .as_str()
-                    .filter(|s| !s.is_empty())
-                    .ok_or(Error::Payload)?;
-                Ok(Ingress::Challenge(challenge.into()))
-            }
-            Some("event_callback") => self.message(&payload),
-            _ => Ok(Ingress::Ignored),
-        }
+        Ok(())
     }
 
     fn message(&self, payload: &Value) -> Result<Ingress, Error> {

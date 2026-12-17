@@ -26,3 +26,38 @@ production, use durable queues and deduplication instead of this example's
 bounded in-memory state.
 
 See the [Slack Events API](https://docs.slack.dev/apis/events-api/).
+
+## Native choice menus
+
+Pass the current access policy to `Slack::post_menu`. Posting and accepting a
+choice both require a Command grant in the original context.
+Use `MenuStyle::Dropdown` (up to 25 options) or
+`MenuStyle::Buttons` (up to 5 buttons). The message stays in the originating
+channel or exact existing thread. The app needs `chat:write` and Slack
+Interactivity enabled. Slack's classic slash commands cannot run inside
+threads; these are Block Kit message controls, not slash commands.
+
+Keep the returned `PostedMenu` in your application's pending state. On
+`block_actions`, pass the original form body, Slack timestamp, and signature
+to `Slack::menu_action` alongside the corresponding handle and current access policy. The crate matches
+the installation, originating actor, channel, posted message, any supplied
+thread reference, and offered choice. Acknowledge Slack promptly. The host
+must enforce authorization, expiry and atomic single-use before dispatching
+the choice. Nothing runs automatically.
+
+## Approval reactions
+
+Enable the bot's `reaction_added` event and grant `reactions:read`,
+`reactions:write`, and `chat:write`. Call `Slack::post_approval_reactions`
+on an admitted message to offer ✅ / ❌ in its channel or exact existing
+thread. Keep the returned prompt handle alongside the pending action. If
+either reaction could not be seeded, the prompt was already posted; do
+not retry it blindly.
+
+Use `approval_reaction` on the original signed Events API body and the
+stored prompt handle. Slack reaction events identify the selected message
+by channel and timestamp; the original thread comes from your handle,
+not from a user-supplied ID. Removal events and unrelated reactions are
+not decisions. Acknowledge Slack promptly. Recheck current approval
+policy, deduplicate deliveries, enforce expiry, and atomically claim the
+pending action in the host before executing anything.
