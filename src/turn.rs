@@ -478,7 +478,7 @@ impl<'a> Turn<'a> {
                         activity_error: first_error,
                     });
                 }
-                Some(self.chat.respond(self.origin, text).await?)
+                Some(self.chat.respond_in_context(self.origin, text).await?)
             }
             None => {
                 #[cfg(feature = "web")]

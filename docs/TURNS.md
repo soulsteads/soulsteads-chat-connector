@@ -29,6 +29,10 @@ only when they should be counted together. A nonzero terminal exit code
 marks that completed call failed. Use `Interrupted` when a turn ends without
 a reply; running or pending activity becomes incomplete, not successful.
 
+Tool activity and final text stay in the source context: main chat stays
+top-level and an existing thread keeps its original root. This differs from
+using a low-level reply operation to deliberately start a new thread.
+
 Telegram, Slack, Discord, Mattermost, and Matrix update the original activity
 message. Connectors without edits send one summary at the end instead of
 reposting every change. A failed or unacknowledged activity write is never
