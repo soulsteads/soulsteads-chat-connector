@@ -176,7 +176,10 @@ impl Teams {
         if !commands.scopes.contains(&scope) {
             return Ok(None);
         }
-        // Fail closed on ambiguous thread metadata; never admit as main.
+        let event_id = at(activity, "id")?;
+        // For user-typed messages, Teams includes replyChain.id on both levels.
+        // A message whose activity ID is the root ID is itself a main-chat post.
+        // Fail closed when legacy reply metadata contradicts a main-chat route.
         let chain = &fields["replyChain"];
         let thread = if chain.is_null() {
             if !activity["replyToId"].is_null() || wire_conversation.contains(';') {
@@ -184,7 +187,15 @@ impl Teams {
             }
             None
         } else {
-            Some(at(chain, "id")?)
+            let root = at(chain, "id")?;
+            if root == event_id {
+                if !activity["replyToId"].is_null() {
+                    return Err(Error::Unsupported);
+                }
+                None
+            } else {
+                Some(root)
+            }
         };
 
         let text = activity["text"].as_str().ok_or(Error::Payload)?;
@@ -202,7 +213,7 @@ impl Teams {
 
         let origin = Message {
             provider: Provider::Teams,
-            event_id: at(activity, "id")?.into(),
+            event_id: event_id.into(),
             sender_id: actor.into(),
             conversation_id: conversation.into(),
             thread_id: thread.map(str::to_owned),

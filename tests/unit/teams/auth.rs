@@ -355,6 +355,81 @@ async fn signed_slash_invocation_uses_only_the_microsoft_private_rest_route() {
         .unwrap();
     assert_eq!(admitted.context(), crate::ChatContext::Thread("root-1"));
     assert_eq!(admitted.arguments(), "medium");
+    // Teams includes a reply-chain root for top-level user messages too.
+    // The policy must distinguish a self-root from an existing thread.
+    let main_channel_rules = [AccessRule {
+        context: ContextScope::Main,
+        ..channel_rules[0]
+    }];
+    let main_channel_policy = AccessPolicy::new(&main_channel_rules);
+    assert!(
+        teams
+            .ingest_slash(
+                &keyset,
+                &bearer,
+                channel_body.as_bytes(),
+                &wrong_scope,
+                &main_channel_policy
+            )
+            .unwrap()
+            .is_none()
+    );
+
+    let mut self_root = channel.clone();
+    self_root["id"] = json!("root-1");
+    let self_root_body = self_root.to_string();
+    let admitted = teams
+        .ingest_slash(
+            &keyset,
+            &bearer,
+            self_root_body.as_bytes(),
+            &wrong_scope,
+            &main_channel_policy,
+        )
+        .unwrap()
+        .unwrap();
+    assert_eq!(admitted.context(), crate::ChatContext::Main);
+    assert!(
+        teams
+            .ingest_slash(
+                &keyset,
+                &bearer,
+                self_root_body.as_bytes(),
+                &wrong_scope,
+                &AccessPolicy::new(&channel_rules)
+            )
+            .unwrap()
+            .is_none()
+    );
+
+    // Contradictory legacy pointers and malformed chains fail closed.
+    let mut conflicting = self_root.clone();
+    conflicting["replyToId"] = json!("another-root");
+    assert!(matches!(
+        teams.ingest_slash(
+            &keyset,
+            &bearer,
+            conflicting.to_string().as_bytes(),
+            &wrong_scope,
+            &main_channel_policy
+        ),
+        Err(Error::Unsupported)
+    ));
+    for invalid_root in [json!({}), json!({"id": ""}), json!({"id": 42})] {
+        let mut invalid = self_root.clone();
+        invalid["channelData"]["replyChain"] = invalid_root;
+        assert!(matches!(
+            teams.ingest_slash(
+                &keyset,
+                &bearer,
+                invalid.to_string().as_bytes(),
+                &wrong_scope,
+                &main_channel_policy
+            ),
+            Err(Error::Payload)
+        ));
+    }
+
     channel["channelData"]["meeting"] = json!({"id":"not-qualified"});
     assert!(
         teams
