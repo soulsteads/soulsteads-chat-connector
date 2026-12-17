@@ -3,11 +3,13 @@
 
 use crate::format::{FormattedText, Syntax};
 mod approvals;
+mod menus;
 use crate::{
     Attachment, AttachmentChat, AttachmentFuture, AttachmentInfo, Destination, Error, Message,
     PostedReply, Provider, Receipt, Reply, Typing, TypingOutcome, check_text,
 };
 pub use approvals::{WebApprovalChoice, WebPendingApproval};
+pub use menus::{WebMenuChoice, WebMenuStyle, WebPendingMenu};
 use serde::Serialize;
 use std::{
     collections::VecDeque,
@@ -44,16 +46,24 @@ struct State {
     transcript: VecDeque<Row>,
     evicted_through: u64,
     attachment_bytes: usize,
-    typing_until: Option<Instant>,
 }
 
 struct Row {
     changed_at: u64,
+    typing_until: Option<Instant>,
     value: WebMessage,
     attachment: Option<Attachment>,
 }
 
 impl State {
+    fn typing_for(&mut self, event_id: &str) -> Option<&mut Option<Instant>> {
+        let id = event_id.parse::<u64>().ok()?;
+        self.transcript
+            .iter_mut()
+            .find(|row| row.value.id == id && row.value.role == Role::User)
+            .map(|row| &mut row.typing_until)
+    }
+
     fn next(&self) -> Result<u64, Error> {
         self.sequence
             .checked_add(1)
@@ -79,6 +89,7 @@ impl State {
         self.attachment_bytes += new_bytes;
         self.transcript.push_back(Row {
             changed_at: message.id,
+            typing_until: None,
             value: message,
             attachment,
         });
@@ -236,6 +247,7 @@ impl WebChat {
     /// authorize access. Start with cursor zero and treat a gap as omitted data.
     pub fn snapshot_after(&self, after: u64) -> Result<Snapshot, Error> {
         let state = self.state()?;
+        let now = Instant::now();
         let reset = after > state.sequence;
         let gap = reset || after < state.evicted_through;
         let messages = state
@@ -248,10 +260,21 @@ impl WebChat {
             cursor: state.sequence,
             gap,
             typing: state
-                .typing_until
-                .is_some_and(|expiry| expiry > Instant::now()),
+                .transcript
+                .iter()
+                .any(|row| row.typing_until.is_some_and(|expiry| expiry > now)),
             messages,
         })
+    }
+
+    /// Clear the typing indicator for this inbound event on cancellation or error.
+    /// This is idempotent and leaves concurrent turns untouched.
+    pub fn stop_typing(&self, to: &Message) -> Result<(), Error> {
+        self.require_origin(to)?;
+        if let Some(typing) = self.state()?.typing_for(to.event_id()) {
+            *typing = None;
+        }
+        Ok(())
     }
 
     /// Read a retained file in this instance after the host has authorized
@@ -309,7 +332,9 @@ impl WebChat {
             },
             attachment,
         );
-        state.typing_until = None;
+        if let Some(typing) = state.typing_for(to.event_id()) {
+            *typing = None;
+        }
         Ok(Receipt {
             message_id: id.to_string(),
         })
@@ -406,7 +431,11 @@ impl AttachmentChat for WebChat {
 impl Typing for WebChat {
     async fn typing(&self, to: &Message) -> Result<TypingOutcome, Error> {
         self.require_origin(to)?;
-        self.state()?.typing_until = Some(Instant::now() + TYPING_DURATION);
+        let mut state = self.state()?;
+        let Some(typing) = state.typing_for(to.event_id()) else {
+            return Ok(TypingOutcome::Unsupported);
+        };
+        *typing = Some(Instant::now() + TYPING_DURATION);
         Ok(TypingOutcome::Sent)
     }
 }

@@ -27,8 +27,12 @@ ship a frontend, or create a workspace.
    keep their message ID. Fetch files with `retained_attachment(row_id)`
    only after authorizing access to the same host-selected route.
 
-Typing expires and clears when a reply is delivered. Streamed deltas and the
-final answer share one row; update rows by ID rather than adding one per delta.
+Typing is tracked per inbound event in the selected route and expires after
+five seconds unless renewed. A delivered reply clears only its own event.
+Call `stop_typing(&origin)` when work is cancelled, fails, or finishes by editing
+a previously posted row rather than delivering a new reply. A snapshot reports
+typing while any retained event in that route is active. Streamed deltas and
+the final answer share one row; update rows by ID rather than adding one per delta.
 The provider retains up to 64 transcript rows, 32 pending incoming messages,
 and 16 MiB of transcript attachments. It can evict rows sooner to fit the
 attachment budget. Files are limited to one per message and 2 MiB each; snapshots
@@ -86,3 +90,22 @@ For an account-free browser check, build the loopback-only example and run Playw
 cargo build --locked --features web --example web_approval_fixture
 python3 tests/web_approval_browser.py target/debug/examples/web_approval_fixture
 ```
+
+## Ordinary choice menus
+
+Use `post_choice_menu` for host-defined command choices. Pass the originating
+message, prompt, `WebMenuStyle::Buttons` (up to five choices) or
+`WebMenuStyle::Dropdown` (up to 25), `WebMenuChoice` IDs and labels, a TTL of
+at most 15 minutes, and the current access policy. Only an explicit Command
+grant for the source actor and context can post a menu or select a choice.
+Approval and Text grants do not authorize a choice.
+
+Keep one `WebPendingMenu` on the server. After verifying the viewer is allowed
+to see the menu, render `choices()` as plain text next to `prompt_id()` in its
+original room or thread. Never use the IDs or labels as code or HTML. On a
+click, derive the actor from the authenticated session, look up the exact
+WebChat instance and pending handle, then call `admit_choice_click` with the
+received row and choice IDs and the latest policy. Only the offered choice
+ID is returned, once; lost, consumed, expired, or evicted menus cannot be used.
+The library provides neither HTTP endpoints nor execution. The host owns
+renderer, authentication, durable state, and dispatch.
