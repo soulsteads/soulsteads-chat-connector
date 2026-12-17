@@ -451,4 +451,5 @@ async fn drive(
 }
 
 #[cfg(test)]
+#[path = "../tests/unit/mattermost.rs"]
 mod tests;

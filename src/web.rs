@@ -412,4 +412,5 @@ impl Typing for WebChat {
 }
 
 #[cfg(test)]
+#[path = "../tests/unit/web.rs"]
 mod tests;

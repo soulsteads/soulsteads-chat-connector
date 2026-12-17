@@ -561,4 +561,5 @@ fn bounded(text: &str, max: usize, multiline: bool) -> Option<String> {
 }
 
 #[cfg(all(test, feature = "telegram"))]
+#[path = "../tests/unit/turn.rs"]
 mod tests;

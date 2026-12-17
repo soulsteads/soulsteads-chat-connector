@@ -53,6 +53,7 @@ pub mod telegram;
         feature = "whatsapp"
     )
 ))]
+#[path = "../tests/unit/support.rs"]
 mod test_support;
 #[cfg(feature = "web")]
 pub mod web;

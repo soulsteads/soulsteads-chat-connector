@@ -701,4 +701,5 @@ async fn drive(
 }
 
 #[cfg(test)]
+#[path = "../tests/unit/discord.rs"]
 mod tests;

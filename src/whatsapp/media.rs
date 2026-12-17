@@ -225,4 +225,5 @@ impl AttachmentChat for WhatsApp {
 }
 
 #[cfg(test)]
+#[path = "../../tests/unit/whatsapp/media.rs"]
 mod tests;

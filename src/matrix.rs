@@ -474,6 +474,7 @@ fn without_reply_fallback(body: &str) -> &str {
 }
 
 #[cfg(test)]
+#[path = "../tests/unit/matrix.rs"]
 mod tests;
 
 #[cfg(test)]
