@@ -85,3 +85,7 @@ required-features = ["web"]
 [[example]]
 name = "mattermost_slash_fixture"
 required-features = ["mattermost"]
+
+[[example]]
+name = "web_approval_fixture"
+required-features = ["web"]
