@@ -1,5 +1,11 @@
 //! Provider-independent registration metadata and slash-command classification.
-//! The catalog neither installs commands nor authorizes or executes them.
+//! The catalog does not install or execute commands. Hosts can apply an
+//! installation-specific access policy to opt into text commands.
+
+use crate::{
+    Message,
+    access::{AccessPolicy, Interaction},
+};
 
 const MAX_COMMANDS: usize = 100;
 const MAX_NAME_BYTES: usize = 32;
@@ -116,6 +122,29 @@ impl<'a> CommandCatalog<'a> {
         self.entries.iter().find(|item| item.name == name).copied()
     }
 
+    /// Opt into treating an already authenticated, ordinary chat message as a command.
+    ///
+    /// Only a registered slash command with a current, explicit command grant
+    /// for its exact sender, provider and chat context is admitted. Pass the
+    /// policy for the installation that delivered the message. Supply the
+    /// configured bot username only for installations that support addressed
+    /// text commands. Attachments do not become commands through this path.
+    /// This method does not authenticate events, deduplicate, or execute work.
+    pub fn admit_text<'input>(
+        &self,
+        message: &'input Message,
+        policy: &AccessPolicy<'_>,
+        installed_bot_username: Option<&str>,
+    ) -> Option<CommandInvocation<'a, 'input>> {
+        if message.attachment().is_some() || !policy.allows(message, Interaction::Command) {
+            return None;
+        }
+        match self.parse(message.text(), installed_bot_username) {
+            ParsedCommand::Matched(command) => Some(command),
+            _ => None,
+        }
+    }
+
     /// Classify exact, single-line text starting with a slash. The optional
     /// installed bot username (without '@') is trusted host configuration,
     /// not data read from the incoming message. Plain-text intent is not
@@ -166,3 +195,17 @@ impl<'a> CommandCatalog<'a> {
 #[cfg(test)]
 #[path = "../tests/unit/commands.rs"]
 mod tests;
+
+#[cfg(all(
+    test,
+    any(
+        feature = "discord",
+        feature = "matrix",
+        feature = "mattermost",
+        feature = "slack",
+        feature = "telegram",
+        feature = "whatsapp"
+    )
+))]
+#[path = "../tests/unit/command_fallback.rs"]
+pub(crate) mod connector_fixture;

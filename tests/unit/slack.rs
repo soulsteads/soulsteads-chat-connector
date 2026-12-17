@@ -25,6 +25,24 @@ fn event(bot: &Slack, payload: Value) -> Result<Ingress, Error> {
     bot.event_at("1531420618", &signature(&bytes), &bytes, TIME)
 }
 
+#[test]
+fn normal_signed_thread_message_can_be_a_host_command() {
+    use crate::{access::ContextScope, commands::connector_fixture::*};
+    let bot = Slack::new("xoxb-test", "test-signing-key", "T10", "A20").unwrap();
+    let mut payload = fixture();
+    payload["event"]["text"] = json!(TEXT);
+    let Ingress::Message(message) = event(&bot, payload).unwrap() else {
+        panic!("ordinary signed Slack message not received");
+    };
+    assert_command(
+        &message,
+        Provider::Slack,
+        "C40",
+        ContextScope::Thread("168000.0001"),
+        "U50",
+    );
+}
+
 #[tokio::test]
 async fn hosted_image_and_regular_file_roundtrip_in_original_thread() {
     use axum::{

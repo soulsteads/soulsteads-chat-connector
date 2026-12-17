@@ -92,6 +92,7 @@ fn auth(call: &Call) {
 
 #[tokio::test]
 async fn upgraded_socket_and_rest_reply_keep_the_authenticated_thread() {
+    use crate::{access::ContextScope, commands::connector_fixture::*};
     tokio::time::timeout(Duration::from_secs(10), async {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let site = format!("http://{}/mattermost/", listener.local_addr().unwrap());
@@ -110,10 +111,12 @@ async fn upgraded_socket_and_rest_reply_keep_the_authenticated_thread() {
             })
             .await
             .unwrap();
+            let mut command = post(ROOT);
+            command["message"] = json!(TEXT);
             for packet in [
                 json!({"event":"hello","broadcast":{"user_id":BOT},"data":{"connection_id":"1"}}),
                 envelope(json!({"id":POST,"user_id":BOT,"channel_id":CHANNEL,"root_id":ROOT,"type":"","message":"self"})),
-                envelope(post(ROOT)),
+                envelope(command),
             ] {
                 ws.send(Frame::Text(packet.to_string().into())).await.unwrap();
             }
@@ -144,7 +147,7 @@ async fn upgraded_socket_and_rest_reply_keep_the_authenticated_thread() {
         assert_eq!(incoming.conversation_id(), CHANNEL);
         assert_eq!(incoming.thread_id(), Some(ROOT));
         assert_eq!(incoming.sender_id(), USER);
-        assert_eq!(incoming.text(), "ping");
+        assert_command(&incoming, Provider::Mattermost, CHANNEL, ContextScope::Thread(ROOT), USER);
         let wrong_site = Mattermost::new("https://other.example", TOKEN, BOT).unwrap();
         assert_eq!(
             wrong_site.reply(&incoming, "pong").await,

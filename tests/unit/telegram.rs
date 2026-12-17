@@ -3,9 +3,10 @@ use crate::test_support::server;
 
 #[tokio::test]
 async fn poll_and_reply_keep_topic_and_message_and_advance_ignored_updates() {
+    use crate::{access::ContextScope, commands::connector_fixture::*};
     let updates = json!({"ok":true,"result":[
         {"update_id":71,"message":{"chat":{"id":-1005},"from":{"id":92,"is_bot":false},
-            "message_id":11,"is_topic_message":true,"message_thread_id":8,"text":"ping"}},
+            "message_id":11,"is_topic_message":true,"message_thread_id":8,"text":TEXT}},
         {"update_id":72,"message":{"chat":{"id":-1005},"from":{"id":10,"is_bot":true},
             "message_id":12,"text":"ignore me"}}
     ]});
@@ -25,7 +26,13 @@ async fn poll_and_reply_keep_topic_and_message_and_advance_ignored_updates() {
     let incoming = &batch.messages[0];
     assert_eq!(incoming.thread_id(), Some("8"));
     assert_eq!(incoming.sender_id(), "92");
-    assert_eq!(incoming.text(), "ping");
+    assert_command(
+        incoming,
+        Provider::Telegram,
+        "-1005",
+        ContextScope::Thread("8"),
+        "92",
+    );
     let another = Telegram::new("11:fixture").unwrap();
     assert_eq!(
         another.reply(incoming, "blocked").await,

@@ -59,7 +59,15 @@ fn ignores_unroutable_and_nonhuman_events() {
 
 #[tokio::test]
 async fn live_gateway_to_one_exact_rest_reply() {
-    let (api, request) = server(vec![(201, "", json!({"id":"500"}).to_string())]);
+    use crate::{access::ContextScope, commands::connector_fixture::*};
+    let (api, request) = server(vec![
+        (
+            200,
+            "",
+            json!({"id":"300","guild_id":"900","type":11,"parent_id":"299"}).to_string(),
+        ),
+        (201, "", json!({"id":"500"}).to_string()),
+    ]);
     let mut discord = Discord::new("mock.bot.token", "100").unwrap();
     discord.api = api;
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -85,11 +93,13 @@ async fn live_gateway_to_one_exact_rest_reply() {
         );
         let mut robot = event("398", true);
         robot["author"]["bot"] = json!(true);
+        let mut command = event("400", true);
+        command["content"] = json!(TEXT);
         for packet in [
             json!({"op":0,"s":1,"t":"MESSAGE_CREATE","d":event("397",true)}),
             json!({"op":0,"s":2,"t":"READY","d":{"user":{"id":"100"}}}),
             json!({"op":0,"s":3,"t":"MESSAGE_CREATE","d":robot}),
-            json!({"op":0,"s":4,"t":"MESSAGE_CREATE","d":event("400",true)}),
+            json!({"op":0,"s":4,"t":"MESSAGE_CREATE","d":command}),
             json!({"op":1,"d":null}),
         ] {
             peer.send(Frame::Text(packet.to_string().into()))
@@ -114,7 +124,7 @@ async fn live_gateway_to_one_exact_rest_reply() {
         .connect_to(&url, Scope::DirectAndGuildMessages)
         .await
         .unwrap();
-    let msg = tokio::time::timeout(Duration::from_secs(5), connection.next_message())
+    let mut msg = tokio::time::timeout(Duration::from_secs(5), connection.next_message())
         .await
         .unwrap()
         .unwrap();
@@ -122,7 +132,14 @@ async fn live_gateway_to_one_exact_rest_reply() {
     assert_eq!(msg.event_id(), "400");
     assert_eq!(msg.conversation_id(), "300"); // thread channel, not its parent
     assert_eq!(msg.sender_id(), "200");
-    assert_eq!(msg.text(), "ping");
+    discord.resolve_context(&mut msg).await.unwrap();
+    assert_command(
+        &msg,
+        Provider::Discord,
+        "300",
+        ContextScope::Thread("300"),
+        "200",
+    );
     assert_eq!(
         discord
             .reply(&msg, "@everyone pong https://example.com")
@@ -146,6 +163,8 @@ async fn live_gateway_to_one_exact_rest_reply() {
         .await
         .unwrap()
         .unwrap();
+    let context = request.recv_timeout(Duration::from_secs(1)).unwrap();
+    assert!(context.request.starts_with("GET /channels/300 "));
     let sent = request.recv_timeout(Duration::from_secs(1)).unwrap();
     assert!(sent.request.starts_with("POST /channels/300/messages "));
     assert!(

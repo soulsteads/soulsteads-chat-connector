@@ -58,6 +58,7 @@ fn validates_challenge_and_authenticates_exact_raw_bytes() {
 
 #[tokio::test]
 async fn processes_bound_batches_and_replies_with_exact_contact_and_context() {
+    use crate::{access::ContextScope, commands::connector_fixture::*};
     let (url, requests) = server(vec![(
         200,
         "",
@@ -65,6 +66,8 @@ async fn processes_bound_batches_and_replies_with_exact_contact_and_context() {
     )]);
     let mut connector = bot("1234", "5678");
     connector.origin = url;
+    let mut command = event("wamid.second", "15125550101");
+    command["text"]["body"] = json!(TEXT);
     let payload = json!({
         "object":"whatsapp_business_account",
         "entry":[
@@ -73,7 +76,7 @@ async fn processes_bound_batches_and_replies_with_exact_contact_and_context() {
             entry("1234", "5678", vec![
                 event("wamid.first", "15125550100"),
                 event("wamid.first", "15125550100"),
-                event("wamid.second", "15125550101"),
+                command,
                 event("wamid.path", "../123"),
                 json!({"id":"wamid.group","from":"15125550100","type":"text",
                     "text":{"body":"ping"},"group_id":"group-example"}),
@@ -92,7 +95,13 @@ async fn processes_bound_batches_and_replies_with_exact_contact_and_context() {
     assert_eq!(events[1].sender_id(), "15125550101");
     assert_eq!(events[1].conversation_id(), "15125550101");
     assert_eq!(events[1].thread_id(), None);
-    assert_eq!(events[1].text(), "ping");
+    assert_command(
+        &events[1],
+        Provider::WhatsApp,
+        "15125550101",
+        ContextScope::Main,
+        "15125550101",
+    );
     assert_eq!(
         bot("9999", "5678").reply(&events[1], "pong").await,
         Err(Error::WrongDestination)

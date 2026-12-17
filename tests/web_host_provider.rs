@@ -2,7 +2,7 @@
 //! No router, web service, UI, or model is supplied by the crate here.
 
 use soulsteads_chat::{
-    Attachment, AttachmentChat, ChatContext, Error, Message, Provider,
+    Attachment, AttachmentChat, Chat, ChatContext, Error, Message, Provider,
     access::{AccessPolicy, AccessRule, ContextScope, Interaction, SenderScope},
     web::WebChat,
 };
@@ -97,7 +97,7 @@ async fn host_owns_admission_and_provider_preserves_the_selected_chat() {
 
 #[tokio::test]
 async fn host_command_picker_and_dispatch_share_the_registered_names_and_permissions() {
-    use soulsteads_chat::commands::{CommandCatalog, CommandSpec, ParsedCommand};
+    use soulsteads_chat::commands::{CommandCatalog, CommandSpec};
 
     let commands = [CommandSpec {
         name: "reasoning",
@@ -118,6 +118,15 @@ async fn host_command_picker_and_dispatch_share_the_registered_names_and_permiss
     room.submit("owner", "/reasoning high").unwrap();
     thread.submit("guest", "/reasoning high").unwrap();
     thread.submit("owner", "/unregistered high").unwrap();
+    thread.submit("owner", "> /reasoning high").unwrap();
+    thread.submit("owner", "/reasoning@different high").unwrap();
+    thread
+        .submit_with_attachment(
+            "owner",
+            "/reasoning high",
+            Attachment::new("notes.txt", b"fixture".to_vec()).unwrap(),
+        )
+        .unwrap();
     thread.submit("owner", "/reasoning high").unwrap();
     let mut executed = Vec::new();
     for inbound in [
@@ -125,12 +134,30 @@ async fn host_command_picker_and_dispatch_share_the_registered_names_and_permiss
         inbox.recv().await.unwrap(),
         inbox.recv().await.unwrap(),
         inbox.recv().await.unwrap(),
+        inbox.recv().await.unwrap(),
+        inbox.recv().await.unwrap(),
+        inbox.recv().await.unwrap(),
     ] {
-        if let ParsedCommand::Matched(call) = catalog.parse(inbound.text(), None)
-            && policy.allows(&inbound, Interaction::Command)
-        {
+        if let Some(call) = catalog.admit_text(&inbound, &policy, None) {
+            assert_eq!(inbound.context(), ChatContext::Thread("job"));
+            let display = format!("Reasoning set to {}", call.arguments);
+            thread.respond_in_context(&inbound, &display).await.unwrap();
             executed.push((call.command.name, call.arguments.to_owned()));
         }
     }
     assert_eq!(executed, [("reasoning", "high".to_owned())]);
+    let room = room.snapshot_after(0).unwrap();
+    assert_eq!(room.messages.len(), 1);
+    let thread = thread.snapshot_after(0).unwrap();
+    let reply = thread.messages.last().unwrap();
+    assert_eq!(reply.text, "Reasoning set to high");
+    assert_eq!(
+        reply.in_reply_to.as_deref(),
+        Some(
+            thread.messages[thread.messages.len() - 2]
+                .id
+                .to_string()
+                .as_str()
+        )
+    );
 }

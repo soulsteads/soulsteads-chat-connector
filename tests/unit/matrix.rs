@@ -30,7 +30,11 @@ fn next(calls: &Receiver<Call>) -> Call {
 
 #[tokio::test]
 async fn exact_sync_checkpoint_and_two_reply_routes() {
-    let mut threaded = event("$target", "> <@quote:remote> quoted words\n\nanswer this");
+    use crate::{access::ContextScope, commands::connector_fixture::*};
+    let mut threaded = event(
+        "$target",
+        &format!("> <@quote:remote> quoted words\n\n{TEXT}"),
+    );
     threaded["content"]["m.relates_to"] =
         json!({"rel_type":"m.thread","event_id":"$root","m.in_reply_to":{"event_id":"$prior"}});
     let mut edited = event("$edit", "edit, not a fresh prompt");
@@ -79,7 +83,13 @@ async fn exact_sync_checkpoint_and_two_reply_routes() {
     assert_eq!(thread.thread_id(), Some("$root"));
     assert_eq!(thread.sender_id(), "@human:remote");
     assert_eq!(thread.event_id(), "$target");
-    assert_eq!(thread.text(), "answer this");
+    assert_command(
+        thread,
+        Provider::Matrix,
+        ROOM,
+        ContextScope::Thread("$root"),
+        "@human:remote",
+    );
     assert_eq!(
         matrix
             .reply(thread, "@room unpinged")
