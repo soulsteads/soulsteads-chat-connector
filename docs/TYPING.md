@@ -18,3 +18,4 @@ fallback. If your app renews a signal, stop on completion and honor rate limits.
 | [Matrix](https://spec.matrix.org/latest/client-server-api/#put_matrixclientv3roomsroomidtypinguserid) | The original unencrypted room for non-threaded messages. The Matrix endpoint is room-wide, so a threaded message returns `Unsupported`. |
 | [Slack](https://docs.slack.dev/legacy/legacy-rtm-api/) | `Unsupported` on this Events API/Web API connector. It does not use legacy RTM. |
 | [WhatsApp Business](https://developers.facebook.com/documentation/business-messaging/whatsapp/typing-indicators) | `Unsupported` for generic typing: Meta's API also marks the message read. If you intend to send a read receipt, explicitly call `WhatsApp::typing_and_mark_read`. |
+| [WhatsApp Personal](WHATSAPP-PERSONAL.md) | Native composing signal to the allowed direct chat, without marking read. Experimental. |

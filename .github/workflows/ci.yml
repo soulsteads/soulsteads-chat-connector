@@ -43,6 +43,9 @@ jobs:
       - run: cargo test --locked --no-default-features --features mattermost
       - run: cargo test --locked --no-default-features --features matrix
       - run: cargo test --locked --no-default-features --features whatsapp
+      - name: Check the optional personal WhatsApp connector on its own
+        if: runner.os == 'Linux'
+        run: cargo check --locked --no-default-features --features whatsapp-personal --all-targets
       - run: cargo package --locked --all-features
       - name: Verify the packaged crate in a separate Rust app
         run: bash scripts/check-consumer.sh target/package/soulsteads-chat-*.crate
