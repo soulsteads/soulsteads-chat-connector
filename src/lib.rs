@@ -43,6 +43,8 @@ pub mod telegram;
 mod test_support;
 #[cfg(feature = "whatsapp")]
 pub mod whatsapp;
+#[cfg(all(unix, feature = "whatsapp-personal"))]
+pub mod whatsapp_personal;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
@@ -53,6 +55,7 @@ pub enum Provider {
     Mattermost,
     Matrix,
     WhatsApp,
+    WhatsAppPersonal,
 }
 
 /// A human-authored text event, with its original reply destination attached.
@@ -72,7 +75,8 @@ pub struct Message {
         feature = "telegram",
         feature = "mattermost",
         feature = "matrix",
-        feature = "whatsapp"
+        feature = "whatsapp",
+        all(unix, feature = "whatsapp-personal")
     ))]
     destination: Box<Destination>,
 }
@@ -83,10 +87,13 @@ pub struct Message {
     feature = "telegram",
     feature = "mattermost",
     feature = "matrix",
-    feature = "whatsapp"
+    feature = "whatsapp",
+    all(unix, feature = "whatsapp-personal")
 ))]
 #[derive(Clone, Debug)]
 enum Destination {
+    #[cfg(all(unix, feature = "whatsapp-personal"))]
+    WhatsAppPersonal(whatsapp_personal::Route),
     #[cfg(feature = "mattermost")]
     Mattermost {
         origin: String,
@@ -221,7 +228,8 @@ pub trait Reply {
     feature = "telegram",
     feature = "mattermost",
     feature = "matrix",
-    feature = "whatsapp"
+    feature = "whatsapp",
+    all(unix, feature = "whatsapp-personal")
 ))]
 fn check_text(text: &str, limit: usize) -> Result<(), Error> {
     if text.trim().is_empty() || text.encode_utf16().count() > limit {

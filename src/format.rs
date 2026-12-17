@@ -71,15 +71,13 @@ pub fn render(provider: Provider, input: &str) -> FormattedText {
 }
 
 fn syntax_for(provider: Provider) -> Syntax {
-    #[allow(unreachable_patterns)]
     match provider {
         Provider::Telegram => Syntax::TelegramHtml,
         Provider::Slack => Syntax::SlackMrkdwn,
         Provider::Discord => Syntax::DiscordMarkdown,
         Provider::Mattermost => Syntax::MattermostMarkdown,
         Provider::Matrix => Syntax::MatrixHtml,
-        Provider::WhatsApp => Syntax::WhatsAppText,
-        _ => Syntax::Plain,
+        Provider::WhatsApp | Provider::WhatsAppPersonal => Syntax::WhatsAppText,
     }
 }
 
@@ -645,6 +643,16 @@ pub fn tool_notice(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn business_and_personal_whatsapp_use_the_same_conventions() {
+        let reply = "**Ready** `BUILD_OK`";
+        let business = render(Provider::WhatsApp, reply);
+        let personal = render(Provider::WhatsAppPersonal, reply);
+        assert_eq!(business.body(), personal.body());
+        assert_eq!(business.plain(), personal.plain());
+        assert_eq!(personal.provider(), Provider::WhatsAppPersonal);
+    }
 
     #[test]
     fn commonmark_maps_to_each_wire_dialect() {
