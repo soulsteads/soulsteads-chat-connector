@@ -1,5 +1,7 @@
 # Soulsteads Chat Connector developer docs
 
+**[Chat Connector](../README.md)**  /  [Start here](../README.md#try-it)
+
 Soulsteads Chat Connector is a Rust library for connecting your app to chat platforms. Your app
 owns credentials, decides who can use the bot, and runs the agent or business logic.
 The crate handles provider traffic and formats replies for the originating chat.

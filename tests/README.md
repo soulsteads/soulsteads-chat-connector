@@ -1,5 +1,7 @@
 # Tests
 
+**[Chat Connector](../README.md)**  /  [All guides](../docs/README.md)
+
 - `unit/`: Unit tests grouped by the source modules they cover. The matching
   module under `src/` includes the test file only in test builds. Unit tests can
   exercise private behavior without expanding the public API.

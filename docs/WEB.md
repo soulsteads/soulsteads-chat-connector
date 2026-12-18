@@ -1,5 +1,7 @@
 # Web chat provider API
 
+**[Chat Connector](../README.md)**  /  [All guides](README.md)
+
 Enable the `web` feature to use `soulsteads_chat_connector::web::WebChat` inside an
 existing application such as Agent Messaging. The crate provides a bounded,
 in-memory chat transport and transcript projection. It does not serve HTTP,

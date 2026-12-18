@@ -1,5 +1,7 @@
 # Running a connector
 
+**[Chat Connector](../README.md)**  /  [All guides](README.md)
+
 Choose just the Cargo feature for your chat provider. This crate does not
 start an agent, register a bot, install other Soulsteads products, or require
 them at runtime. Your app decides which people and conversations may invoke it.
@@ -55,7 +57,7 @@ and use an allowlisted sender; they aren't production queue implementations.
 
 Discord reports a disconnect, lost heartbeat, or full event queue. Reconnect
 with application-controlled backoff. A still-valid session can
-[resume through the same connector](DISCORD.md#recover-an-interrupted-connection);
+[resume through the same connector](DISCORD.md#control-recovery-yourself);
 backfilling a lost session is not supported. Matrix encrypted rooms are outside this
 crate's scope. WhatsApp support targets the official Cloud API, not a
 personal account through WhatsApp Web.

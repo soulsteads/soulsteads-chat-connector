@@ -1,5 +1,7 @@
 # Send and receive files
 
+**[Chat Connector](../README.md)**  /  [All guides](README.md)
+
 The same API works for images and ordinary files. Enable the feature for your
 chat app and pass the connector that admitted the message into your handler.
 If you only need text, the existing `Chat` and `Reply` APIs are unchanged.

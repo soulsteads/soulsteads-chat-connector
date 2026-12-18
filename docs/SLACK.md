@@ -1,5 +1,7 @@
 # Slack
 
+**[Chat Connector](../README.md)**  /  [All guides](README.md)
+
 
 Construct `slack::Slack` with the bot token, signing secret, workspace ID,
 and app ID for one Slack installation. In your own HTTPS handler pass the raw

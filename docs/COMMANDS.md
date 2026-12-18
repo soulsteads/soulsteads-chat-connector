@@ -1,5 +1,7 @@
 # Register slash commands
 
+**[Chat Connector](../README.md)**  /  [All guides](README.md)
+
 Define the supported operations once in a `CommandCatalog`. A host such as
 Agent Messaging can use the same definitions for a web command picker and
 for its native command registrations. The catalog does not make API calls

@@ -1,5 +1,7 @@
 # Send an agent turn to chat
 
+**[Chat Connector](../README.md)**  /  [All guides](README.md)
+
 After your app admits a message, bind its connector and the original event
 to a single turn. Give it updates from your agent, not platform API calls:
 

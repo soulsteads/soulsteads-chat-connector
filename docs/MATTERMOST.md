@@ -1,5 +1,7 @@
 # Mattermost
 
+**[Chat Connector](../README.md)**  /  [All guides](README.md)
+
 Create a dedicated [Mattermost bot account](https://docs.mattermost.com/developers/integrate/reference/bot-accounts)
 and add it to a test channel where it can read and post. Provide the site's HTTPS
 URL (including any installation subpath, not `/api/v4`), bot token and user ID,
