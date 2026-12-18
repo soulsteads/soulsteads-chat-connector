@@ -55,6 +55,53 @@ not a job ID or permission to send. Deduplicate by installation and event ID,
 check expiry and current authorization, and record attempts before sending.
 Reconcile an interrupted attempt instead of blindly retrying it.
 
+### Host inbox example
+
+The [Slack inbox example](../examples/slack_inbox/host.rs) shows where to
+store admitted events and how to avoid a second send after a restart. It
+uses local files, not a database dependency in the connector. Run the offline
+checks without credentials or a Slack account:
+
+```sh
+cargo test --locked --features slack --example slack_inbox
+```
+
+The tests verify signed fixture events, race two processes and simulate a
+provider by counting invocations. They stop workers immediately before and
+after the simulated send. Neither restart is allowed to post again.
+
+For a controlled Unix integration, build with `cargo build --locked --features
+slack --example slack_inbox`. Use one trusted, private local directory (mode
+`0700`) per installation, set `SLACK_INBOX_DIR` to its path and keep a random
+32-byte `SLACK_INBOX_KEY_HEX` (64 hex digits) outside it. Use the workspace,
+app, allowed user and channel settings above. Keep the same configuration
+across workers. The host authenticates the job header against these settings.
+
+- `slack_inbox admit` reads the exact Events API body on stdin. Pass the
+  original timestamp and signature headers through `SLACK_REQUEST_TIMESTAMP`
+  and `SLACK_SIGNATURE`. The caller handles HTTP and challenges separately.
+  Only the allowed user's exact `ping` in the allowed channel is eligible.
+  For that event, acknowledge only after `queued` or `duplicate` and a
+  successful exit. A conflicting route for the same event is an error.
+- `slack_inbox list` recovers event IDs and states across restarts.
+  `slack_inbox status EVENT_ID` inspects one job. Both are local, need no
+  bot token or signing secret, and produce private output.
+- **`slack_inbox reply EVENT_ID` sends a real `pong`.** Like `admit` it needs
+  the bot token and signing secret. Only a `Pending` job admitted at most
+  five minutes ago can be claimed. A synced attempt record precedes the send.
+  `Accepted` records the Slack timestamp, not a read receipt. `Unknown` means
+  in progress or unresolved, including a worker that died before sending.
+  Check Slack and the worker before taking any manual action. Never delete
+  the record to retry.
+
+This is a small single-host example, not exactly-once delivery. It assumes
+stable app-owned paths, cooperative directory locking, reliable file and
+directory sync, and no other writers. The attempt and receipt rely on that
+trusted storage. Damage, a changed allowlist or a partial record can require
+operator recovery; preserve the evidence. Restoring an older copy or removing
+jobs can lose deduplication history. Use a transactional store for multiple
+hosts or sustained traffic.
+
 ## Native choice menus
 
 Pass the current access policy to `Slack::post_menu`. Posting and accepting a

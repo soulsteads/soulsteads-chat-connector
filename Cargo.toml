@@ -73,6 +73,10 @@ name = "multi_provider"
 required-features = ["slack", "whatsapp"]
 
 [[example]]
+name = "slack_inbox"
+required-features = ["slack"]
+
+[[example]]
 name = "telegram_deferred"
 required-features = ["telegram"]
 
