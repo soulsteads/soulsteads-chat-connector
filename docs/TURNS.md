@@ -57,6 +57,28 @@ update a single browser reply. Other connectors buffer the chunks and wait
 for `Final`; an empty final body uses the buffered output.
 
 
+### Long final answers
+
+Use `turn.finish_in_parts(answer).await` **instead of** `AgentEvent::Final`
+when a reply may exceed one external message. Pass `""` to use buffered
+deltas. The normal `Final`, `Chat::respond`, and `Reply::reply` operations
+still attempt a single reply. WebChat keeps its single streamed row; this
+opt-in method returns `Unsupported` there.
+
+The connector checks the entire answer before sending. It prefers complete
+Markdown blocks and splits ordinary paragraphs at words or Unicode scalar
+boundaries. It does not divide fenced code or other indivisible markup. If
+safe rendering is not possible, shorten the answer or offer a file. The input
+limit is 8,192 UTF-16 units, with at most 16 messages. A planning refusal
+leaves the turn open and sends nothing.
+
+Parts go sequentially to the same original context. `Finished.reply` is the
+last receipt. Inspect `turn.part_receipts()` for the confirmed prefix even
+on error or cancellation. After delivery starts the turn stays closed and
+stops on the first failed part. A missing receipt does not prove that part
+was rejected: reconcile before any further send. Receipts live only as long
+as the turn; this is not crash-safe storage or automatic resume.
+
 ### From ACP v1
 
 Enable the optional `acp` crate feature to display ACP tool progress without

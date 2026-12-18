@@ -6,7 +6,7 @@ use crate::{Error, access::AccessPolicy};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
-/// A native Block Kit selection acknowledged on the socket. Acknowledgement
+/// A native Block Kit selection received on the socket. Acknowledgement
 /// does not authorize the choice. Look up the pending menu by channel and
 /// exact post timestamp, then call `authorize` with current policy.
 pub struct SlackSocketChoice {

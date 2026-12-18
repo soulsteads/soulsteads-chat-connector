@@ -119,6 +119,56 @@ fn incoming() -> Message {
     }
 }
 
+#[test]
+fn multipart_preserves_markdown_blocks_and_accounts_for_wire_expansion() {
+    for (provider, limit) in [
+        (Provider::Telegram, 4096),
+        (Provider::WhatsApp, 4096),
+        (Provider::Discord, 2000),
+        (Provider::Slack, 4000),
+        (Provider::Matrix, 4000),
+        (Provider::Mattermost, 4000),
+    ] {
+        let prefix = "word ".repeat(limit / 5);
+        let block = "```rust\nlet x = 3;\n\nlet y = 4;\n```";
+        let answer = format!("{prefix}\n\n{block}");
+        let parts =
+            plan_parts(provider, &answer).unwrap_or_else(|err| panic!("{provider:?}: {err}"));
+        assert_eq!(parts.len(), 2, "{provider:?}");
+        assert_eq!(parts.concat(), answer);
+        assert_eq!(parts[1].trim(), block);
+        let long = "x".repeat(limit + 1);
+        assert_eq!(plan_parts(provider, &long).unwrap().concat(), long);
+    }
+    let escaped = "x& ".repeat(1000);
+    let parts = plan_parts(Provider::Slack, &escaped).unwrap();
+    assert!(parts.len() > 1);
+    assert_eq!(parts.concat(), escaped);
+    assert!(parts.iter().all(|s| {
+        format::render(Provider::Slack, s)
+            .body()
+            .encode_utf16()
+            .count()
+            <= 4000
+    }));
+    assert_eq!(plan_parts(Provider::Web, "test"), Err(Error::Unsupported));
+}
+
+#[tokio::test]
+async fn multipart_preflights_before_sending_and_allows_a_shorter_answer() {
+    let connector = Fake::new(true);
+    let message = incoming();
+    let mut turn = Turn::new(&connector, &message, ToolDisplay::default());
+    let answer = format!("intro\n\n```\n{}\n```", "x".repeat(4100));
+    assert!(matches!(
+        turn.finish_in_parts(&answer).await,
+        Err(Error::TextLimit)
+    ));
+    assert_eq!(connector.writes("reply"), 0);
+    turn.finish_in_parts("**shorter**").await.unwrap();
+    assert_eq!(connector.writes("reply"), 1);
+}
+
 #[tokio::test]
 async fn repeated_call_updates_one_page_with_literal_command_and_no_output() {
     let connector = Fake::new(true);

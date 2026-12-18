@@ -151,5 +151,28 @@ and reaction removals are ACKed and ignored. This does not update an app's
 event subscriptions; configure Slack's interactivity and `reaction_added`
 subscription if you want those events.
 
+### Persist before acknowledging
+
+Use `next_with_admission` instead of `next` when an ACK must wait for your
+inbox commit. `next` still acknowledges messages and interaction candidates
+before your application sees them. Neither API makes a reply handle durable.
+
+The admission callback receives a reference to each supported event. Check
+policy and pending prompts, extract owned job fields, then return a future
+that commits the job and its installation-scoped event ID or replay key in
+one transaction. Do not use the envelope ID: it can change on redelivery.
+
+- Return `Ok(SlackSocketDecision::Accept)` after commit. Only commands may
+  add a private ACK response. Consume the job from your inbox, **not** a
+  second time when the event is returned.
+- Return `Ok(SlackSocketDecision::Ignore)` to ACK a duplicate or denied
+  event and keep listening. Unsupported envelopes still get an empty ACK.
+- Return `Err` on storage failure. The connector withholds the ACK and
+  retires the socket. Reconnect on error or cancellation. Admission and ACK
+  share 2.5 seconds; keep the callback nonblocking and defer slow work.
+
+A timed-out commit or ACK can have taken effect. Check the inbox on restart;
+do not assume Slack will redeliver or that a failed ACK rolled back a job.
+
 [Slack Socket Mode](https://docs.slack.dev/apis/events-api/using-socket-mode/) ·
 [App-level token scope](https://docs.slack.dev/reference/scopes/connections.write/)

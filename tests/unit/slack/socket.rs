@@ -177,6 +177,190 @@ async fn socket_keeps_native_commands_and_messages_on_one_connection() {
     .unwrap();
 }
 
+async fn connected_pair(slack: &Slack) -> (SlackSocketMode<'_>, WebSocketStream<TcpStream>) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("ws://{}/link/", listener.local_addr().unwrap());
+    let (socket, peer) = tokio::join!(slack.open_socket(&url), async {
+        let mut peer = accept_async(listener.accept().await.unwrap().0)
+            .await
+            .unwrap();
+        peer.send(Frame::Text(
+            json!({"type":"hello","connection_info":{"app_id":"A123"}})
+                .to_string()
+                .into(),
+        ))
+        .await
+        .unwrap();
+        peer
+    });
+    (socket.unwrap(), peer)
+}
+
+fn ordinary_event(id: &str) -> Value {
+    json!({"type":"events_api","envelope_id":id,"payload":{
+        "type":"event_callback","team_id":"T123","api_app_id":"A123","event_id":"Ev123",
+        "event":{"type":"message","channel":"C123","user":"U456","text":"save me",
+            "ts":"1234.000020","thread_ts":"1234.000001"}}})
+}
+
+#[tokio::test]
+async fn socket_persistence_failure_withholds_ack_and_retires_connection() {
+    let slack = Slack::new(
+        ["xoxb-", "fixture"].concat(),
+        "fixture-secret",
+        "T123",
+        "A123",
+    )
+    .unwrap();
+    let catalog = CommandCatalog::new(&[SPEC]).unwrap();
+    let policy = AccessPolicy::new(&[RULE]);
+    for event in [
+        ordinary_event("message"),
+        choice_event("button", "button", "1234.000030"),
+        reaction_event("reaction", "U456", "reaction_added"),
+        slash("cmd", "trigger-1", true),
+    ] {
+        let (mut socket, mut peer) = connected_pair(&slack).await;
+        peer.send(Frame::Text(event.to_string().into()))
+            .await
+            .unwrap();
+        let result = timeout(
+            Duration::from_secs(2),
+            socket.next_with_admission(&catalog, &policy, |_| {
+                std::future::ready(Err(Error::GatewayBackpressure))
+            }),
+        )
+        .await
+        .unwrap();
+        assert!(
+            matches!(result, Err(Error::GatewayBackpressure)),
+            "host could not persist {}",
+            event["envelope_id"]
+        );
+        assert!(matches!(
+            socket
+                .next(&catalog, &policy, |_| SlackSocketDecision::Accept)
+                .await,
+            Err(Error::Transport)
+        ));
+        drop(socket);
+        assert!(!matches!(
+            timeout(Duration::from_secs(1), peer.next()).await.unwrap(),
+            Some(Ok(Frame::Text(_)))
+        ));
+    }
+}
+
+#[tokio::test]
+async fn socket_admission_precedes_ack_and_replay_does_not_return_work() {
+    let slack = Slack::new(
+        ["xoxb-", "fixture"].concat(),
+        "fixture-secret",
+        "T123",
+        "A123",
+    )
+    .unwrap();
+    let catalog = CommandCatalog::new(&[SPEC]).unwrap();
+    let policy = AccessPolicy::new(&[RULE]);
+    let (mut socket, mut peer) = connected_pair(&slack).await;
+    let mut seen = HashSet::new();
+    let started = tokio::sync::Notify::new();
+    let release = tokio::sync::Notify::new();
+    let mut admit = |event: &SlackSocketEvent<'_>| {
+        let SlackSocketEvent::Message(message) = event else {
+            panic!("wrong event")
+        };
+        assert_eq!(message.context(), ChatContext::Thread("1234.000001"));
+        let first = seen.insert(message.event_id().to_owned());
+        let gate = &release;
+        started.notify_one();
+        async move {
+            if first {
+                gate.notified().await;
+                Ok(SlackSocketDecision::AcceptWithPrivateReply(
+                    "not a command".into(),
+                ))
+            } else {
+                Ok(SlackSocketDecision::Ignore)
+            }
+        }
+    };
+    timeout(Duration::from_secs(3), async {
+        let receive = async {
+            let event = socket
+                .next_with_admission(&catalog, &policy, &mut admit)
+                .await
+                .unwrap();
+            assert!(matches!(event, SlackSocketEvent::Message(_)));
+            assert!(matches!(
+                socket
+                    .next_with_admission(&catalog, &policy, &mut admit)
+                    .await,
+                Err(Error::Transport)
+            ));
+        };
+        let send = async {
+            for id in ["first", "retry"] {
+                peer.send(Frame::Text(ordinary_event(id).to_string().into()))
+                    .await
+                    .unwrap();
+                if id == "first" {
+                    started.notified().await;
+                    assert!(
+                        timeout(Duration::from_millis(20), peer.next())
+                            .await
+                            .is_err()
+                    );
+                    release.notify_one();
+                }
+                let ack = peer.next().await.unwrap().unwrap();
+                assert_eq!(
+                    serde_json::from_str::<Value>(ack.to_text().unwrap()).unwrap(),
+                    json!({"envelope_id":id})
+                );
+            }
+            peer.send(Frame::Text(json!({"type":"disconnect"}).to_string().into()))
+                .await
+                .unwrap();
+        };
+        tokio::join!(receive, send);
+    })
+    .await
+    .unwrap();
+    assert_eq!(seen.len(), 1);
+}
+
+#[tokio::test]
+async fn socket_admission_cancellation_retires_unacknowledged_socket() {
+    let slack = Slack::new(
+        ["xoxb-", "fixture"].concat(),
+        "fixture-secret",
+        "T123",
+        "A123",
+    )
+    .unwrap();
+    let catalog = CommandCatalog::new(&[SPEC]).unwrap();
+    let policy = AccessPolicy::new(&[RULE]);
+    let (mut socket, mut peer) = connected_pair(&slack).await;
+    peer.send(Frame::Text(ordinary_event("cancel").to_string().into()))
+        .await
+        .unwrap();
+    let started = tokio::sync::Notify::new();
+    tokio::select! {
+        _ = socket.next_with_admission(&catalog, &policy, |_| {
+            started.notify_one();
+            std::future::pending()
+        }) => panic!("admission should be pending"),
+        result = timeout(Duration::from_secs(1), started.notified()) => result.unwrap(),
+    }
+    assert!(!socket.usable);
+    drop(socket);
+    assert!(!matches!(
+        timeout(Duration::from_secs(1), peer.next()).await.unwrap(),
+        Some(Ok(Frame::Text(_)))
+    ));
+}
+
 #[tokio::test]
 async fn hello_from_a_different_app_is_rejected() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
