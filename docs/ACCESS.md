@@ -1,5 +1,7 @@
 # Allow rooms and interactions
 
+**[Chat Connector](../README.md)**  /  [All guides](README.md)
+
 By default, grant no access. After authenticating the connector event, let the
 host decide whether the sender may run the requested action. Keep an
 `AccessPolicy` per configured installation, not one policy shared across

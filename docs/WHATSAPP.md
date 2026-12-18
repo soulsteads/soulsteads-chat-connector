@@ -1,5 +1,7 @@
 # WhatsApp Business
 
+**[Chat Connector](../README.md)**  /  [All guides](README.md)
+
 Use Meta’s Cloud API with a WhatsApp Business Account, a registered business
 phone number, and an access token with the `whatsapp_business_messaging`
 permission. This connector does not pair with a personal WhatsApp account.

@@ -1,5 +1,7 @@
 # Connector fixture migration
 
+**[Chat Connector](../../README.md)**  /  [All guides](../README.md)
+
 First slice: tool status, command-preview visibility, and output visibility,
 derived from `ordinary_command_previews_are_literal_and_opt_out_keeps_status_on_real_wire`
 and `hidden_command_title_does_not_leak_when_only_selected_output_is_sent` in

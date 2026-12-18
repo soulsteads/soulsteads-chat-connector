@@ -1,5 +1,7 @@
 # Mattermost reaction approvals
 
+**[Chat Connector](../README.md)**  /  [All guides](README.md)
+
 For an action-specific approval, instruct the intended approver to react
 ✅ (`white_check_mark`) to approve or ❌ (`x`) to deny. The connector does
 not add reactions or change server settings.

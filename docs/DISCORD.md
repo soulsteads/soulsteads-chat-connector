@@ -1,5 +1,7 @@
 # Discord
 
+**[Chat Connector](../README.md)**  /  [All guides](README.md)
+
 Use a dedicated test bot and allow messages from one user:
 
 ```sh

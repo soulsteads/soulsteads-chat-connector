@@ -1,5 +1,7 @@
 # Telegram
 
+**[Chat Connector](../README.md)**  /  [All guides](README.md)
+
 
 Create a dedicated test bot, send it a private `ping`, and run:
 

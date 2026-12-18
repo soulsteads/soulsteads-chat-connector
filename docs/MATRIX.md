@@ -1,5 +1,7 @@
 # Matrix
 
+**[Chat Connector](../README.md)**  /  [All guides](README.md)
+
 Use a dedicated Matrix account that is already joined to a test **unencrypted**
 room. Supply the HTTPS homeserver and its account access token privately.
 

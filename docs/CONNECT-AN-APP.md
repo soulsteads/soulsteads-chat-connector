@@ -1,5 +1,7 @@
 # Connect a Rust app
 
+**[Chat Connector](../README.md)**  /  [All guides](README.md)
+
 Use Soulsteads Chat Connector to receive and reply across chat providers. You don't need
 an agent framework, a provider SDK in your app, or any other Soulsteads service.
 

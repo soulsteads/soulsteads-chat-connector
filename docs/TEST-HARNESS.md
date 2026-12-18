@@ -1,5 +1,7 @@
 # Offline agent harness for chat QA
 
+**[Chat Connector](../README.md)**  /  [All guides](README.md)
+
 Run the same agent traffic every time without a model, account, or credentials.
 Build the fixture and give its executable path to an ACP v1 stdio client:
 

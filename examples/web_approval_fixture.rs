@@ -120,9 +120,18 @@ async fn main() {
 
 const PAGE: &str = r#"<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Disposable approval test</title>
-<main><h1>WebChat approval fixture</h1><p id="prompt"></p>
-<button id="approve" disabled>✅ Approve</button> <button id="deny" disabled>❌ Deny</button>
+<title>Approval fixture · Chat Connector · Soulsteads</title>
+<style>
+:root { color-scheme: light; font: 1rem/1.5 system-ui, sans-serif; background: #f3f5f7; color: #152333; }
+main { max-width: 32rem; margin: 8vh auto; padding: 1.5rem; background: white; border: 1px solid #d8e0e8; border-top: 3px solid #146254; border-radius: .875rem; overflow-wrap: anywhere; }
+h1 { font-size: 1.5rem; margin: 0; }
+button { padding: .6rem 1rem; margin-top: .5rem; background: #146254; color: white; font: inherit; border: 1px solid currentColor; border-radius: .5rem; min-height: 44px; }
+#deny { background: white; color: #982b3f; }
+button:disabled { opacity: .65; }
+:focus-visible { outline: 3px solid #1261c1; outline-offset: 3px; }
+</style>
+<main><svg aria-hidden="true" focusable="false" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 5H6Q3 5 3 8V15Q3 18 6 18V21L11 18H14M15 5V9M20 5V9M13 9H22V10A4.5 4.5 0 0 1 13 10ZM17.5 14.5V19"/></svg><p>Soulsteads · Chat Connector</p><h1>WebChat approval fixture</h1><p id="prompt"></p>
+<button id="approve" disabled><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12 10 18 20 6"/></svg> Approve</button> <button id="deny" disabled><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6 18 18M6 18 18 6"/></svg> Deny</button>
 <p id="status" role="status"></p></main>
 <script>
 (async () => {

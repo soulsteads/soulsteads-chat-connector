@@ -1,5 +1,7 @@
 # Typing indicators
 
+**[Chat Connector](../README.md)**  /  [All guides](README.md)
+
 Call `connector.indicate_typing(&message).await` after your app admits an
 incoming message. Import `soulsteads_chat_connector::Chat` for this shared API.
 This sends one ephemeral signal at its original destination, not a chat

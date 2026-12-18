@@ -1,5 +1,7 @@
 # Telegram reaction approvals
 
+**[Chat Connector](../README.md)**  /  [All guides](README.md)
+
 Use a fresh, action-specific approval prompt. Tell the intended approver to
 react 👍 to approve or 👎 to deny. These are Telegram's standard reactions;
 an individual chat may disable them. The bot must be a chat administrator
