@@ -221,6 +221,7 @@ pub struct Turn<'a> {
     output: String,
     output_units: usize,
     part_receipts: Vec<Receipt>,
+    quote_final_reply: bool,
     #[cfg(feature = "web")]
     stream: Page,
     finished: bool,
@@ -238,10 +239,21 @@ impl<'a> Turn<'a> {
             output: String::new(),
             output_units: 0,
             part_receipts: Vec::new(),
+            quote_final_reply: false,
             #[cfg(feature = "web")]
             stream: Page::default(),
             finished: false,
         }
+    }
+
+    /// Quote the inbound message on the final reply, without changing where
+    /// typing or tool activity appears. Slack and Mattermost thread the final
+    /// reply under the original root. Web uses the same reference for its
+    /// streaming post and final update. [`Self::finish_in_parts`] continues to
+    /// send unquoted parts in the original context.
+    pub fn with_quoted_reply(mut self) -> Self {
+        self.quote_final_reply = true;
+        self
     }
 
     pub async fn handle(&mut self, event: AgentEvent<'_>) -> Result<TurnDelivery, Error> {
@@ -277,7 +289,11 @@ impl<'a> Turn<'a> {
                         self.chat,
                         self.origin,
                         &mut self.stream,
-                        format::render(crate::Provider::Web, &self.output),
+                        if self.quote_final_reply {
+                            format::render_quoted(self.origin, &self.output)?
+                        } else {
+                            format::render(crate::Provider::Web, &self.output)
+                        },
                     )
                     .await?;
                 }
@@ -528,7 +544,11 @@ impl<'a> Turn<'a> {
                         activity_error: first_error,
                     });
                 }
-                Some(self.chat.respond_in_context(self.origin, text).await?)
+                Some(if self.quote_final_reply {
+                    self.chat.respond_quoted(self.origin, text).await?
+                } else {
+                    self.chat.respond_in_context(self.origin, text).await?
+                })
             }
             None => {
                 #[cfg(feature = "web")]

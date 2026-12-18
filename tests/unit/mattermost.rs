@@ -134,7 +134,7 @@ async fn upgraded_socket_and_rest_reply_keep_the_authenticated_thread() {
             auth(&send);
             assert_eq!(
                 serde_json::from_slice::<Value>(&send.body).unwrap(),
-                json!({"channel_id":CHANNEL,"root_id":ROOT,"message":"pong @\u{200b}channel"})
+                json!({"channel_id":CHANNEL,"root_id":ROOT,"message":format!("> {TEXT}\n\npong @\u{200b}channel")})
             );
             ws.close(None).await.unwrap();
         });
@@ -163,7 +163,7 @@ async fn upgraded_socket_and_rest_reply_keep_the_authenticated_thread() {
             Err(Error::TextLimit)
         );
         assert_eq!(
-            connector.reply(&incoming, "pong @channel").await.unwrap().message_id,
+            crate::Chat::respond_quoted(&connector, &incoming, "pong @channel").await.unwrap().message_id,
             REPLY
         );
         fixture.await.unwrap();

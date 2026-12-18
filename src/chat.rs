@@ -16,6 +16,18 @@ pub trait Chat: Send + Sync {
     /// chat. Existing callers can still use [Reply::reply] for plain text.
     fn respond<'a>(&'a self, to: &'a Message, agent_text: &'a str) -> ChatOperation<'a, Receipt>;
 
+    /// Reply to this specific inbound message. Native providers attach
+    /// their message reference. Slack and Mattermost keep the thread root
+    /// and quote a short literal excerpt of the actual inbound message.
+    /// Web hosts render the quote from the delivered reply reference.
+    fn respond_quoted<'a>(
+        &'a self,
+        _to: &'a Message,
+        _agent_text: &'a str,
+    ) -> ChatOperation<'a, Receipt> {
+        Box::pin(std::future::ready(Err(Error::Unsupported)))
+    }
+
     /// Respond on the same surface the message came from. A main-channel
     /// message stays in main chat; a thread reply stays in that exact thread.
     /// Unlike [Self::respond], this does not start a new Slack/Mattermost thread.
@@ -77,6 +89,17 @@ impl<T: Reply + Typing + Send + Sync> Chat for T {
     fn respond<'a>(&'a self, to: &'a Message, agent_text: &'a str) -> ChatOperation<'a, Receipt> {
         Box::pin(async move {
             let text = format::render(to.provider(), agent_text);
+            self.reply_formatted(to, &text).await
+        })
+    }
+
+    fn respond_quoted<'a>(
+        &'a self,
+        to: &'a Message,
+        agent_text: &'a str,
+    ) -> ChatOperation<'a, Receipt> {
+        Box::pin(async move {
+            let text = format::render_quoted(to, agent_text)?;
             self.reply_formatted(to, &text).await
         })
     }

@@ -141,3 +141,25 @@ may see to the [tool formatter](FORMATTING.md); don't pass secrets or raw logs.
 A `Receipt` means the provider returned a message ID, not that somebody saw it.
 If delivery is uncertain, reconcile it before retrying. For queueing,
 deduplication, and restart behavior, see [Running a connector](OPERATING.md).
+
+### Quote the exact message you answered
+
+Pass the original, authorized inbound `Message` to
+`chat.respond_quoted(&message, "Here’s the result.").await?`. If you use
+`Turn`, add `.with_quoted_reply()` before feeding it agent events. This
+affects only the final reply, not typing or tool updates. Ordinary replies
+and their placement are unchanged.
+
+- **Telegram, Discord, Matrix and WhatsApp Business:** the provider receives
+  the exact message reference. Its client decides how to display the quote.
+- **Slack and Mattermost:** the provider receives the original thread root
+  and a short, escaped excerpt of the specific inbound message. A main-chat
+  message starts a thread; a reply stays in its existing thread. This is an
+  inline quote, not a separate nested thread or a clickable source reference.
+- **Web:** the host receives `quote_source: true` and the exact `in_reply_to`
+  reference. Resolve it only inside the same conversation and render incoming
+  text literally. The test UI shows how; the library supplies no production UI.
+
+Always keep the connector installation that produced the inbound message.
+Do not take a destination or quoted text from model output. A rejected
+reply is never resent as an unquoted message.

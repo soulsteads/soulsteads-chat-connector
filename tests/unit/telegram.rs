@@ -95,7 +95,7 @@ async fn generic_response_uses_safe_html_and_keeps_the_forum_topic() {
         .unwrap()
         .unwrap();
     telegram
-        .respond(&message, "**Ready** `BUILD_OK` & <b>raw</b>")
+        .respond_quoted(&message, "**Ready** `BUILD_OK` & <b>raw</b>")
         .await
         .unwrap();
     let call = calls.recv().unwrap();

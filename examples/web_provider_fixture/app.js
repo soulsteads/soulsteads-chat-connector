@@ -69,6 +69,19 @@ function upsert(row) {
     body.textContent = row.text;
   }
   article.replaceChildren(role, body);
+  if (row.role === "assistant" && row.quote_source && /^\d+$/.test(row.in_reply_to)) {
+    const original = nodes.get(Number(row.in_reply_to));
+    const source = original?.dataset.role === "user"
+      ? original.querySelector(".message-body")?.textContent
+      : null;
+    const quote = document.createElement("blockquote");
+    quote.className = "reply-quote";
+    const excerpt = Array.from(source?.replace(/\s+/g, " ").trim() || "");
+    quote.textContent = source == null ? "Original message unavailable"
+      : excerpt.length ? excerpt.slice(0, 160).join("") + (excerpt.length > 160 ? "…" : "")
+      : "Message without text";
+    body.before(quote);
+  }
   if (row.attachment && Number.isSafeInteger(row.id) && row.id > 0) {
     const link = document.createElement("a");
     link.className = "attachment";

@@ -48,7 +48,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 continue;
             }
-            let mut turn = Turn::new(&chat, &message, ToolDisplay::default());
+            let mut turn = Turn::new(&chat, &message, ToolDisplay::default()).with_quoted_reply();
             let _ = turn.handle(AgentEvent::Typing).await;
             tokio::time::sleep(std::time::Duration::from_millis(650)).await;
             let result = async {
