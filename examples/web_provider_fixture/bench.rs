@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use soulsteads_chat::{
+use soulsteads_chat_connector::{
     AgentEvent, Error, Message, ToolDisplay, ToolUpdate, Turn, TurnDelivery, format::ToolStatus,
     web::WebChat,
 };

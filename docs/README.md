@@ -1,0 +1,39 @@
+# Soulsteads Chat Connector developer docs
+
+**[Chat Connector](../README.md)**  /  [Start here](../README.md#try-it)
+
+Soulsteads Chat Connector is a Rust library for connecting your app to chat platforms. Your app
+owns credentials, decides who can use the bot, and runs the agent or business logic.
+The crate handles provider traffic and formats replies for the originating chat.
+
+**Start here:** [Connect a Rust app](CONNECT-AN-APP.md) shows how to add the
+dependency and run a complete reply flow without a provider account.
+
+## API guides
+
+| I want to… | Read |
+| --- | --- |
+| Receive an event and reply in its original chat | [Connect a Rust app](CONNECT-AN-APP.md) |
+| Stream an agent reply and show tool activity | [Agent turns](TURNS.md), [formatting](FORMATTING.md), [typing](TYPING.md) |
+| Accept images and send files back | [Attachments](ATTACHMENTS.md) |
+| Allow only specific people, rooms, threads, or actions | [Access policy](ACCESS.md) |
+| Define slash commands and expose them where supported | [Commands](COMMANDS.md) |
+| Embed chat in an existing web app | [Web provider API](WEB.md) |
+| Handle retries, gaps, or work that outlives a request | [Running a connector](OPERATING.md), [deferred Telegram replies](DEFERRED.md) |
+| Test without real credentials, then check a real client | [Test harness](TEST-HARNESS.md), [client-fidelity testing](testing/client-fidelity.md) |
+
+## Provider setup
+
+[Telegram](TELEGRAM.md) · [Slack](SLACK.md) · [Discord](DISCORD.md) ·
+[Mattermost](MATTERMOST.md) · [Matrix](MATRIX.md) ·
+[WhatsApp Business](WHATSAPP.md) · [Web chat](WEB.md)
+
+## Rust API reference
+
+From the checkout, build the reference for the version you're using:
+
+```sh
+cargo doc --locked --all-features --no-deps --open
+```
+
+Open `target/doc/soulsteads_chat_connector/index.html` if your browser doesn't launch.

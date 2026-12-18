@@ -1,5 +1,7 @@
 # Offline agent harness for chat QA
 
+**[Chat Connector](../README.md)**  /  [All guides](README.md)
+
 Run the same agent traffic every time without a model, account, or credentials.
 Build the fixture and give its executable path to an ACP v1 stdio client:
 
@@ -25,8 +27,23 @@ leave time to see the updates. CI leaves the delay off.
 | `fixture:cancel` | An unfinished turn that remains pending until the host cancels it |
 | `fixture:long` | Long Markdown with Unicode, inline code, and emphasis for rendering and message-length tests |
 | `fixture:media` | A count of input images and embedded files, followed by a small PNG and a text artifact |
+| `fixture:media-verdict` | Byte-level evidence for one known PNG and one known text file at the ACP boundary |
 | `fixture:rpc-error` | A protocol error without a final reply |
 | `fixture:disconnect` | A tool starts, then the agent process exits without settling the turn |
+
+
+The strict media verdict expects the small reference PNG used by the fixture
+and the UTF-8 file `Offline fixture input.\n` (including the final LF).
+Use one image block and one embedded plain-text resource; the latter can
+carry UTF-8 text or base64 bytes. When running through Agent Messaging's
+Mattermost connector, the fixture also recognizes its labeled text-attachment
+projection after the exact scenario line, preserving the file's final newline.
+It does not read resource URIs or local files. Its one-line evidence includes
+each file's byte count and SHA-256, never the file data, name, or URI. An
+`exact` verdict means byte equality; `different` means compare the digest
+against the provider's expected re-encoded image before attributing a fault.
+`missing` and `invalid` are distinct no-byte verdicts. A PNG signature and
+digest do not prove visual equivalence.
 
 The fixture also tests session creation, listing, in-process history replay,
 mode changes, and a reasoning-effort option. It speaks the

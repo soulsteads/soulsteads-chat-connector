@@ -1,5 +1,7 @@
 # Which chat tests count as real-client QA?
 
+**[Chat Connector](../../README.md)**  /  [All guides](../README.md)
+
 Run the [offline ACP agent](../TEST-HARNESS.md) behind a connector so every
 client sees the same scripted inputs. Use these distinct labels in test
 reports:

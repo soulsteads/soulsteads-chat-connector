@@ -1,11 +1,13 @@
 # Send an agent turn to chat
 
+**[Chat Connector](../README.md)**  /  [All guides](README.md)
+
 After your app admits a message, bind its connector and the original event
 to a single turn. Give it updates from your agent, not platform API calls:
 
 ```rust
-use soulsteads_chat::{AgentEvent, Chat, Error, Message, ToolDisplay, ToolUpdate, Turn};
-use soulsteads_chat::format::ToolStatus;
+use soulsteads_chat_connector::{AgentEvent, Chat, Error, Message, ToolDisplay, ToolUpdate, Turn};
+use soulsteads_chat_connector::format::ToolStatus;
 
 async fn present(chat: &dyn Chat, event: &Message, answer: &str) -> Result<(), Error> {
     let mut turn = Turn::new(chat, event, ToolDisplay::default());
@@ -29,6 +31,10 @@ only when they should be counted together. A nonzero terminal exit code
 marks that completed call failed. Use `Interrupted` when a turn ends without
 a reply; running or pending activity becomes incomplete, not successful.
 
+Tool activity and final text stay in the source context: main chat stays
+top-level and an existing thread keeps its original root. This differs from
+using a low-level reply operation to deliberately start a new thread.
+
 Telegram, Slack, Discord, Mattermost, and Matrix update the original activity
 message. Connectors without edits send one summary at the end instead of
 reposting every change. A failed or unacknowledged activity write is never
@@ -49,3 +55,25 @@ Agent Messaging.
 With the optional [web transport](WEB.md), feed raw `TextDelta` chunks to
 update a single browser reply. Other connectors buffer the chunks and wait
 for `Final`; an empty final body uses the buffered output.
+
+
+### From ACP v1
+
+Enable the optional `acp` crate feature to display ACP tool progress without
+rewriting its status and category mapping. For an authenticated, size-bounded
+`session/update` notification, verify the session belongs to the turn, then pass
+its `params.update` object directly:
+
+```rust,ignore
+turn.handle_acp_tool_update(&notification["params"]["update"], AcpToolPreview::default())
+    .await?;
+```
+
+The adapter owns tool ID, status, emoji category, and provider formatting.
+Sparse updates retain earlier status and category. It does not trust ACP tool
+titles, raw input, raw output, or text content as previews. To include a safe
+terminal command, pass reviewed text as `AcpToolPreview { command: Some(text),
+..Default::default() }`. Use the separate preview fields for approved input and
+output and enable them explicitly in `ToolDisplay`. The host still owns routing,
+tool authorization and execution, and final or interrupted turn notification.
+This feature does not depend on a specific ACP client or agent harness.

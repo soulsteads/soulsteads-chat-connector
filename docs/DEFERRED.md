@@ -1,5 +1,7 @@
 # Reply to Telegram after a restart
 
+**[Chat Connector](../README.md)**  /  [All guides](README.md)
+
 This example saves one authorized Telegram DM, exits, and replies from a new
 process. It uses no agent runtime or other Soulsteads service.
 

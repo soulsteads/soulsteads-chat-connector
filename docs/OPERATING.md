@@ -1,5 +1,7 @@
 # Running a connector
 
+**[Chat Connector](../README.md)**  /  [All guides](README.md)
+
 Choose just the Cargo feature for your chat provider. This crate does not
 start an agent, register a bot, install other Soulsteads products, or require
 them at runtime. Your app decides which people and conversations may invoke it.
@@ -22,7 +24,7 @@ them at runtime. Your app decides which people and conversations may invoke it.
    routing data. For example, a handler can check both the sender and the
    conversation before letting its bot respond:
    ```rust
-   use soulsteads_chat::{Error, Message, Receipt, Reply};
+   use soulsteads_chat_connector::{Error, Message, Receipt, Reply};
 
    async fn answer(
        connector: &impl Reply,
@@ -55,7 +57,7 @@ and use an allowlisted sender; they aren't production queue implementations.
 
 Discord reports a disconnect, lost heartbeat, or full event queue. Reconnect
 with application-controlled backoff. A still-valid session can
-[resume through the same connector](DISCORD.md#recover-an-interrupted-connection);
+[resume through the same connector](DISCORD.md#control-recovery-yourself);
 backfilling a lost session is not supported. Matrix encrypted rooms are outside this
 crate's scope. WhatsApp support targets the official Cloud API, not a
 personal account through WhatsApp Web.
@@ -70,7 +72,7 @@ cargo clippy --locked --all-features --all-targets -- -D warnings
 cargo test --locked --all-features --all-targets
 cargo check --locked --no-default-features
 cargo package --locked --all-features
-bash scripts/check-consumer.sh target/package/soulsteads-chat-*.crate
+bash scripts/check-consumer.sh target/package/soulsteads-chat-connector-*.crate
 ```
 
 An account-free fixture verifies transport payloads and reply routing, not a

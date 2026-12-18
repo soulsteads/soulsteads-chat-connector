@@ -5,7 +5,7 @@ mod agent_fixture;
 mod bench;
 mod loopback;
 
-use soulsteads_chat::{
+use soulsteads_chat_connector::{
     AgentEvent, AttachmentChat, ToolDisplay, ToolUpdate, Turn, format::ToolStatus, web::WebChat,
 };
 
@@ -34,7 +34,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     let file = chat
                         .receive_attachment(&message)
                         .await?
-                        .ok_or(soulsteads_chat::Error::Payload)?;
+                        .ok_or(soulsteads_chat_connector::Error::Payload)?;
                     chat.reply_with_attachment(
                         &message,
                         "The local demo received your file.",

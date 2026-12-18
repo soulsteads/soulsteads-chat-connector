@@ -236,3 +236,57 @@ async fn host_selected_threads_preserve_metadata_without_sharing_routes() {
         Err(Error::Configuration)
     ));
 }
+
+#[tokio::test]
+async fn typing_is_scoped_to_the_original_turn_and_route() {
+    let (web, mut inbox) = WebChat::new("same").unwrap();
+    let (other, _other_inbox) = WebChat::new("same").unwrap();
+    web.submit("fixture", "first").unwrap();
+    web.submit("fixture", "second").unwrap();
+    let first = inbox.recv().await.unwrap();
+    let second = inbox.recv().await.unwrap();
+    let cursor = web.snapshot_after(0).unwrap().cursor;
+    assert_eq!(web.typing(&first).await, Ok(TypingOutcome::Sent));
+    assert_eq!(web.typing(&second).await, Ok(TypingOutcome::Sent));
+    assert_eq!(other.stop_typing(&first), Err(Error::WrongDestination));
+    assert!(!other.snapshot_after(0).unwrap().typing);
+    assert!(web.snapshot_after(cursor).unwrap().typing);
+    assert!(web.reply(&first, "").await.is_err());
+    web.stop_typing(&second).unwrap();
+    assert!(web.snapshot_after(cursor).unwrap().typing);
+    web.typing(&second).await.unwrap();
+    web.reply(&first, "first completed").await.unwrap();
+    assert!(web.snapshot_after(cursor).unwrap().typing);
+    web.stop_typing(&second).unwrap();
+    web.stop_typing(&second).unwrap();
+    assert!(!web.snapshot_after(cursor).unwrap().typing);
+}
+
+#[tokio::test]
+async fn retained_event_typing_expires_refreshes_and_cannot_reappear_after_eviction() {
+    let (web, mut inbox) = WebChat::new("room").unwrap();
+    web.submit("fixture", "turn").unwrap();
+    let event = inbox.recv().await.unwrap();
+    let started = Instant::now();
+    web.typing(&event).await.unwrap();
+    let now = Instant::now();
+    {
+        let mut state = web.state().unwrap();
+        let expiry = state.typing_for(event.event_id()).unwrap();
+        let active_until = expiry.unwrap();
+        assert!(active_until >= started + Duration::from_secs(5));
+        assert!(active_until <= now + Duration::from_secs(5));
+        *expiry = Some(now);
+    }
+    assert!(!web.snapshot_after(0).unwrap().typing);
+    web.typing(&event).await.unwrap();
+    assert!(web.snapshot_after(0).unwrap().typing);
+    for _ in 0..RETAINED {
+        web.submit("fixture", "later turn").unwrap();
+        inbox.recv().await.unwrap();
+    }
+    assert!(!web.snapshot_after(0).unwrap().typing);
+    assert_eq!(web.typing(&event).await, Ok(TypingOutcome::Unsupported));
+    web.stop_typing(&event).unwrap();
+    assert!(!web.snapshot_after(0).unwrap().typing);
+}

@@ -1,4 +1,4 @@
-use soulsteads_chat::{
+use soulsteads_chat_connector::{
     Reply,
     discord::{Discord, ListenerEvent, Scope},
 };

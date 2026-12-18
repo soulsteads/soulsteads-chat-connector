@@ -1,9 +1,14 @@
 //! Presentation state for one admitted turn. Provider IDs and receipts stay
 //! behind the chat interface; the host retains agent and approval policy.
+
+#[cfg(feature = "acp")]
+mod acp;
 use crate::{
     Chat, Error, Message, Receipt, TypingOutcome,
     format::{self, FormattedText, ToolKind, ToolPreview, ToolStatus},
 };
+#[cfg(feature = "acp")]
+pub use acp::AcpToolPreview;
 
 const ROWS_PER_PAGE: usize = 4;
 const MAX_CALLS: usize = 64;
@@ -282,6 +287,14 @@ impl<'a> Turn<'a> {
     }
 
     fn apply(&mut self, update: ToolUpdate<'_>) -> Result<Option<usize>, Error> {
+        self.apply_with_kind(update, None)
+    }
+
+    fn apply_with_kind(
+        &mut self,
+        update: ToolUpdate<'_>,
+        explicit_kind: Option<ToolKind>,
+    ) -> Result<Option<usize>, Error> {
         let valid_id =
             |s: &str| !s.is_empty() && s.len() <= 1024 && !s.chars().any(char::is_control);
         if !valid_id(update.id) || update.repeat_group.is_some_and(|id| !valid_id(id)) {
@@ -303,7 +316,7 @@ impl<'a> Turn<'a> {
                 self.calls.push(Call {
                     id: update.id.into(),
                     row,
-                    kind: ToolKind::from_name(update.name),
+                    kind: explicit_kind.unwrap_or_else(|| ToolKind::from_name(update.name)),
                     status: ToolStatus::Pending,
                     command: None,
                     input: None,
@@ -313,6 +326,12 @@ impl<'a> Turn<'a> {
             }
         };
         let call = &mut self.calls[i];
+        if let Some(kind) = explicit_kind {
+            if kind != ToolKind::Terminal {
+                call.command = None;
+            }
+            call.kind = kind;
+        }
         let status = if call.kind == ToolKind::Terminal
             && update.status == ToolStatus::Completed
             && update.exit_code.is_some_and(|code| code != 0)
@@ -459,7 +478,7 @@ impl<'a> Turn<'a> {
                         activity_error: first_error,
                     });
                 }
-                Some(self.chat.respond(self.origin, text).await?)
+                Some(self.chat.respond_in_context(self.origin, text).await?)
             }
             None => {
                 #[cfg(feature = "web")]
@@ -542,4 +561,5 @@ fn bounded(text: &str, max: usize, multiline: bool) -> Option<String> {
 }
 
 #[cfg(all(test, feature = "telegram"))]
+#[path = "../tests/unit/turn.rs"]
 mod tests;

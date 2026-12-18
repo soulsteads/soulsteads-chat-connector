@@ -1,14 +1,16 @@
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
+  background: #f3f5f7;
+  color: #152333;
   font: 1rem/1.55 system-ui, sans-serif;
 }
 body { margin: 0; }
 main { width: min(100% - 2rem, 48rem); margin: 1.5rem auto; }
-header { padding-bottom: .6rem; border-bottom: 1px solid GrayText; }
+header { padding-bottom: .6rem; border-bottom: 1px solid #d8e0e8; }
 h1, header p { margin: 0; }
-#gap, #typing, #status { color: GrayText; }
-#transcript article { border: 1px solid GrayText; border-radius: .5rem; margin: .6rem 0; padding: .65rem .8rem; }
-#transcript article[data-role="user"] { background: Canvas; }
+#gap, #typing, #status { color: #526274; }
+#transcript article { border: 1px solid #d8e0e8; border-radius: .5rem; margin: .6rem 0; padding: .65rem .8rem; }
+#transcript article[data-role="user"] { background: #e8f3ef; }
 .message-body { white-space: pre-wrap; overflow-wrap: anywhere; }
 .message-body pre { margin: .35rem 0; overflow-x: auto; white-space: pre; }
 label { display: block; font-weight: 600; }
@@ -19,8 +21,17 @@ button { padding: .45rem .9rem; font: inherit; }
 .attachment { display: inline-block; margin-top: .35rem; overflow-wrap: anywhere; }
 small { font-weight: normal; }
 
-#scenario-panel { border: 1px solid GrayText; border-radius: .5rem; margin: 1rem 0; padding: .8rem; }
+#scenario-panel { border: 1px solid #d8e0e8; border-radius: .5rem; margin: 1rem 0; padding: .8rem; }
 #scenario-heading { margin: 0 0 .6rem; font-size: 1.25rem; }
 #scenario-form select { font: inherit; max-width: 100%; padding: .45rem .6rem; margin: .25rem .25rem .25rem 0; }
 #scenario-status { margin: .35rem 0; font-weight: 650; }
 #scenario-checks { margin: .25rem 0; padding-inline-start: 1.35rem; }
+
+header, #transcript article, #scenario-panel { background: white; }
+header { border-top: 3px solid #146254; border-radius: .75rem; padding: 1rem; }
+h1 { font-size: clamp(1.35rem, 4vw, 2rem); }
+textarea { border: 1px solid #637986; padding: .6rem; border-radius: .5rem; }
+button { border: 1px solid #146254; color: white; background: #146254; min-height: 44px; border-radius: .5rem; }
+button:enabled:hover { background: #0d5146; }
+button:disabled { color: #526274; background: #f3f5f7; border-color: #d8e0e8; }
+:focus-visible { outline: 3px solid #1261c1; outline-offset: 3px; }

@@ -1,4 +1,8 @@
-# Soulsteads Chat
+# Soulsteads Chat Connector
+
+![Chat Connector — Build chat into your app.](assets/masthead.svg)
+
+**[Try it](#try-it) · [Connect an app](docs/CONNECT-AN-APP.md) · [All guides](docs/README.md)**
 
 [![Rust CI](https://github.com/soulsteads/soulsteads-chat-connector/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/soulsteads/soulsteads-chat-connector/actions/workflows/ci.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
@@ -34,13 +38,15 @@ equivalent steps for each platform.
 
 ## Use it in your app
 
+Start with the [developer docs](docs/README.md) for installation and the API guide.
+
 Use [one shared API](docs/CONNECT-AN-APP.md) for agent replies, tool activity,
 and typing. The connector translates Markdown for the app that will display it.
 [Feed it an agent turn](docs/TURNS.md) to group and update tool activity.
 Use [the attachment API](docs/ATTACHMENTS.md) to receive files and send artifacts.
 [Room and interaction rules](docs/ACCESS.md) keep main chats, threads,
 and privileged operations separate. [Register slash commands](docs/COMMANDS.md)
-for the host web composer or Telegram menu.
+for the host web composer or supported native menus.
 
 Each provider yields a shared `Message` and implements `Reply`. The original
 destination is attached to the message, so a reply cannot be redirected using
@@ -48,11 +54,13 @@ a room name or URL typed in chat. Your app owns sender and room admission,
 deduplication, queueing, and what the agent does with a message.
 
 The crate isn't on crates.io yet. Add it from Git and enable only the
-providers you use. For example, add this to your app's `Cargo.toml`:
+providers you use. **Your app needs no Slack, Discord, Telegram, or other chat SDK.** Provider clients, payloads, and formatting stay in this crate. Set up each provider you enable, then keep agent-facing delivery on `Chat` and the shared `Message` and `Turn` types. Your app still owns authentication, network hosting, and action permissions.
+
+For example, add this to your app's `Cargo.toml`:
 
 ```toml
 [dependencies]
-soulsteads-chat = { git = "https://github.com/soulsteads/soulsteads-chat-connector", default-features = false, features = ["telegram"] }
+soulsteads-chat-connector = { git = "https://github.com/soulsteads/soulsteads-chat-connector", default-features = false, features = ["telegram"] }
 ```
 
 This repository is private. If Git can access it but Cargo can't, try

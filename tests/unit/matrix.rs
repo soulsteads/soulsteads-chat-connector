@@ -30,7 +30,11 @@ fn next(calls: &Receiver<Call>) -> Call {
 
 #[tokio::test]
 async fn exact_sync_checkpoint_and_two_reply_routes() {
-    let mut threaded = event("$target", "> <@quote:remote> quoted words\n\nanswer this");
+    use crate::{access::ContextScope, commands::connector_fixture::*};
+    let mut threaded = event(
+        "$target",
+        &format!("> <@quote:remote> quoted words\n\n{TEXT}"),
+    );
     threaded["content"]["m.relates_to"] =
         json!({"rel_type":"m.thread","event_id":"$root","m.in_reply_to":{"event_id":"$prior"}});
     let mut edited = event("$edit", "edit, not a fresh prompt");
@@ -79,7 +83,13 @@ async fn exact_sync_checkpoint_and_two_reply_routes() {
     assert_eq!(thread.thread_id(), Some("$root"));
     assert_eq!(thread.sender_id(), "@human:remote");
     assert_eq!(thread.event_id(), "$target");
-    assert_eq!(thread.text(), "answer this");
+    assert_command(
+        thread,
+        Provider::Matrix,
+        ROOM,
+        ContextScope::Thread("$root"),
+        "@human:remote",
+    );
     assert_eq!(
         matrix
             .reply(thread, "@room unpinged")
@@ -460,4 +470,399 @@ async fn native_file_reply_keeps_thread_and_download_stays_on_homeserver() {
             "m.in_reply_to":{"event_id":"$attachment"}
         })
     );
+}
+
+#[tokio::test]
+async fn native_reaction_choices_are_scoped_to_the_exact_unencrypted_prompt() {
+    let mut threaded = event("$target", "configure");
+    threaded["content"]["m.relates_to"] = json!({"rel_type":"m.thread","event_id":"$root"});
+    let reaction = |event_id, actor, prompt, key| {
+        json!({"type":"m.reaction","event_id":event_id,"sender":actor,
+            "content":{"m.relates_to":{"rel_type":"m.annotation","event_id":prompt,"key":key}}})
+    };
+    let valid = reaction("$click", "@human:remote", "$prompt", "1️⃣");
+    let mut redacted = valid.clone();
+    redacted["event_id"] = json!("$redacted");
+    redacted["unsigned"]["redacted_because"] = json!({});
+    let (base, calls) = server(vec![
+        ok(json!({"user_id":"@bot:localhost"})),
+        ok(json!({"next_batch":"s1","rooms":{"join":{(ROOM):{"timeline":{"events":[threaded]}}}}})),
+        ok(json!([])),
+        ok(json!([])),
+        ok(json!({"event_id":"$prompt"})),
+        ok(json!([])),
+        ok(json!({"event_id":"$seed"})),
+        ok(json!({"next_batch":"s2","rooms":{"join":{
+            (ROOM):{"timeline":{"events":[
+                reaction("$foreign","@other:remote","$prompt","1️⃣"),
+                reaction("$old","@human:remote","$other-prompt","1️⃣"),
+                reaction("$unknown","@human:remote","$prompt","2️⃣"),
+                reaction("$self","@bot:localhost","$prompt","1️⃣"),
+                redacted,
+                valid.clone(),
+                event("$new","text still works"),
+            ]}},
+            (OUTSIDE):{"timeline":{"events":[valid.clone()]}}
+        }}})),
+        ok(json!([])),
+        ok(json!({"next_batch":"s3","rooms":{"join":{(ROOM):{"timeline":{"events":[valid]}}}}})),
+        ok(json!([{"type":"m.room.encryption"}])),
+    ]);
+    let matrix = Matrix::connect(&base, "mock-secret", [ROOM.into()])
+        .await
+        .unwrap();
+    let first = matrix.sync(Some("s0")).await.unwrap();
+    let target = &first.messages[0];
+    let one = MatrixChoice {
+        key: MatrixChoiceKey::One,
+        label: "Fast",
+    };
+    assert!(matches!(
+        matrix
+            .reply_with_choices(target, "Choose", &[one, one])
+            .await,
+        Err(Error::Configuration)
+    ));
+    let menu = matrix
+        .reply_with_choices(target, "Choose", &[one])
+        .await
+        .unwrap();
+    assert_eq!(menu.prompt_event_id(), "$prompt");
+    assert!(menu.failed_seeds().is_empty());
+
+    next(&calls); // whoami
+    let first_sync = next(&calls);
+    assert!(!first_sync.request.contains("m.reaction"));
+    next(&calls); // initial room state
+    next(&calls); // prompt send state check
+    let sent = next(&calls);
+    assert!(sent.request.contains("/send/m.room.message/"));
+    assert_eq!(sent.body["m.relates_to"]["event_id"], "$root");
+    assert_eq!(
+        sent.body["m.relates_to"]["m.in_reply_to"]["event_id"],
+        "$target"
+    );
+    assert_eq!(sent.body["body"], "Choose\n\nChoose a reaction:\n1️⃣ Fast");
+    assert_eq!(sent.body["m.mentions"]["room"], false);
+    next(&calls); // seed state check
+    let seed = next(&calls);
+    assert!(seed.request.contains("/send/m.reaction/"));
+    assert_eq!(
+        seed.body,
+        json!({"m.relates_to":{"rel_type":"m.annotation","event_id":"$prompt","key":"1️⃣"}})
+    );
+
+    let clicked = matrix
+        .sync_with_choices(Some(&first.next_batch), &[&menu])
+        .await
+        .unwrap();
+    assert_eq!(clicked.batch.next_batch, "s2");
+    assert_eq!(clicked.batch.messages.len(), 1);
+    assert_eq!(clicked.batch.messages[0].text(), "text still works");
+    assert_eq!(
+        clicked.selections,
+        [MatrixChoiceSelection {
+            event_id: "$click".into(),
+            room_id: ROOM.into(),
+            actor_id: "@human:remote".into(),
+            prompt_event_id: "$prompt".into(),
+            key: MatrixChoiceKey::One,
+        }]
+    );
+    assert!(next(&calls).request.contains("m.reaction"));
+    next(&calls); // receive state check
+    let encrypted = matrix
+        .sync_with_choices(Some(&clicked.batch.next_batch), &[&menu])
+        .await
+        .unwrap();
+    assert!(encrypted.selections.is_empty());
+    next(&calls); // sync
+    next(&calls); // encrypted state check
+    assert!(calls.try_recv().is_err());
+}
+
+#[tokio::test]
+async fn approval_reactions_require_approval_grants_and_never_claim_the_decision() {
+    use crate::access::{AccessPolicy, AccessRule, ContextScope, Interaction, SenderScope};
+
+    let mut thread = event("$request", "awaiting confirmation");
+    thread["content"]["m.relates_to"] = json!({"rel_type":"m.thread","event_id":"$root"});
+    let reaction = |event_id, actor, prompt, key| {
+        json!({"type":"m.reaction","event_id":event_id,"sender":actor,
+            "content":{"m.relates_to":{"rel_type":"m.annotation","event_id":prompt,"key":key}}})
+    };
+    let yes = reaction("$yes", "@human:remote", "$approval", "✅");
+    let no = reaction("$no", "@human:remote", "$approval", "❌");
+    let mut removed = reaction("$removed", "@human:remote", "$approval", "✅");
+    removed["unsigned"]["redacted_because"] = json!({});
+    let (base, calls) = server(vec![
+        ok(json!({"user_id":"@bot:localhost"})),
+        ok(json!({"next_batch":"s1","rooms":{"join":{(ROOM):{"timeline":{"events":[thread]}}}}})),
+        ok(json!([])),
+        ok(json!([])),
+        ok(json!({"event_id":"$approval"})),
+        ok(json!([])),
+        ok(json!({"event_id":"$plus"})),
+        ok(json!([])),
+        ok(json!({"event_id":"$minus"})),
+        ok(
+            json!({"next_batch":"s2","rooms":{"join":{(ROOM):{"timeline":{"events":[yes.clone()]}}}}}),
+        ),
+        ok(
+            json!({"next_batch":"s3","rooms":{"join":{(ROOM):{"timeline":{"events":[
+                reaction("$foreign","@other:remote","$approval","✅"),
+                reaction("$old","@human:remote","$other","✅"),
+                reaction("$unknown","@human:remote","$approval","👍"),
+                {"type":"m.room.redaction","event_id":"$redact","sender":"@human:remote","redacts":"$yes"},
+                removed, yes.clone(), yes.clone()
+            ]}}}}}),
+        ),
+        ok(json!([])),
+        ok(
+            json!({"next_batch":"s4","rooms":{"join":{(ROOM):{"timeline":{"events":[yes, no.clone(), event("$ordinary","still delivered")]}}}}}),
+        ),
+        ok(json!([])),
+        ok(json!({"next_batch":"s5","rooms":{"join":{(ROOM):{"timeline":{"events":[no]}}}}})),
+        ok(json!([])),
+    ]);
+    let matrix = Matrix::connect(&base, "mock-secret", [ROOM.into()])
+        .await
+        .unwrap();
+    let first = matrix.sync(Some("s0")).await.unwrap();
+    let target = &first.messages[0];
+    let grant = AccessRule {
+        provider: Provider::Matrix,
+        conversation: ROOM,
+        context: ContextScope::Thread("$root"),
+        sender: SenderScope::Exact("@human:remote"),
+        interaction: Interaction::Approval,
+    };
+    let approval_rules = [grant];
+    let approval = AccessPolicy::new(&approval_rules);
+    let command_rules = [AccessRule {
+        interaction: Interaction::Command,
+        ..grant
+    }];
+    let command = AccessPolicy::new(&command_rules);
+    let wrong_context_rules = [AccessRule {
+        context: ContextScope::Thread("$different"),
+        ..grant
+    }];
+    let wrong_context = AccessPolicy::new(&wrong_context_rules);
+    for denied in [&AccessPolicy::default(), &command, &wrong_context] {
+        assert!(matches!(
+            matrix
+                .reply_with_approval_reactions(target, "Pending change", denied)
+                .await,
+            Err(Error::Authentication)
+        ));
+    }
+    let menu = matrix
+        .reply_with_approval_reactions(target, "Pending change", &approval)
+        .await
+        .unwrap();
+    assert_eq!(menu.prompt_event_id(), "$approval");
+    assert!(menu.failed_seeds().is_empty());
+    let denied = matrix
+        .sync_with_approval_reactions(Some("s1"), &[&menu], &command)
+        .await
+        .unwrap();
+    assert_eq!(denied.batch.next_batch, "s2");
+    assert!(denied.selections.is_empty());
+    let admitted = matrix
+        .sync_with_approval_reactions(Some("s2"), &[&menu], &approval)
+        .await
+        .unwrap();
+    assert_eq!(admitted.batch.next_batch, "s3");
+    assert!(admitted.batch.messages.is_empty());
+    assert_eq!(admitted.selections.len(), 1);
+    let first = &admitted.selections[0];
+    assert_eq!(first.event_id(), "$yes");
+    assert_eq!(first.prompt_event_id(), "$approval");
+    assert_eq!(first.original_message().event_id(), "$request");
+    assert_eq!(first.original_message().sender_id(), "@human:remote");
+    assert_eq!(first.original_message().thread_id(), Some("$root"));
+    assert_eq!(
+        first.authorized_decision(&approval),
+        Some(MatrixApprovalDecision::Approve)
+    );
+    assert_eq!(first.authorized_decision(&command), None);
+    assert_eq!(first.authorized_decision(&wrong_context), None);
+    assert_eq!(
+        first.authorized_decision(&approval),
+        Some(MatrixApprovalDecision::Approve)
+    );
+    let ambiguous = matrix
+        .sync_with_approval_reactions(Some("s3"), &[&menu], &approval)
+        .await
+        .unwrap();
+    assert_eq!(ambiguous.batch.next_batch, "s4");
+    assert_eq!(ambiguous.batch.messages[0].text(), "still delivered");
+    assert!(ambiguous.selections.is_empty());
+    let denied_only = matrix
+        .sync_with_approval_reactions(Some("s4"), &[&menu], &approval)
+        .await
+        .unwrap();
+    assert_eq!(denied_only.batch.next_batch, "s5");
+    assert_eq!(denied_only.selections.len(), 1);
+    let second = &denied_only.selections[0];
+    assert_eq!(second.event_id(), "$no");
+    assert_eq!(
+        second.authorized_decision(&approval),
+        Some(MatrixApprovalDecision::Deny)
+    );
+
+    for _ in 0..4 {
+        next(&calls);
+    } // whoami, first sync/state, prompt state
+    let prompt = next(&calls);
+    assert_eq!(prompt.body["m.relates_to"]["event_id"], "$root");
+    assert_eq!(
+        prompt.body["m.relates_to"]["m.in_reply_to"]["event_id"],
+        "$request"
+    );
+    next(&calls);
+    assert_eq!(next(&calls).body["m.relates_to"]["key"], "✅");
+    next(&calls);
+    assert_eq!(next(&calls).body["m.relates_to"]["key"], "❌");
+    assert!(!next(&calls).request.contains("m.reaction")); // revoked menu
+    assert!(next(&calls).request.contains("m.reaction"));
+    next(&calls); // state check
+    for _ in 0..4 {
+        next(&calls);
+    } // ambiguous and deny-only wire sync/state
+    assert!(calls.try_recv().is_err());
+}
+
+#[tokio::test]
+async fn one_sync_preserves_messages_choices_and_approvals_in_timeline_order() {
+    use crate::access::{AccessPolicy, AccessRule, ContextScope, Interaction, SenderScope};
+
+    let reaction = |id, prompt, key| {
+        json!({"type":"m.reaction","event_id":id,"sender":"@human:remote",
+            "content":{"m.relates_to":{"rel_type":"m.annotation","event_id":prompt,"key":key}}})
+    };
+    let payload = |next, limited, events| {
+        ok(
+            json!({"next_batch":next,"rooms":{"join":{(ROOM):{"timeline":{
+               "limited":limited,"events":events
+            }}}}}),
+        )
+    };
+    let yes = reaction("$yes", "$approval", "✅");
+    let choose = reaction("$choose", "$choices", "1️⃣");
+    let (base, calls) = server(vec![
+        ok(json!({"user_id":"@bot:localhost"})),
+        payload("s1", false, vec![event("$request", "begin")]),
+        ok(json!([])),
+        ok(json!([])),
+        ok(json!({"event_id":"$choices"})),
+        ok(json!([])),
+        ok(json!({"event_id":"$seedChoice"})),
+        ok(json!([])),
+        ok(json!({"event_id":"$approval"})),
+        ok(json!([])),
+        ok(json!({"event_id":"$seedYes"})),
+        ok(json!([])),
+        ok(json!({"event_id":"$seedNo"})),
+        payload(
+            "s2",
+            true,
+            vec![
+                choose.clone(),
+                event("$text", "ordinary text"),
+                yes.clone(),
+                yes.clone(),
+            ],
+        ),
+        ok(json!([])),
+        payload(
+            "s3",
+            false,
+            vec![
+                yes.clone(),
+                choose.clone(),
+                reaction("$no", "$approval", "❌"),
+                event("$other", "still delivered"),
+            ],
+        ),
+        ok(json!([])),
+        payload("s4", false, vec![yes, choose]),
+        ok(json!([])),
+    ]);
+    let matrix = Matrix::connect(&base, "mock-secret", [ROOM.into()])
+        .await
+        .unwrap();
+    let first = matrix.sync(Some("s0")).await.unwrap();
+    let origin = &first.messages[0];
+    let rules = [AccessRule {
+        provider: Provider::Matrix,
+        conversation: ROOM,
+        context: ContextScope::Main,
+        sender: SenderScope::Exact("@human:remote"),
+        interaction: Interaction::Approval,
+    }];
+    let policy = AccessPolicy::new(&rules);
+    let choice = matrix
+        .reply_with_choices(
+            origin,
+            "Pick",
+            &[MatrixChoice {
+                key: MatrixChoiceKey::One,
+                label: "One",
+            }],
+        )
+        .await
+        .unwrap();
+    let approval = matrix
+        .reply_with_approval_reactions(origin, "Approve change", &policy)
+        .await
+        .unwrap();
+    let mixed = matrix
+        .sync_with_interactions(Some(&first.next_batch), &[&choice], &[&approval], &policy)
+        .await
+        .unwrap();
+    assert_eq!(mixed.next_batch, "s2");
+    assert_eq!(mixed.limited_rooms, [ROOM]);
+    assert!(matches!(
+        mixed.events.as_slice(),
+        [MatrixInteraction::Choice(first), MatrixInteraction::Message(second), MatrixInteraction::Approval(third)]
+            if first.event_id == "$choose" && second.event_id() == "$text"
+                && third.event_id() == "$yes"
+                && third.authorized_decision(&policy) == Some(MatrixApprovalDecision::Approve)
+    ));
+    let conflict = matrix
+        .sync_with_interactions(Some(&mixed.next_batch), &[&choice], &[&approval], &policy)
+        .await
+        .unwrap();
+    assert_eq!(conflict.next_batch, "s3");
+    assert!(matches!(
+        conflict.events.as_slice(),
+        [MatrixInteraction::Choice(c), MatrixInteraction::Message(m)]
+            if c.event_id == "$choose" && m.event_id() == "$other"
+    ));
+    let revoked = matrix
+        .sync_with_interactions(
+            Some(&conflict.next_batch),
+            &[&choice],
+            &[&approval],
+            &AccessPolicy::default(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(revoked.next_batch, "s4");
+    assert!(matches!(
+        revoked.events.as_slice(),
+        [MatrixInteraction::Choice(c)] if c.event_id == "$choose"
+    ));
+    for _ in 0..13 {
+        next(&calls);
+    }
+    for cursor in ["s1", "s2", "s3"] {
+        let sync = next(&calls);
+        assert!(sync.request.contains(&format!("since={cursor}")));
+        assert!(sync.request.contains("m.reaction"));
+        next(&calls); // room state, once per sync
+    }
+    assert!(calls.try_recv().is_err());
 }

@@ -16,6 +16,8 @@ mod chat;
 pub use chat::{Chat, ChatOperation};
 #[cfg(feature = "formatting")]
 mod turn;
+#[cfg(feature = "acp")]
+pub use turn::AcpToolPreview;
 #[cfg(feature = "formatting")]
 pub use turn::{AgentEvent, PostedReply, ToolDisplay, ToolUpdate, Turn, TurnDelivery};
 #[cfg(feature = "formatting")]
@@ -51,6 +53,7 @@ pub mod telegram;
         feature = "whatsapp"
     )
 ))]
+#[path = "../tests/unit/support.rs"]
 mod test_support;
 #[cfg(feature = "web")]
 pub mod web;

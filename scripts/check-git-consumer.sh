@@ -22,7 +22,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
-soulsteads-chat = { git = "$repo", rev = "$rev", default-features = false, features = ["telegram"] }
+soulsteads-chat-connector = { git = "$repo", rev = "$rev", default-features = false, features = ["telegram"] }
 tokio = { version = "1", features = ["macros", "rt"] }
 TOML
 
