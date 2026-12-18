@@ -16,9 +16,10 @@ them at runtime. Your app decides which people and conversations may invoke it.
    provider cursor. Use the provider plus the installation/account and event
    ID as the deduplication key. Deliver queued work outside your webhook
    request or socket heartbeat loop. The in-memory reply handle isn't a
-   portable or restart-safe envelope. For Telegram, seal the destination before
-   persisting the job and [reply from a later process](DEFERRED.md). Other
-   connectors need a separate recovery path if work can outlive the process.
+   portable or restart-safe envelope. For [Telegram](DEFERRED.md) and
+   [Slack](SLACK.md#reply-after-a-restart), seal the destination before
+   persisting the job. Other connectors need a separate recovery path if
+   work can outlive the process.
 3. Reply through the same connector and retained message. The reply API
    chooses the original conversation and thread from the connector's private
    routing data. For example, a handler can check both the sender and the

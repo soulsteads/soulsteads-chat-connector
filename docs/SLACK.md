@@ -29,6 +29,32 @@ bounded in-memory state.
 
 See the [Slack Events API](https://docs.slack.dev/apis/events-api/).
 
+## Reply after a restart
+
+After authorizing a message, save the destination with the job **before**
+acknowledging the event. Your host selects the route at admission:
+
+- `slack.seal_reply(&message, &key)?` matches `Reply::reply`: reply in the
+  existing thread or start one under a top-level message.
+- `slack.seal_reply_in_context(&message, &key)?` matches
+  `Chat::respond_in_context`: keep main-channel messages in main and replies
+  in their original thread.
+
+A later process configured for the same workspace and app can call
+`slack.reply_to_sealed(&target, &key, text).await?` for plain text or
+`slack.respond_to_sealed(&target, &key, markdown).await?` for agent Markdown.
+Neither call accepts a destination override. These handles are for ordinary
+message replies, not slash command response URLs or expiring interactions.
+
+Use a persistent, random 32-byte key unique to the installation, separate
+from Slack credentials and the job store. The handle authenticates routing
+IDs but does not encrypt them. Keep it private. Rotate bot credentials without
+changing the sealing key; changing the key invalidates outstanding handles.
+The handle contains neither message text nor credentials. It is reusable,
+not a job ID or permission to send. Deduplicate by installation and event ID,
+check expiry and current authorization, and record attempts before sending.
+Reconcile an interrupted attempt instead of blindly retrying it.
+
 ## Native choice menus
 
 Pass the current access policy to `Slack::post_menu`. Posting and accepting a

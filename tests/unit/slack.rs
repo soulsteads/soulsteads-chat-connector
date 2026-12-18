@@ -3,6 +3,9 @@ use crate::{
     access::{AccessPolicy, AccessRule, ContextScope, Interaction, SenderScope},
     test_support::server,
 };
+#[path = "slack/deferred.rs"]
+mod deferred;
+
 const TIME: u64 = 1_531_420_618;
 
 fn signature(body: &[u8]) -> String {

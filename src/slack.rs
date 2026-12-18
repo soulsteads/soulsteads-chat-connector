@@ -10,6 +10,7 @@ use sha2::Sha256;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 mod approvals;
+mod deferred;
 mod menus;
 mod slash;
 #[cfg(feature = "slack-socket-mode")]
@@ -409,7 +410,11 @@ fn required_timestamp(value: &Value) -> Result<&str, Error> {
 }
 
 fn decode_signature(signature: &str) -> Option<[u8; 32]> {
-    let hex = signature.strip_prefix("v0=")?.as_bytes();
+    decode_tag(signature.strip_prefix("v0=")?)
+}
+
+fn decode_tag(tag: &str) -> Option<[u8; 32]> {
+    let hex = tag.as_bytes();
     if hex.len() != 64 {
         return None;
     }
@@ -548,6 +553,17 @@ impl Slack {
         top_level: bool,
     ) -> Result<Receipt, Error> {
         let (channel, root) = self.reply_destination(to)?;
+        self.post_reply(channel, (!top_level).then_some(root), text, mrkdwn)
+            .await
+    }
+
+    async fn post_reply(
+        &self,
+        channel: &str,
+        thread: Option<&str>,
+        text: &str,
+        mrkdwn: bool,
+    ) -> Result<Receipt, Error> {
         check_text(text, 4000)?;
         // Encode Slack's control characters so reply text cannot become
         // a structured mention or a labeled link.
@@ -563,7 +579,7 @@ impl Slack {
         };
         let mut body = json!({"channel":channel,"text":text,
             "mrkdwn":mrkdwn,"parse":"none","link_names":false,"unfurl_links":false,"unfurl_media":false});
-        if !top_level {
+        if let Some(root) = thread {
             body["thread_ts"] = json!(root);
         }
         let value = http::json(
