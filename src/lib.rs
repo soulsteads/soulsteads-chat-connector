@@ -31,7 +31,8 @@ pub mod discord;
     feature = "telegram",
     feature = "mattermost",
     feature = "matrix",
-    feature = "whatsapp"
+    feature = "whatsapp",
+    feature = "teams"
 ))]
 mod http;
 #[cfg(feature = "matrix")]
@@ -40,6 +41,8 @@ pub mod matrix;
 pub mod mattermost;
 #[cfg(feature = "slack")]
 pub mod slack;
+#[cfg(feature = "teams")]
+pub mod teams;
 #[cfg(feature = "telegram")]
 pub mod telegram;
 #[cfg(all(
@@ -50,7 +53,8 @@ pub mod telegram;
         feature = "telegram",
         feature = "matrix",
         feature = "mattermost",
-        feature = "whatsapp"
+        feature = "whatsapp",
+        feature = "teams"
     )
 ))]
 #[path = "../tests/unit/support.rs"]
@@ -70,6 +74,7 @@ pub enum Provider {
     Matrix,
     WhatsApp,
     Web,
+    Teams,
 }
 
 /// Context where an incoming message actually appeared. Separate from the
@@ -101,7 +106,8 @@ pub struct Message {
         feature = "mattermost",
         feature = "matrix",
         feature = "whatsapp",
-        feature = "web"
+        feature = "web",
+        feature = "teams"
     ))]
     destination: Box<Destination>,
 }
@@ -113,10 +119,21 @@ pub struct Message {
     feature = "mattermost",
     feature = "matrix",
     feature = "whatsapp",
-    feature = "web"
+    feature = "web",
+    feature = "teams"
 ))]
 #[derive(Clone, Debug)]
 enum Destination {
+    #[cfg(feature = "teams")]
+    Teams {
+        connector: std::sync::Arc<()>,
+        legacy_route: bool,
+    },
+    #[cfg(feature = "teams")]
+    TeamsReplyChain {
+        connector: std::sync::Arc<()>,
+        root: String,
+    },
     #[cfg(feature = "web")]
     Web {
         session: std::sync::Arc<()>,
@@ -186,9 +203,12 @@ impl Message {
             feature = "discord",
             feature = "matrix",
             feature = "mattermost",
-            feature = "whatsapp"
+            feature = "whatsapp",
+            feature = "teams"
         ))]
         match self.destination.as_ref() {
+            #[cfg(feature = "teams")]
+            Destination::Teams { .. } | Destination::TeamsReplyChain { .. } => None,
             #[cfg(feature = "web")]
             Destination::Web { attachment, .. } => attachment.as_ref().map(Attachment::info),
             #[cfg(feature = "telegram")]
@@ -223,7 +243,8 @@ impl Message {
             feature = "discord",
             feature = "matrix",
             feature = "mattermost",
-            feature = "whatsapp"
+            feature = "whatsapp",
+            feature = "teams"
         )))]
         None
     }
@@ -446,7 +467,8 @@ pub trait Reply {
     feature = "mattermost",
     feature = "matrix",
     feature = "whatsapp",
-    feature = "web"
+    feature = "web",
+    feature = "teams"
 ))]
 fn check_text(text: &str, limit: usize) -> Result<(), Error> {
     if text.trim().is_empty() || text.encode_utf16().count() > limit {

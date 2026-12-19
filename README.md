@@ -21,6 +21,7 @@ conversation. No agent runtime or other Soulsteads service is required.
 | Matrix | Incremental sync in joined, unencrypted rooms | Original event and thread | [Matrix](docs/MATRIX.md) |
 | WhatsApp | Signed Business Cloud API webhook | Quoted reply to the original one-to-one contact | [WhatsApp Business](docs/WHATSAPP.md) |
 | Web chat | Optional in-process provider API | Original app-owned room or thread | [Web chat](docs/WEB.md) |
+| Microsoft Teams (preview) | Signed Bot Connector activities | Original supported chat or thread | [Teams](docs/TEAMS.md) |
 
 ## Try it
 
@@ -34,7 +35,10 @@ cargo run --locked --features telegram --example telegram
 
 Set `TELEGRAM_BOT_TOKEN` and `TELEGRAM_OWNER_ID` privately first. The bot
 replies `pong` only to the allowed user. The setup links above give the
-equivalent steps for each platform.
+equivalent steps for each platform. Environment variables or a local `.env`
+may be convenient for development examples and tests. Production hosts pass
+provider credentials directly into the library and retain responsibility for
+secure storage and token refresh.
 
 ## Use it in your app
 
