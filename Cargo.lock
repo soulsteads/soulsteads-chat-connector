@@ -1074,6 +1074,7 @@ dependencies = [
  "hmac",
  "pulldown-cmark",
  "reqwest",
+ "ring",
  "serde",
  "serde_json",
  "sha2",
