@@ -85,8 +85,25 @@ async fn click(State(app): State<Fixture>, Json(body): Json<Value>) -> (StatusCo
 }
 
 #[tokio::main(flavor = "current_thread")]
-async fn main() {
-    let threaded = std::env::args().any(|arg| arg == "--thread");
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let threaded = match std::env::args().skip(1).collect::<Vec<_>>().as_slice() {
+        [] => false,
+        [flag] if flag == "--thread" => true,
+        [flag] if flag == "--version" || flag == "-V" => {
+            println!(
+                "soulsteads-chat-approval-fixture {}",
+                env!("CARGO_PKG_VERSION")
+            );
+            return Ok(());
+        }
+        [flag] if flag == "--help" || flag == "-h" => {
+            println!(
+                "Usage: soulsteads-chat-approval-fixture [--thread|--help|--version]\nLocal synthetic approval fixture. Uses an ephemeral 127.0.0.1 port and executes no action."
+            );
+            return Ok(());
+        }
+        _ => return Err("unexpected argument; see --help".into()),
+    };
     let (chat, mut incoming) = if threaded {
         WebChat::for_thread("fixture-room", "job").unwrap()
     } else {
@@ -115,7 +132,8 @@ async fn main() {
         .route("/prompt", get(prompt))
         .route("/decision", post(click))
         .with_state(state);
-    axum::serve(listener, app).await.unwrap();
+    axum::serve(listener, app).await?;
+    Ok(())
 }
 
 const PAGE: &str = r#"<!doctype html><html lang="en"><meta charset="utf-8">
