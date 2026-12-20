@@ -24,6 +24,10 @@ conversation. No agent runtime or other Soulsteads service is required.
 
 ## Try it
 
+See typing, tool updates, and formatted replies in the [local web-provider test bench](docs/TEST-HARNESS.md). It runs against a deterministic test agent and is not a standalone chat app.
+
+[![Desktop browser test bench showing a completed tool step, a formatted reply, and the checks passed by the provider](assets/web-provider-test-bench.webp)](assets/web-provider-test-bench.webp)
+
 From the repository checkout, enable the feature for your bot and run its
 example. For example, configure a dedicated Telegram bot and send it a
 private `ping`:
