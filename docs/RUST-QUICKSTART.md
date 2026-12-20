@@ -43,7 +43,7 @@ For example, add this to your app's `Cargo.toml`:
 soulsteads-chat-connector = { git = "https://github.com/soulsteads/soulsteads-chat-connector", default-features = false, features = ["telegram"] }
 ```
 
-This repository is private. If Git can access it but Cargo can't, try
+If your Git configuration requires the Git CLI for Cargo fetches, try
 `CARGO_NET_GIT_FETCH_WITH_CLI=true cargo build` to use your Git credentials.
 Pin a reviewed commit with `rev` for repeatable builds. Start from a provider
 example above or see [running a connector](../docs/OPERATING.md) for the shared
