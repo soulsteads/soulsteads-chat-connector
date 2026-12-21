@@ -10,7 +10,30 @@
 
 **Connect your Rust app to several chat platforms without writing a separate bot integration for each one.**
 
-Handle a Telegram message and a Slack reply through the same Rust interface. Your app decides who can use it and what to say. The connector handles provider-specific messages, formatting, and routing the reply to the right conversation.
+Use the same app code to answer a question in Slack, Telegram, or Discord.
+Chat Connector handles how each platform receives messages, formats replies,
+and finds the right conversation. Your app decides who can ask, what to say,
+and what actions are allowed. It works without an agent or another Soulsteads
+product.
+
+## What you can build
+
+- **One help assistant for two audiences.** Let your team ask questions in
+  Slack and your community ask in Discord. Use the same question-and-answer
+  logic for both; replies stay with the original thread or message.
+- **A chat workflow that handles files.** Let someone send a screenshot with a
+  question, then send back a report in the same conversation. Use the shared
+  attachment interface where supported instead of adding upload logic for
+  every chat app.
+- **Progress people can follow.** While an agent works, show a typing indicator
+  or a short update about what it’s doing, where the platform supports it.
+  Write the reply once in Markdown and let the connector adapt the formatting.
+- **Chat inside your own app.** Use the web provider with the same reply logic
+  as your chat integrations. You keep control of login, the browser interface,
+  and saved history.
+
+Add providers as you need them without changing how your app decides what to
+do with a message. Each provider still needs its own setup.
 
 | Chat app | Receive | Reply | Setup |
 | --- | --- | --- | --- |
@@ -29,6 +52,9 @@ Handle a Telegram message and a Slack reply through the same Rust interface. You
 ## Use it in your app
 
 [Add the crate and enable the providers you need](docs/RUST-QUICKSTART.md#use-it-in-your-app) · [Connect a provider](docs/CONNECT-AN-APP.md) · [All guides](docs/README.md)
+
+Once your app can send a reply, add [file sharing](docs/ATTACHMENTS.md),
+[agent progress](docs/TURNS.md), or [chat commands](docs/COMMANDS.md) as needed.
 
 This is a library, not a hosted bot or agent runtime. Each provider still needs its own account setup, and your app owns hosting and action permissions.
 
