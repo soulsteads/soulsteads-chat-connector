@@ -4,17 +4,17 @@
 
 ## Try it
 
-From the repository checkout, enable the feature for your bot and run its
-example. For example, configure a dedicated Telegram bot and send it a
-private `ping`:
+Follow the [Telegram setup guide](TELEGRAM.md) to configure a dedicated bot.
+Set `TELEGRAM_BOT_TOKEN` and `TELEGRAM_OWNER_ID` privately in your shell.
+From the repository checkout, start the example and send the bot a private
+`ping`.
 
 ```sh
 cargo run --locked --features telegram --example telegram
 ```
 
-Set `TELEGRAM_BOT_TOKEN` and `TELEGRAM_OWNER_ID` privately first. The bot
-replies `pong` only to the allowed user. The setup links above give the
-equivalent steps for each platform.
+The bot replies `pong` only to the allowed user. For other platforms, see
+the [provider setup guides](../README.md#provider-setup).
 
 ## Use it in your app
 
@@ -45,8 +45,8 @@ soulsteads-chat-connector = { git = "https://github.com/soulsteads/soulsteads-ch
 
 If your Git configuration requires the Git CLI for Cargo fetches, try
 `CARGO_NET_GIT_FETCH_WITH_CLI=true cargo build` to use your Git credentials.
-Pin a reviewed commit with `rev` for repeatable builds. Start from a provider
-example above or see [running a connector](../docs/OPERATING.md) for the shared
+Pin a reviewed commit with `rev` for repeatable builds. Start from a [provider
+example](../README.md#provider-setup) or see [running a connector](../docs/OPERATING.md) for the shared
 handler pattern. The [two-provider example](../tests/multi_provider.rs) shows
 Slack and WhatsApp sharing one handler without mixing up their installations
 or reply destinations. To reply from a later process, see the

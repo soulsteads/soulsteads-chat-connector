@@ -35,6 +35,8 @@ product.
 Add providers as you need them without changing how your app decides what to
 do with a message. Each provider still needs its own setup.
 
+## Provider setup
+
 | Chat app | Receive | Reply | Setup |
 | --- | --- | --- | --- |
 | Telegram | Bot API polling | Original message and forum topic | [Telegram](docs/TELEGRAM.md) |
@@ -47,9 +49,16 @@ do with a message. Each provider still needs its own setup.
 
 ## Try it
 
+See typing, tool updates, and formatted replies in the [local web-provider test bench](docs/TEST-HARNESS.md). It runs against a deterministic test agent and is not a standalone chat app.
+
+[![Desktop browser test bench showing a completed tool step, a formatted reply, and the checks passed by the provider](assets/web-provider-test-bench.webp)](assets/web-provider-test-bench.webp)
+
 [Run the Telegram example](docs/RUST-QUICKSTART.md#try-it) to make a dedicated bot answer a private ping from one allowed user.
 
 ## Use it in your app
+
+See the [SDK and developer fixture release guide](docs/RELEASES.md) for
+native packages and the standalone Cargo source archive.
 
 [Add the crate and enable the providers you need](docs/RUST-QUICKSTART.md#use-it-in-your-app) · [Connect a provider](docs/CONNECT-AN-APP.md) · [All guides](docs/README.md)
 
