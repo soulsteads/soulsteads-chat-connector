@@ -51,7 +51,7 @@ impl WebChat {
             return Err(Error::Configuration);
         }
         let expires_at = Instant::now() + ttl;
-        let receipt = self.deliver(to, text, None, None)?;
+        let receipt = self.deliver(to, text, None, false, None)?;
         let mut origin = to.clone();
         origin.text.clear();
         Ok(WebPendingApproval {

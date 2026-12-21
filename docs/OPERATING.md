@@ -46,7 +46,11 @@ them at runtime. Your app decides which people and conversations may invoke it.
 4. Keep receipts with your job state. A receipt means the provider accepted a
    message, not that it was displayed or read. If a request times out after
    transmission, reconcile the result before retrying. Never retry by posting
-   to a different conversation.
+   to a different conversation. On HTTP 429, `Error::RateLimited` carries a
+   numeric `Retry-After` header when present, otherwise a bounded JSON delay
+   hint (Telegram, Discord, or Matrix). Fractional delays round up to seconds.
+   `None` means no usable hint, not permission to retry immediately. Apply
+   backoff in the host; the connector never resends the request for you.
 
 ## Setup and limits
 

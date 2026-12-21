@@ -35,3 +35,5 @@ button { border: 1px solid #146254; color: white; background: #146254; min-heigh
 button:enabled:hover { background: #0d5146; }
 button:disabled { color: #526274; background: #f3f5f7; border-color: #d8e0e8; }
 :focus-visible { outline: 3px solid #1261c1; outline-offset: 3px; }
+
+.reply-quote { margin: .3rem 0; padding: .25rem .55rem; border-inline-start: 3px solid currentColor; overflow-wrap: anywhere; }

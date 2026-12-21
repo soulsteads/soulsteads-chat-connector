@@ -141,7 +141,7 @@ async fn host_command_picker_and_dispatch_share_the_registered_names_and_permiss
         if let Some(call) = catalog.admit_text(&inbound, &policy, None) {
             assert_eq!(inbound.context(), ChatContext::Thread("job"));
             let display = format!("Reasoning set to {}", call.arguments);
-            thread.respond_in_context(&inbound, &display).await.unwrap();
+            thread.respond_quoted(&inbound, &display).await.unwrap();
             executed.push((call.command.name, call.arguments.to_owned()));
         }
     }
@@ -151,6 +151,7 @@ async fn host_command_picker_and_dispatch_share_the_registered_names_and_permiss
     let thread = thread.snapshot_after(0).unwrap();
     let reply = thread.messages.last().unwrap();
     assert_eq!(reply.text, "Reasoning set to high");
+    assert!(reply.quote_source);
     assert_eq!(
         reply.in_reply_to.as_deref(),
         Some(

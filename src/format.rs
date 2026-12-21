@@ -26,6 +26,8 @@ pub struct FormattedText {
     syntax: Syntax,
     plain: String,
     body: String,
+    #[cfg(feature = "web")]
+    pub(crate) quote_source: bool,
 }
 
 impl FormattedText {
@@ -67,7 +69,46 @@ pub fn render(provider: Provider, input: &str) -> FormattedText {
         syntax,
         plain,
         body,
+        #[cfg(feature = "web")]
+        quote_source: false,
     }
+}
+
+pub(crate) fn render_quoted(
+    to: &crate::Message,
+    agent_text: &str,
+) -> Result<FormattedText, crate::Error> {
+    const QUOTE_CHARS: usize = 160;
+    let mut formatted = render(to.provider(), agent_text);
+    if formatted.plain.trim().is_empty() {
+        return Err(crate::Error::TextLimit);
+    }
+    #[cfg(feature = "web")]
+    if to.provider() == Provider::Web {
+        formatted.quote_source = true;
+    }
+    if !matches!(to.provider(), Provider::Slack | Provider::Mattermost) {
+        return Ok(formatted);
+    }
+    // Use the connector-supplied source, not model-provided quote or IDs.
+    // Flatten whitespace and quote one bounded literal line; formatting and
+    // interactive tokens from external input are never reinterpreted.
+    let input = sanitize(to.text());
+    let mut chars = input
+        .split_whitespace()
+        .enumerate()
+        .flat_map(|(i, word)| (i != 0).then_some(' ').into_iter().chain(word.chars()));
+    let mut excerpt: String = chars.by_ref().take(QUOTE_CHARS).collect();
+    if chars.next().is_some() {
+        excerpt.push('…');
+    }
+    if excerpt.is_empty() {
+        excerpt.push_str("Message without text");
+    }
+    let safe = literal(&excerpt, formatted.syntax);
+    formatted.body = format!("> {safe}\n\n{}", formatted.body);
+    formatted.plain = format!("> {excerpt}\n\n{}", formatted.plain);
+    Ok(formatted)
 }
 
 fn syntax_for(provider: Provider) -> Syntax {
@@ -652,6 +693,8 @@ pub(crate) fn tool_notice_count(
         syntax,
         plain,
         body,
+        #[cfg(feature = "web")]
+        quote_source: false,
     }
 }
 
@@ -675,6 +718,8 @@ pub(crate) fn join_notices(provider: Provider, notices: &[FormattedText]) -> For
             .map(FormattedText::body)
             .collect::<Vec<_>>()
             .join(separator),
+        #[cfg(feature = "web")]
+        quote_source: false,
     }
 }
 

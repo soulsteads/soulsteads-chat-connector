@@ -11,6 +11,20 @@ use soulsteads_chat_connector::{
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    match std::env::args().skip(1).collect::<Vec<_>>().as_slice() {
+        [] => {}
+        [flag] if flag == "--version" || flag == "-V" => {
+            println!("soulsteads-chat-web-fixture {}", env!("CARGO_PKG_VERSION"));
+            return Ok(());
+        }
+        [flag] if flag == "--help" || flag == "-h" => {
+            println!(
+                "Usage: soulsteads-chat-web-fixture [--help|--version]\nLocal synthetic WebChat developer bench. Set WEB_CHAT_PORT=0 for an ephemeral port. Binds only 127.0.0.1."
+            );
+            return Ok(());
+        }
+        _ => return Err("unexpected argument; see --help".into()),
+    }
     let port = std::env::var("WEB_CHAT_PORT")
         .map(|value| value.parse::<u16>())
         .unwrap_or(Ok(8789))?;
@@ -48,7 +62,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 continue;
             }
-            let mut turn = Turn::new(&chat, &message, ToolDisplay::default());
+            let mut turn = Turn::new(&chat, &message, ToolDisplay::default()).with_quoted_reply();
             let _ = turn.handle(AgentEvent::Typing).await;
             tokio::time::sleep(std::time::Duration::from_millis(650)).await;
             let result = async {

@@ -95,7 +95,7 @@ async fn generic_response_uses_safe_html_and_keeps_the_forum_topic() {
         .unwrap()
         .unwrap();
     telegram
-        .respond(&message, "**Ready** `BUILD_OK` & <b>raw</b>")
+        .respond_quoted(&message, "**Ready** `BUILD_OK` & <b>raw</b>")
         .await
         .unwrap();
     let call = calls.recv().unwrap();
@@ -268,6 +268,128 @@ async fn deferred_fixture_worker() {
         ),
         _ => panic!("unknown fixture mode"),
     }
+}
+
+#[tokio::test]
+async fn rate_limit_reads_bounded_body_without_retrying() {
+    let rate = json!({"ok":false,"error_code":429,"parameters":{"retry_after":7}}).to_string();
+    let (url, calls) = server(vec![
+        (429, "", rate.clone()),
+        (429, "Retry-After: 9\r\n", rate.clone()),
+        (429, "Retry-After: invalid\r\n", rate.clone()),
+        (200, "", rate),
+        (429, "", "not JSON".into()),
+        (
+            429,
+            "",
+            json!({"parameters":{"retry_after":-1}}).to_string(),
+        ),
+        (
+            429,
+            "",
+            json!({"parameters":{"retry_after":7},"padding":"x".repeat(8192)}).to_string(),
+        ),
+    ]);
+    let mut bot = Telegram::new("10:fixture").unwrap();
+    bot.origin = url;
+    for delay in [Some(7), Some(9), Some(7), Some(7), None, None, None] {
+        assert_eq!(
+            bot.poll(None, 1).await.unwrap_err(),
+            Error::RateLimited {
+                retry_after_seconds: delay
+            }
+        );
+    }
+    assert_eq!(calls.iter().count(), 7);
+}
+
+#[tokio::test]
+async fn multipart_keeps_topic_unicode_and_confirmed_receipts() {
+    use crate::{AgentEvent, ToolDisplay, Turn};
+    let updates = json!({"ok":true,"result":[{"update_id":71,"message":{
+        "chat":{"id":-1005},"from":{"id":92,"is_bot":false},
+        "message_id":11,"is_topic_message":true,"message_thread_id":8,"text":"request"}}]});
+    let (url, calls) = server(vec![
+        (200, "", updates.to_string()),
+        (
+            200,
+            "",
+            json!({"ok":true,"result":{"message_id":13}}).to_string(),
+        ),
+        (
+            200,
+            "",
+            json!({"ok":true,"result":{"message_id":14}}).to_string(),
+        ),
+    ]);
+    let mut bot = Telegram::new("10:fixture").unwrap();
+    bot.origin = url;
+    let batch = bot.poll(None, 1).await.unwrap();
+    let mut turn = Turn::new(&bot, &batch.messages[0], ToolDisplay::default());
+    let prefix = "a".repeat(4095);
+    turn.handle(AgentEvent::TextDelta(&prefix)).await.unwrap();
+    turn.handle(AgentEvent::TextDelta("😀")).await.unwrap();
+    turn.finish_in_parts("").await.unwrap();
+    assert_eq!(
+        turn.part_receipts()
+            .iter()
+            .map(|r| r.message_id.as_str())
+            .collect::<Vec<_>>(),
+        ["13", "14"]
+    );
+    assert!(matches!(
+        turn.handle(AgentEvent::Final("again")).await,
+        Err(Error::TurnClosed)
+    ));
+    let sends: Vec<_> = calls.iter().skip(1).collect();
+    assert_eq!(sends.len(), 2);
+    for request in &sends {
+        assert!(request.request.contains("sendMessage"));
+        assert_eq!(request.body["chat_id"], -1005);
+        assert_eq!(request.body["message_thread_id"], 8);
+        assert_eq!(request.body["reply_parameters"]["message_id"], 11);
+    }
+    assert_eq!(sends[0].body["text"], prefix);
+    assert_eq!(sends[1].body["text"], "😀");
+}
+
+#[tokio::test]
+async fn multipart_stops_after_unconfirmed_second_send_and_retains_first_receipt() {
+    use crate::{ToolDisplay, Turn};
+    let updates = json!({"ok":true,"result":[{"update_id":71,"message":{
+        "chat":{"id":-1005},"from":{"id":92,"is_bot":false},"message_id":11,"text":"request"}}]});
+    let (url, calls) = server(vec![
+        (200, "", updates.to_string()),
+        (
+            200,
+            "",
+            json!({"ok":true,"result":{"message_id":13}}).to_string(),
+        ),
+        (200, "", "{".into()),
+    ]);
+    let mut bot = Telegram::new("10:fixture").unwrap();
+    bot.origin = url;
+    let batch = bot.poll(None, 1).await.unwrap();
+    let mut turn = Turn::new(&bot, &batch.messages[0], ToolDisplay::default());
+    let text = ["a".repeat(2600), "b".repeat(2600), "c".repeat(2600)].join("\n\n");
+    assert!(matches!(
+        turn.finish_in_parts(&text).await,
+        Err(Error::Payload)
+    ));
+    assert_eq!(
+        turn.part_receipts(),
+        &[Receipt {
+            message_id: "13".into()
+        }]
+    );
+    assert!(matches!(
+        turn.finish_in_parts(&text).await,
+        Err(Error::TurnClosed)
+    ));
+    let sends: Vec<_> = calls.iter().skip(1).collect();
+    assert_eq!(sends.len(), 2);
+    assert_eq!(sends[0].body["text"], "a".repeat(2600));
+    assert_eq!(sends[1].body["text"], "b".repeat(2600));
 }
 
 #[tokio::test]

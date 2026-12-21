@@ -106,6 +106,8 @@ pub struct WebMessage {
     pub formatted_html: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub in_reply_to: Option<String>,
+    /// Render a quoted preview of the referenced message when it is available.
+    pub quote_source: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub attachment: Option<AttachmentInfo>,
 }
@@ -236,6 +238,7 @@ impl WebChat {
                 text,
                 formatted_html: None,
                 in_reply_to: None,
+                quote_source: false,
                 attachment: attachment.as_ref().map(Attachment::info),
             },
             attachment,
@@ -308,6 +311,7 @@ impl WebChat {
         to: &Message,
         plain: &str,
         formatted_html: Option<&str>,
+        quote_source: bool,
         attachment: Option<Attachment>,
     ) -> Result<Receipt, Error> {
         self.require_origin(to)?;
@@ -328,6 +332,7 @@ impl WebChat {
                 text: plain.to_owned(),
                 formatted_html: formatted_html.map(str::to_owned),
                 in_reply_to: Some(to.event_id().to_owned()),
+                quote_source,
                 attachment: attachment.as_ref().map(Attachment::info),
             },
             attachment,
@@ -347,7 +352,7 @@ fn valid_identifier(value: &str) -> bool {
 
 impl Reply for WebChat {
     async fn reply(&self, to: &Message, text: &str) -> Result<Receipt, Error> {
-        self.deliver(to, text, None, None)
+        self.deliver(to, text, None, false, None)
     }
 
     async fn reply_formatted(&self, to: &Message, text: &FormattedText) -> Result<Receipt, Error> {
@@ -357,7 +362,7 @@ impl Reply for WebChat {
         // The common renderer supplies the same conservative HTML subset as
         // Matrix; callers cannot construct arbitrary FormattedText values.
         let html = (text.syntax() == Syntax::MatrixHtml).then(|| text.body());
-        self.deliver(to, text.plain(), html, None)
+        self.deliver(to, text.plain(), html, text.quote_source, None)
     }
 
     fn supports_edits(&self) -> bool {
@@ -424,7 +429,7 @@ impl AttachmentChat for WebChat {
         text: &'a str,
         attachment: &'a Attachment,
     ) -> AttachmentFuture<'a, Receipt> {
-        Box::pin(async move { self.deliver(to, text, None, Some(attachment.clone())) })
+        Box::pin(async move { self.deliver(to, text, None, false, Some(attachment.clone())) })
     }
 }
 

@@ -324,6 +324,62 @@ pub enum Error {
     RateLimited { retry_after_seconds: Option<u64> },
 }
 
+/// Evidence from one completed text reply, not permission to retry.
+/// Keep the original result for the receipt or error details.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
+pub enum ReplyOutcome {
+    /// A receipt was returned. This does not establish display or read status.
+    Accepted,
+    /// The connector refused the reply before sending the message.
+    NotSent,
+    /// An explicit refusal, including a provider policy check.
+    Rejected,
+    /// A throttle response. A missing delay does not mean retry immediately.
+    RateLimited { retry_after_seconds: Option<u64> },
+    /// Delivery cannot be established. Reconcile before another attempt.
+    Unknown,
+}
+
+impl ReplyOutcome {
+    /// Classify a single built-in connector's text reply, not a multi-step job,
+    /// attachment upload, gateway event, or whole turn. A cancelled operation
+    /// with no result must be treated as unknown by the caller.
+    ///
+    /// ```
+    /// use soulsteads_chat_connector::{Message, Reply, ReplyOutcome};
+    /// # async fn example(bot: &impl Reply, message: &Message) {
+    /// let result = bot.reply(message, "Received").await;
+    /// let outcome = ReplyOutcome::classify(&result);
+    /// // Retain `result` with the attempt; never replay an unknown outcome blindly.
+    /// # }
+    /// ```
+    pub fn classify(result: &Result<Receipt, Error>) -> Self {
+        match result {
+            Ok(_) => Self::Accepted,
+            Err(
+                Error::WrongDestination
+                | Error::Configuration
+                | Error::TextLimit
+                | Error::Unsupported,
+            ) => Self::NotSent,
+            Err(Error::RateLimited {
+                retry_after_seconds,
+            }) => Self::RateLimited {
+                retry_after_seconds: *retry_after_seconds,
+            },
+            Err(Error::Rejected(429)) => Self::RateLimited {
+                retry_after_seconds: None,
+            },
+            // Timeouts, redirects, server failures and malformed success bodies
+            // are not evidence that a send had no effect.
+            Err(Error::Rejected(408)) => Self::Unknown,
+            Err(Error::ProviderRejected | Error::Rejected(400..=499)) => Self::Rejected,
+            Err(_) => Self::Unknown,
+        }
+    }
+}
+
 /// Send one plain-text reply to the message's original conversation/thread.
 /// No retry on an unknown result, and no automatic truncation.
 pub trait Reply {

@@ -184,7 +184,7 @@ async fn graph_rejection_does_not_fall_back_to_an_unquoted_message() {
     .unwrap();
     let events = connector.events(&sign(&body), &body).unwrap();
     assert_eq!(
-        connector.reply(&events[0], "pong").await,
+        crate::Chat::respond_quoted(&connector, &events[0], "pong").await,
         Err(Error::Rejected(400))
     );
     let call = requests.recv_timeout(Duration::from_secs(1)).unwrap();

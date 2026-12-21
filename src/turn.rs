@@ -220,6 +220,8 @@ pub struct Turn<'a> {
     pages: Vec<Page>,
     output: String,
     output_units: usize,
+    part_receipts: Vec<Receipt>,
+    quote_final_reply: bool,
     #[cfg(feature = "web")]
     stream: Page,
     finished: bool,
@@ -236,10 +238,22 @@ impl<'a> Turn<'a> {
             pages: Vec::new(),
             output: String::new(),
             output_units: 0,
+            part_receipts: Vec::new(),
+            quote_final_reply: false,
             #[cfg(feature = "web")]
             stream: Page::default(),
             finished: false,
         }
+    }
+
+    /// Quote the inbound message on the final reply, without changing where
+    /// typing or tool activity appears. Slack and Mattermost thread the final
+    /// reply under the original root. Web uses the same reference for its
+    /// streaming post and final update. [`Self::finish_in_parts`] continues to
+    /// send unquoted parts in the original context.
+    pub fn with_quoted_reply(mut self) -> Self {
+        self.quote_final_reply = true;
+        self
     }
 
     pub async fn handle(&mut self, event: AgentEvent<'_>) -> Result<TurnDelivery, Error> {
@@ -275,7 +289,11 @@ impl<'a> Turn<'a> {
                         self.chat,
                         self.origin,
                         &mut self.stream,
-                        format::render(crate::Provider::Web, &self.output),
+                        if self.quote_final_reply {
+                            format::render_quoted(self.origin, &self.output)?
+                        } else {
+                            format::render(crate::Provider::Web, &self.output)
+                        },
                     )
                     .await?;
                 }
@@ -443,7 +461,48 @@ impl<'a> Turn<'a> {
         Ok(())
     }
 
-    async fn finish(&mut self, reply: Option<&str>) -> Result<TurnDelivery, Error> {
+    /// Confirmed prefix of `finish_in_parts`, including after an error or cancellation.
+    /// Receipts are in memory only; a missing receipt does not prove non-delivery.
+    pub fn part_receipts(&self) -> &[Receipt] {
+        &self.part_receipts
+    }
+
+    /// Opt in to sequential replies on external providers. Empty text uses the
+    /// buffered deltas. Planning errors leave the turn open. Once delivery starts
+    /// the turn is closed, even on cancellation. `Finished` reports the last
+    /// receipt; use `part_receipts` for every confirmed part.
+    pub async fn finish_in_parts(&mut self, text: &str) -> Result<TurnDelivery, Error> {
+        if self.finished {
+            return Err(Error::TurnClosed);
+        }
+        if self.origin.context() == crate::ChatContext::Unknown {
+            return Err(Error::Unsupported);
+        }
+        let buffered = std::mem::take(&mut self.output);
+        let source = if text.trim().is_empty() {
+            &buffered
+        } else {
+            text
+        };
+        let parts = match plan_parts(self.origin.provider(), source) {
+            Ok(parts) => parts,
+            Err(error) => {
+                self.output = buffered;
+                return Err(error);
+            }
+        };
+        let activity_error = self.settle_activity().await;
+        for part in parts {
+            let receipt = self.chat.respond_in_context(self.origin, part).await?;
+            self.part_receipts.push(receipt);
+        }
+        Ok(TurnDelivery::Finished {
+            reply: self.part_receipts.last().cloned(),
+            activity_error,
+        })
+    }
+
+    async fn settle_activity(&mut self) -> Option<Error> {
         // Mark before awaits: a caller must not replay a possibly sent final.
         self.finished = true;
         for call in &mut self.calls {
@@ -457,6 +516,13 @@ impl<'a> Turn<'a> {
                 first_error.get_or_insert(error);
             }
         }
+        first_error
+    }
+
+    async fn finish(&mut self, reply: Option<&str>) -> Result<TurnDelivery, Error> {
+        let first_error = self.settle_activity().await;
+        #[cfg(feature = "web")]
+        let mut first_error = first_error;
         let output = std::mem::take(&mut self.output);
         let reply = match reply {
             Some(text) => {
@@ -478,7 +544,11 @@ impl<'a> Turn<'a> {
                         activity_error: first_error,
                     });
                 }
-                Some(self.chat.respond_in_context(self.origin, text).await?)
+                Some(if self.quote_final_reply {
+                    self.chat.respond_quoted(self.origin, text).await?
+                } else {
+                    self.chat.respond_in_context(self.origin, text).await?
+                })
             }
             None => {
                 #[cfg(feature = "web")]
@@ -501,6 +571,102 @@ impl<'a> Turn<'a> {
             activity_error: first_error,
         })
     }
+}
+
+fn plan_parts(provider: crate::Provider, source: &str) -> Result<Vec<&str>, Error> {
+    use crate::Provider;
+    use pulldown_cmark::{Event, Options, Parser, Tag};
+    // Plain and rendered limits respectively; markup counts on non-HTML APIs.
+    let (plain_limit, wire_limit) = match provider {
+        Provider::Discord => (usize::MAX, 2000),
+        Provider::Slack | Provider::Mattermost => (usize::MAX, 4000),
+        Provider::Matrix => (4000, 32768),
+        Provider::Telegram => (4096, 32768),
+        Provider::WhatsApp => (usize::MAX, 4096),
+        Provider::Web => return Err(Error::Unsupported),
+    };
+    if source.trim().is_empty() || source.encode_utf16().count() > MAX_BUFFERED_REPLY {
+        return Err(Error::TextLimit);
+    }
+    let fits = |text: &FormattedText| {
+        text.plain().encode_utf16().count() <= plain_limit
+            && text.body().encode_utf16().count() <= wire_limit
+    };
+    let full = format::render(provider, source);
+    if full.body().is_empty() || full.plain().is_empty() {
+        return Err(Error::TextLimit);
+    }
+    if fits(&full) {
+        return Ok(vec![source]);
+    }
+
+    // Split source, never rendered HTML or escapes. Prefer whole top-level
+    // blocks, then words, then scalar boundaries in plain paragraph text.
+    let mut cuts = Vec::new();
+    let mut depth = 0;
+    let mut paragraph = false;
+    let options = Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TABLES;
+    for (event, span) in Parser::new_ext(source, options).into_offset_iter() {
+        match event {
+            Event::Start(tag) => {
+                if depth == 0 {
+                    paragraph = matches!(tag, Tag::Paragraph);
+                }
+                depth += 1;
+            }
+            Event::End(_) => {
+                depth -= 1;
+                if depth == 0 {
+                    cuts.push((span.end, 2));
+                }
+            }
+            Event::Text(_) if paragraph && depth == 1 => {
+                for (i, ch) in source[span.clone()].char_indices() {
+                    cuts.push((span.start + i + ch.len_utf8(), u8::from(ch.is_whitespace())));
+                }
+            }
+            _ => {}
+        }
+    }
+    cuts.push((source.len(), 2));
+    let mut parts = Vec::new();
+    let mut start = 0;
+    let mut plain = full.plain();
+    let mut body = full.body();
+    while start < source.len() {
+        if parts.len() >= 16 {
+            return Err(Error::TextLimit);
+        }
+        let available = &cuts[cuts.partition_point(|&(i, _)| i <= start)..];
+        let count =
+            available.partition_point(|&(i, _)| fits(&format::render(provider, &source[start..i])));
+        let &(end, _) = available[..count]
+            .iter()
+            .max_by_key(|(_, priority)| priority)
+            .ok_or(Error::TextLimit)?;
+        let part = &source[start..end];
+        let rendered = format::render(provider, part);
+        if !fits(&rendered) || rendered.plain().is_empty() || rendered.body().is_empty() {
+            return Err(Error::TextLimit);
+        }
+        // Independent parsing must not change a link, heading, code block,
+        // or other content. Only whitespace at a message boundary may differ.
+        plain = plain
+            .trim_start()
+            .strip_prefix(rendered.plain())
+            .ok_or(Error::TextLimit)?;
+        body = body.trim_start();
+        if provider == Provider::Matrix {
+            body = body.trim_start_matches("<br>").trim_start();
+        }
+        body = body.strip_prefix(rendered.body()).ok_or(Error::TextLimit)?;
+        parts.push(part);
+        start = end;
+    }
+    if !plain.trim().is_empty() || !body.trim().is_empty() {
+        return Err(Error::TextLimit);
+    }
+    Ok(parts)
 }
 
 async fn deliver_page(

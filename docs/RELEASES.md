@@ -1,0 +1,90 @@
+# Chat Connector SDK and developer tools
+
+The SDK is a Rust library. Its default features are empty. Enable the provider
+features your application uses. The host application supplies authentication,
+network hosting, and permissions. The native packages contain two developer
+fixtures that exercise the public WebChat API with synthetic data.
+
+| Host | Archive | Optional Debian package |
+| --- | --- | --- |
+| Linux x86-64 | `soulsteads-chat-connector-v0.2.0-linux-x86_64.tar.gz` | `soulsteads-chat-connector_0.2.0-1_amd64.deb` |
+| Linux ARM64 | `soulsteads-chat-connector-v0.2.0-linux-aarch64.tar.gz` | `soulsteads-chat-connector_0.2.0-1_arm64.deb` |
+| macOS Intel | `soulsteads-chat-connector-v0.2.0-macos-x86_64.tar.gz` | |
+| macOS Apple silicon | `soulsteads-chat-connector-v0.2.0-macos-arm64.tar.gz` | |
+
+Linux archives are GNU/Linux builds qualified on Ubuntu 24.04 with glibc
+2.39. Use `dpkg-deb -f ./FILE.deb Depends` to inspect the exact architecture's
+actual Debian runtime requirements. macOS archives are qualified on native
+macOS 15 and do not carry Developer ID signing or notarization.
+
+## Try the local developer tooling
+
+Open the repository's [published releases](https://github.com/soulsteads/soulsteads-chat-connector/releases).
+Download the file for your platform and `SHA256SUMS` from the same release.
+Use the exact filename in this example.
+
+```sh
+asset=soulsteads-chat-connector-v0.2.0-linux-x86_64.tar.gz
+entry=$(awk -v asset="$asset" '$2==asset {print; n++} END {exit n!=1}' SHA256SUMS) &&
+  printf '%s\n' "$entry" | shasum -a 256 -c - &&
+  tar -xzf "$asset"
+```
+
+Run either command from the extracted directory. Help and version requests
+exit without starting a listener. Starting a fixture binds only IPv4
+loopback and prints the local URL. Stop it with Ctrl+C.
+
+```sh
+cd soulsteads-chat-connector-linux-x86_64
+./soulsteads-chat-web-fixture --help
+WEB_CHAT_PORT=0 ./soulsteads-chat-web-fixture
+./soulsteads-chat-approval-fixture --thread
+```
+
+With a verified Linux Debian package, `sudo apt install ./FILE.deb` installs
+both commands on PATH and the notices in
+`/usr/share/doc/soulsteads-chat-connector/`. Installation never creates a
+service, opens a listener, or contacts a chat provider. Fixtures keep data
+in memory and issue no provider messages. Do not put the fixtures behind a
+proxy or enter private input.
+
+## Use the standalone source SDK
+
+Download `soulsteads-chat-connector-0.2.0.crate` and verify its row in
+`SHA256SUMS`. Extract it next to your application and point Cargo to that
+source directory.
+
+```sh
+tar -xzf soulsteads-chat-connector-0.2.0.crate
+```
+
+```toml
+[dependencies]
+soulsteads-chat-connector = { path = "../soulsteads-chat-connector-0.2.0", default-features = false }
+```
+
+Use the shared API described in [Connect an app](CONNECT-AN-APP.md).
+Add an existing feature such as `web` or `telegram` when you need that
+adapter. The archive provides project source and a lockfile. A new Rust
+environment needs its ordinary crates.io dependencies before it can build
+offline. From the unpacked source, with that cache populated and the original
+crate file available, run
+`bash scripts/check-default-sdk.sh ../soulsteads-chat-connector-0.2.0.crate`.
+The check compiles a separate Rust caller against the public command catalog
+and makes no provider calls.
+
+## Release operator handoff
+
+A PR qualifies the same four targets as one exact-main manual dispatch. PR
+outputs are review evidence. After merging, supply the full current main
+SHA as `expected_sha` in the Native SDK release workflow. Select the
+successful exact-main manual run and download its verified aggregate. Check
+the run attempt and source SHA, then run `shasum -a 256 -c SHA256SUMS` against
+the four native archives, two Debian packages and source crate. Do not mix
+attempts.
+
+Stage these same verified bytes through a separately authorized GitHub draft
+for a tag at that commit. Download the manifest and compare every staged
+asset digest before publishing. The published event only validates the
+existing release and never starts another build. No registry publication is
+part of this workflow.

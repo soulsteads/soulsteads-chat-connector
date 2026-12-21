@@ -260,8 +260,16 @@ async fn rejected_reply_never_falls_back_or_retries() {
         let (api, request) = server(vec![(status, header, "{}".into())]);
         let mut connector = Discord::new("mock.bot.token", "100").unwrap();
         connector.api = api;
-        assert_eq!(connector.reply(&event, "pong").await.unwrap_err(), expected);
-        assert!(request.recv_timeout(Duration::from_secs(1)).is_ok());
+        assert_eq!(
+            crate::Chat::respond_quoted(&connector, &event, "pong")
+                .await
+                .unwrap_err(),
+            expected
+        );
+        let posted = request.recv_timeout(Duration::from_secs(1)).unwrap();
+        assert_eq!(posted.body["message_reference"]["message_id"], "400");
+        assert_eq!(posted.body["message_reference"]["fail_if_not_exists"], true);
+        assert_eq!(posted.body["allowed_mentions"]["replied_user"], false);
         assert!(request.try_recv().is_err());
     }
 }

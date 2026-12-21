@@ -177,7 +177,7 @@ async fn generic_response_provides_html_and_plain_fallback_in_the_same_thread() 
         .unwrap();
     let batch = matrix.sync(Some("since-1")).await.unwrap();
     matrix
-        .respond(&batch.messages[0], "**Ready** `BUILD_OK`")
+        .respond_quoted(&batch.messages[0], "**Ready** `BUILD_OK`")
         .await
         .unwrap();
     for name in ["whoami", "sync?", "/state ", "/state "] {

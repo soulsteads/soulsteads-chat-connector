@@ -34,11 +34,11 @@ pub struct SlackSocketMode<'a> {
 /// three-second acknowledgement deadline. Defer actual work until returned.
 #[non_exhaustive]
 pub enum SlackSocketDecision {
-    /// Empty ACK; don't return the command or execute work (e.g. replay).
+    /// Empty ACK; do not return the event (e.g. replay).
     Ignore,
-    /// Empty ACK; return the verified command for further processing.
+    /// Empty ACK; return the event for further processing.
     Accept,
-    /// ACK with plain text visible only to the invoking user. If Slack
+    /// For commands only, ACK with plain text visible only to the invoking user. If Slack
     /// disallows payloads for the envelope, sends an empty ACK instead.
     AcceptWithPrivateReply(String),
 }
@@ -144,12 +144,41 @@ impl SlackSocketMode<'_> {
     /// Choices and reaction candidates return only after an empty ACK; the host
     /// then resolves them against current policy and its pending state.
     /// Unsupported Slack events are ACKed and ignored.
+    /// Use [`Self::next_with_admission`] instead when work must survive a crash.
     pub async fn next<'a>(
         &mut self,
         catalog: &CommandCatalog<'a>,
         policy: &AccessPolicy<'_>,
         mut decide: impl FnMut(&SlackSlashCommand<'a>) -> SlackSocketDecision,
     ) -> Result<SlackSocketEvent<'a>, Error> {
+        self.next_with_admission(catalog, policy, |event| {
+            std::future::ready(Ok(match event {
+                SlackSocketEvent::Command(command) => decide(command),
+                _ => SlackSocketDecision::Accept,
+            }))
+        })
+        .await
+    }
+
+    /// Admit each supported event before sending its ACK. Extract owned fields
+    /// in `admit` and return a future that commits the authorized job and its
+    /// deduplication key together. Return `Ignore` for denied or duplicate work.
+    /// Choices and reactions still require authorization against the pending prompt.
+    /// Only a slash command can include a private reply in its ACK.
+    ///
+    /// Admission and ACK share a 2.5 second budget. Do not block the executor.
+    /// On admission failure, timeout or cancellation, discard this connection.
+    /// A host commit may survive a lost ACK: reconcile by event or replay key,
+    /// not envelope ID. Slack redelivery is not guaranteed.
+    pub async fn next_with_admission<'a, F>(
+        &mut self,
+        catalog: &CommandCatalog<'a>,
+        policy: &AccessPolicy<'_>,
+        mut admit: impl FnMut(&SlackSocketEvent<'a>) -> F,
+    ) -> Result<SlackSocketEvent<'a>, Error>
+    where
+        F: Future<Output = Result<SlackSocketDecision, Error>>,
+    {
         if !self.usable {
             return Err(Error::Transport);
         }
@@ -178,24 +207,12 @@ impl SlackSocketMode<'_> {
             };
             let body = &envelope["payload"];
             let mut reply = json!({"envelope_id":envelope_id});
-            let admitted = match kind {
+            let mut admitted = match kind {
                 "slash_commands" => self
                     .slack
                     .admit_socket_slash(body, catalog, policy)
                     .ok()
-                    .and_then(|command| match decide(&command) {
-                        SlackSocketDecision::Ignore => None,
-                        SlackSocketDecision::Accept => Some(SlackSocketEvent::Command(command)),
-                        SlackSocketDecision::AcceptWithPrivateReply(text) => {
-                            if envelope["accepts_response_payload"] == true
-                                && check_text(&text, 3000).is_ok()
-                            {
-                                reply["payload"] =
-                                    json!({"response_type":"ephemeral","text":text,"mrkdwn":false});
-                            }
-                            Some(SlackSocketEvent::Command(command))
-                        }
-                    }),
+                    .map(SlackSocketEvent::Command),
                 "interactive" => {
                     SlackSocketChoice::parse(self.slack, body).map(SlackSocketEvent::Choice)
                 }
@@ -213,10 +230,28 @@ impl SlackSocketMode<'_> {
                 }
                 _ => None,
             };
-            // If the future is canceled during a send, never reuse that socket.
+            // Cancellation during admission or send must retire the socket.
             // Do not re-send a possibly transmitted ACK on a fresh connection.
             self.usable = false;
             let deadline = received + ACK_BUDGET;
+            if let Some(event) = &admitted {
+                match timeout_at(deadline, admit(event))
+                    .await
+                    .map_err(|_| Error::Transport)??
+                {
+                    SlackSocketDecision::Ignore => admitted = None,
+                    SlackSocketDecision::Accept => {}
+                    SlackSocketDecision::AcceptWithPrivateReply(text) => {
+                        if matches!(event, SlackSocketEvent::Command(_))
+                            && envelope["accepts_response_payload"] == true
+                            && check_text(&text, 3000).is_ok()
+                        {
+                            reply["payload"] =
+                                json!({"response_type":"ephemeral","text":text,"mrkdwn":false});
+                        }
+                    }
+                }
+            }
             if Instant::now() >= deadline {
                 return Err(Error::Transport);
             }

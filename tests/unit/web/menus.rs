@@ -205,7 +205,7 @@ async fn expired_or_evicted_row_cannot_be_selected() {
         .unwrap();
     let id = evicted.prompt_id();
     for _ in 0..super::super::RETAINED {
-        room.deliver(&input, "New assistant message", None, None)
+        room.deliver(&input, "New assistant message", None, false, None)
             .unwrap();
     }
     assert!(

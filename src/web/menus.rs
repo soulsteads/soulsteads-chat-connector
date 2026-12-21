@@ -96,7 +96,7 @@ impl WebChat {
             return Err(Error::Configuration);
         }
         let expires_at = Instant::now() + ttl;
-        let receipt = self.deliver(to, text, None, None)?;
+        let receipt = self.deliver(to, text, None, false, None)?;
         Ok(WebPendingMenu {
             binding: self.inner.binding.clone(),
             actor: to.sender_id().to_owned(),

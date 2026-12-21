@@ -865,3 +865,62 @@ async fn automatic_turn_keeps_slack_main_and_thread_posts_in_the_source_context(
         assert!(calls.try_recv().is_err());
     }
 }
+
+#[tokio::test]
+async fn quote_uses_the_exact_inbound_excerpt_without_changing_thread_root() {
+    for threaded in [false, true] {
+        let (url, calls) = server(vec![(
+            200,
+            "",
+            json!({"ok": true, "ts":"168000.0003"}).to_string(),
+        )]);
+        let mut bot = Slack::new("xoxb-test", "test-signing-key", "T10", "A20").unwrap();
+        bot.origin = url;
+        let mut payload = fixture();
+        if !threaded {
+            payload["event"]
+                .as_object_mut()
+                .unwrap()
+                .remove("thread_ts");
+        }
+        payload["event"]["text"] = json!(format!(
+            "Exact <!channel> *source*\n\n> {}",
+            "é".repeat(180)
+        ));
+        let Ingress::Message(event) = event(&bot, payload).unwrap() else {
+            panic!("missing inbound message")
+        };
+        let wrong_bot = Slack::new("xoxb-other", "test-signing-key", "T11", "A20").unwrap();
+        assert_eq!(
+            crate::Chat::respond_quoted(&wrong_bot, &event, "not here").await,
+            Err(Error::WrongDestination)
+        );
+        assert_eq!(
+            crate::Chat::respond_quoted(&bot, &event, "   ").await,
+            Err(Error::TextLimit)
+        );
+        let mut turn =
+            crate::Turn::new(&bot, &event, crate::ToolDisplay::default()).with_quoted_reply();
+        turn.handle(crate::AgentEvent::Final("**Done**"))
+            .await
+            .unwrap();
+
+        let sent = calls.recv_timeout(Duration::from_secs(1)).unwrap();
+        assert_eq!(sent.body["channel"], "C40");
+        assert_eq!(
+            sent.body["thread_ts"],
+            if threaded {
+                "168000.0001"
+            } else {
+                "168000.0002"
+            }
+        );
+        assert_eq!(sent.body["link_names"], false);
+        let body = sent.body["text"].as_str().unwrap();
+        let (quote, reply) = body.split_once("\n\n").unwrap();
+        assert!(quote.starts_with("> Exact &lt;!channel&gt; ＊source＊ &gt; é"));
+        assert!(quote.ends_with('…'));
+        assert_eq!(reply, "*Done*");
+        assert!(calls.try_recv().is_err());
+    }
+}

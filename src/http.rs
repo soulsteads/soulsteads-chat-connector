@@ -20,16 +20,19 @@ pub(crate) fn client(timeout: Duration) -> Result<Client, Error> {
 /// Never attach the underlying request, URL, headers, or response body to an
 /// error: Telegram credentials are in the URL and Slack credentials in headers.
 pub(crate) async fn body_json(request: RequestBuilder) -> Result<Value, Error> {
-    let mut response = checked(request).await?;
+    read_json(checked(request).await?, MAX_BODY).await
+}
+
+async fn read_json(mut response: reqwest::Response, limit: usize) -> Result<Value, Error> {
     if response
         .content_length()
-        .is_some_and(|size| size > MAX_BODY as u64)
+        .is_some_and(|size| size > limit as u64)
     {
         return Err(Error::Payload);
     }
     let mut bytes = Vec::new();
     while let Some(chunk) = response.chunk().await.map_err(|_| Error::Transport)? {
-        if chunk.len() > MAX_BODY - bytes.len() {
+        if chunk.len() > limit - bytes.len() {
             return Err(Error::Payload);
         }
         bytes.extend_from_slice(&chunk);
@@ -37,19 +40,40 @@ pub(crate) async fn body_json(request: RequestBuilder) -> Result<Value, Error> {
     serde_json::from_slice(&bytes).map_err(|_| Error::Payload)
 }
 
+fn retry_after_seconds(value: &Value) -> Option<u64> {
+    value.as_u64().or_else(|| {
+        value
+            .as_f64()
+            .filter(|seconds| seconds.is_finite() && *seconds >= 0.0)
+            .map(|seconds| seconds.ceil() as u64)
+    })
+}
+
 /// Check HTTP success without requiring a body. Never retain response details.
 pub(crate) async fn checked(request: RequestBuilder) -> Result<reqwest::Response, Error> {
     let response = request.send().await.map_err(|_| Error::Transport)?;
     let status = response.status();
     if status.as_u16() == 429 {
+        // A malformed or truncated hint must not obscure the HTTP status.
+        let header = response
+            .headers()
+            .get(reqwest::header::RETRY_AFTER)
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.parse::<f64>().ok())
+            .filter(|value| value.is_finite() && *value >= 0.0)
+            .map(|value| value.ceil() as u64);
+        let retry_after_seconds = match header {
+            Some(delay) => Some(delay),
+            None => read_json(response, 8192).await.ok().and_then(|body| {
+                // Telegram uses nested seconds, Discord fractional seconds,
+                // and older Matrix homeservers milliseconds.
+                retry_after_seconds(&body["parameters"]["retry_after"])
+                    .or_else(|| retry_after_seconds(&body["retry_after"]))
+                    .or_else(|| body["retry_after_ms"].as_u64().map(|ms| ms.div_ceil(1000)))
+            }),
+        };
         return Err(Error::RateLimited {
-            retry_after_seconds: response
-                .headers()
-                .get(reqwest::header::RETRY_AFTER)
-                .and_then(|value| value.to_str().ok())
-                .and_then(|value| value.parse::<f64>().ok())
-                .filter(|value| value.is_finite() && *value >= 0.0)
-                .map(|value| value.ceil() as u64),
+            retry_after_seconds,
         });
     }
     if !status.is_success() {
@@ -65,7 +89,7 @@ pub(crate) async fn json(request: RequestBuilder) -> Result<Value, Error> {
         Some(true) => Ok(value),
         Some(false) if value["error_code"] == 429 || value["error"] == "ratelimited" => {
             Err(Error::RateLimited {
-                retry_after_seconds: value["parameters"]["retry_after"].as_u64(),
+                retry_after_seconds: retry_after_seconds(&value["parameters"]["retry_after"]),
             })
         }
         Some(false) => Err(Error::ProviderRejected),

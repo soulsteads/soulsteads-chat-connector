@@ -47,6 +47,9 @@ with subprocess.Popen([binary], env=env, stderr=subprocess.PIPE, text=True, star
                 expect(p.locator(f'article[data-id="{tool_id}"]')).to_contain_text("Terminal — completed")
                 preview=replies.nth(previous+1)
                 expect(preview.locator(".message-body")).to_have_text("Pong.")
+                expect(preview.locator(".reply-quote")).to_have_text(value)
+                expect(preview.locator(".reply-quote b")).to_have_count(0)
+                expect(tool.locator(".reply-quote")).to_have_count(0)
                 preview_id=preview.get_attribute("data-id")
                 assert preview_id
                 expect(p.locator(f'article[data-id="{preview_id}"]')).to_contain_text(
@@ -62,6 +65,7 @@ with subprocess.Popen([binary], env=env, stderr=subprocess.PIPE, text=True, star
                 p.reload()
                 p.get_by_text("The local demo received your message.",exact=False).nth(index).wait_for()
                 expect(replies).to_have_count(previous+2)
+                expect(replies.nth(previous+1).locator(".reply-quote")).to_have_text(value)
                 expect(p.locator(f'article[data-id="{tool_id}"]')).to_contain_text("Terminal — completed")
                 payload = bytes([0, 127, 128, 255]) + f"fixture {width}".encode()
                 p.locator("#file").set_input_files({
