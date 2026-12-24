@@ -8,13 +8,17 @@
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 [![Rust 2024](https://img.shields.io/badge/Rust-2024-orange?logo=rust)](Cargo.toml)
 
-**Connect your Rust app to several chat platforms without writing a separate bot integration for each one.**
+**Bring a team’s agent workflow to multiple chat platforms with one Rust integration layer.**
 
 Use the same app code to answer a question in Slack, Telegram, or Discord.
 Chat Connector handles how each platform receives messages, formats replies,
 and finds the right conversation. Your app decides who can ask, what to say,
 and what actions are allowed. It works without an agent or another Soulsteads
 product.
+
+For example, expose the same project status or help workflow in Slack and Discord while retaining the original conversation and your app's own access rules. Chat Connector is a library for developers, not a standalone hosted bot; for existing coding agents, consider [Agent Messaging](https://github.com/soulsteads/soulsteads-agent-messaging) instead.
+
+*Part of [Soulsteads team agent infrastructure](https://github.com/soulsteads/soulsteads); no other product is required.*
 
 ## What you can build
 
