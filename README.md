@@ -8,13 +8,15 @@
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 [![Rust 2024](https://img.shields.io/badge/Rust-2024-orange?logo=rust)](Cargo.toml)
 
-**Connect your Rust app to several chat platforms without writing a separate bot integration for each one.**
+**Build one chat integration for multiple platforms.**
 
-Use the same app code to answer a question in Slack, Telegram, or Discord.
-Chat Connector handles how each platform receives messages, formats replies,
-and finds the right conversation. Your app decides who can ask, what to say,
-and what actions are allowed. It works without an agent or another Soulsteads
-product.
+Soulsteads Chat Connector is a Rust SDK for connecting your own app to Slack, Telegram, Discord and other supported chat platforms. Reuse your message handling while the library receives messages, adapts replies and routes them back to the original conversation. Your app owns access, behavior and hosting. It's not a standalone bot or agent runtime.
+
+[Use the SDK](#use-it-in-your-app) · [Try an example](#try-it)
+
+[![Desktop browser test bench showing a completed tool step, a formatted reply, and the checks passed by the provider](assets/web-provider-test-bench.webp)](assets/web-provider-test-bench.webp)
+
+*Shown: the [local web-provider test bench](docs/TEST-HARNESS.md) with a deterministic test agent, not a standalone chat app.*
 
 ## What you can build
 
@@ -35,6 +37,12 @@ product.
 Add providers as you need them without changing how your app decides what to
 do with a message. Each provider still needs its own setup.
 
+## Try it
+
+Explore typing, tool updates and formatted replies with the local web-provider test bench shown above.
+
+[Run the Telegram example](docs/RUST-QUICKSTART.md#try-it) to make a dedicated bot answer a private ping from one allowed user.
+
 ## Provider setup
 
 | Chat app | Receive | Reply | Setup |
@@ -47,14 +55,6 @@ do with a message. Each provider still needs its own setup.
 | WhatsApp | Signed Business Cloud API webhook | Quoted reply to the original one-to-one contact | [WhatsApp Business](docs/WHATSAPP.md) |
 | Web chat | Optional in-process provider API | Original app-owned room or thread | [Web chat](docs/WEB.md) |
 
-## Try it
-
-See typing, tool updates, and formatted replies in the [local web-provider test bench](docs/TEST-HARNESS.md). It runs against a deterministic test agent and is not a standalone chat app.
-
-[![Desktop browser test bench showing a completed tool step, a formatted reply, and the checks passed by the provider](assets/web-provider-test-bench.webp)](assets/web-provider-test-bench.webp)
-
-[Run the Telegram example](docs/RUST-QUICKSTART.md#try-it) to make a dedicated bot answer a private ping from one allowed user.
-
 ## Use it in your app
 
 See the [SDK and developer fixture release guide](docs/RELEASES.md) for
@@ -65,6 +65,8 @@ native packages and the standalone Cargo source archive.
 Once your app can send a reply, add [file sharing](docs/ATTACHMENTS.md),
 [agent progress](docs/TURNS.md), or [chat commands](docs/COMMANDS.md) as needed.
 
-This is a library, not a hosted bot or agent runtime. Each provider still needs its own account setup, and your app owns hosting and action permissions.
+Each provider needs its own account setup. If you're connecting an existing coding agent to chat rather than developing an app, consider [Agent Messaging](https://github.com/soulsteads/soulsteads-agent-messaging) instead.
+
+*Part of [Soulsteads team agent infrastructure](https://github.com/soulsteads/soulsteads); no other product is required.*
 
 [Apache-2.0](LICENSE).
