@@ -2,24 +2,33 @@
 
 **[Chat Connector](../README.md)**  /  [All guides](README.md)
 
-Define the supported operations once in a `CommandCatalog`. A host such as
-Agent Messaging can use the same definitions for a web command picker and
-for its native command registrations. The catalog does not make API calls
-or publish commands on an installation's behalf.
+Let users discover the commands your app supports and route each recognized
+command to the right handler. Define operations once in a `CommandCatalog`; use
+the same catalog for a web picker, native command registration, or an explicitly
+enabled text fallback. The catalog itself does not publish or run commands.
+
+## Define and validate a catalog
+
+This runnable Rust example registers metadata for one operation, then checks
+that `/reasoning high` resolves to that operation and leaves `high` as an argument.
+No account, provider network call, or command execution is involved.
 
 ```rust
 use soulsteads_chat_connector::commands::{CommandCatalog, CommandSpec, ParsedCommand};
 
-let entries = [CommandSpec {
-    name: "reasoning",
-    description: "Choose a reasoning effort",
-}];
-let commands = CommandCatalog::new(&entries)?;
-assert!(matches!(
-    commands.parse("/reasoning high", None),
-    ParsedCommand::Matched(call) if call.command.name == "reasoning" && call.arguments == "high"
-));
-# Ok::<(), Box<dyn std::error::Error>>(())
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let entries = [CommandSpec {
+        name: "reasoning",
+        description: "Choose a reasoning effort",
+    }];
+    let commands = CommandCatalog::new(&entries)?;
+    assert!(matches!(
+        commands.parse("/reasoning high", None),
+        ParsedCommand::Matched(call)
+            if call.command.name == "reasoning" && call.arguments == "high"
+    ));
+    Ok(())
+}
 ```
 
 Names use lowercase ASCII letters, digits, or underscores, with a maximum
@@ -30,6 +39,8 @@ every registration: bot configuration, command scope, and collisions remain
 provider-specific. See the [Telegram Bot Command API](https://core.telegram.org/bots/api#botcommand)
 and [Discord application command API](https://docs.discord.com/developers/interactions/application-commands)
 for the separate native contracts.
+
+## Admit a command before dispatching it
 
 - **Native events:** authenticate the provider event first, then resolve the
   exact command name with `get`. Use the native structured arguments rather
@@ -70,10 +81,14 @@ callback using [`MattermostSlashCommand`](MATTERMOST.md#native-slash-commands).
 The host explicitly registers the menu in Mattermost. A verified callback
 uses the shared catalog and the same channel, actor, and thread rules.
 
-Mattermost also supports [buttons and static list pickers](MATTERMOST.md#buttons-and-static-list-pickers) on an existing prompt in the exact allowed context.
+Mattermost also supports [buttons and static list pickers](MATTERMOST.md#buttons-and-static-list-pickers)
+on an existing prompt in the exact allowed context.
 
-
-Discord supports [native guild slash commands](DISCORD.md#native-slash-commands) through its Gateway. Slack classic slash commands cannot be used in threads; the table below describes platform capabilities separately from shipped adapter support.
+Discord supports [native guild slash commands](DISCORD.md#native-slash-commands)
+through its Gateway. Slack supports [signed HTTPS slash commands](SLACK.md#native-slash-commands)
+and optional [Socket Mode slash commands](SLACK.md#native-slash-commands-in-socket-mode).
+Slack classic slash commands cannot be used in threads. The table below
+describes platform capabilities separately from shipped adapter support.
 
 ## Platform capabilities and fallbacks
 

@@ -2,8 +2,14 @@
 
 **[Chat Connector](../README.md)**  /  [All guides](README.md)
 
-This example saves one authorized Telegram DM, exits, and replies from a new
-process. It uses no agent runtime or other Soulsteads service.
+A job may outlive the process that received it. This example saves the authorized
+reply destination for one Telegram DM, exits, and replies from a new process.
+It uses no agent runtime or other Soulsteads service.
+
+## Capture, restart, and reply
+
+Use a dedicated bot and one private test chat. This exercise sends a real
+message to that chat, so reserve the bot for the example.
 
 1. [Set up a dedicated Telegram test bot](TELEGRAM.md). Set
    `TELEGRAM_BOT_TOKEN` and `TELEGRAM_OWNER_ID` privately in your shell. Use the
@@ -39,12 +45,17 @@ message text. Sealing protects integrity, not confidentiality. Keep the target
 and its random key in private storage, and use a separate key for each
 installation. Store the key outside the job database in a real deployment.
 
-The example is deliberately a one-job, one-attempt fixture. It synchronizes a
-local attempt marker before calling Telegram and refuses to send again from
-the same directory, even if the attempt was interrupted. A marker alone does
-not prove a reply was sent. If the process stopped or reported an error, check
-the original Telegram message before deciding what to do. Do not automatically
-delete the marker and retry. Use a new private directory for another demo.
+## If the worker stops during delivery
+
+The example is deliberately a one-job, one-attempt fixture. A synchronized local
+attempt marker is recorded before calling Telegram, and any second attempt
+from that directory is refused, even if the first worker was interrupted.
+
+- A marker alone cannot prove that the reply was sent.
+- If the worker stopped or reported an error, check the original message and
+  reconcile its delivery before deciding what to do.
+- Do not automatically delete the marker and retry. Use a new private
+  directory for a separate demo.
 
 A production app still needs to persist its inbox cursor, deduplicate provider
 events, schedule work, and record confirmed or uncertain delivery outcomes.

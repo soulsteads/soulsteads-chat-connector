@@ -2,15 +2,26 @@
 
 **[Chat Connector](../README.md)**  /  [All guides](README.md)
 
-Call `connector.indicate_typing(&message).await` after your app admits an
-incoming message. Import `soulsteads_chat_connector::Chat` for this shared API.
-This sends one ephemeral signal at its original destination, not a chat
-message. It does not start a timer, retry, or use a broader destination as a
-fallback. If your app renews a signal, stop on completion and honor rate limits.
+Show that work is in progress without posting a placeholder chat message.
 
-- `Sent` means the server accepted the signal, not that a client displayed it.
-- `Unsupported` means no signal or substitute was sent. Continue with the reply.
-- An error is separate from the reply; don't retry it blindly.
+## Start and stop an indicator
+
+1. Admit the original message in your host.
+2. Import `soulsteads_chat_connector::Chat`, then call
+   `connector.indicate_typing(&message).await`.
+3. Continue processing and deliver the reply. If the host renews the signal,
+   stop renewing when the turn ends and honor rate limits.
+
+The shared API sends one ephemeral signal at the original destination. It
+doesn't start a timer, retry, or broaden the destination.
+
+| Result | What it means |
+| --- | --- |
+| `Sent` | Server accepted the signal; not proof a client displayed it. |
+| `Unsupported` | No signal or substitute was sent; continue with the reply. |
+| Error | Independent of reply delivery; do not retry blindly. |
+
+## Provider behavior
 
 | Connector | Behavior |
 |---|---|
