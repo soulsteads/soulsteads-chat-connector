@@ -2,12 +2,17 @@
 
 **[Chat Connector](../README.md)**  /  [All guides](README.md)
 
-Use a fresh, action-specific approval prompt. Tell the intended approver to
-react 👍 to approve or 👎 to deny. These are Telegram's standard reactions;
-an individual chat may disable them. The bot must be a chat administrator
-to receive individual reaction events. Anonymous reaction counts are never
-an approval. Where the reactions are unavailable, offer a separately
-authenticated approval flow instead.
+Ask the intended person to approve or deny one specific pending action using
+standard Telegram reactions: 👍 to approve, 👎 to deny.
+
+## Before enabling approval reactions
+
+- The bot must be a chat administrator to receive individual reaction events.
+- Check that the chat permits these standard reactions.
+- Anonymous reaction counts never count as approval. If reactions are
+  unavailable, offer a separately authenticated approval flow instead.
+
+## Bind the prompt and receive a decision
 
 Use one `poll_with_approval_reactions` loop for the bot. It receives ordinary
 messages and individual reaction changes. Process `batch.ordered_events()?`
@@ -17,17 +22,17 @@ Telegram update-ID order (not message ID, timestamp, or strings). Handle
 `batch.next_offset` only after durable processing. The existing fields remain
 available for callers that handle the streams independently.
 
-Keep approval rules separate from
-text or command rules. `post_reaction_approval` binds Telegram's returned
-message ID to the exact installation, conversation, topic, and requesting
-actor. Retain the pending receipt server-side and use `source()` to look up
-the original prompt for each reaction. Telegram's callback does not carry
-a trusted thread ID; the receipt supplies it.
+1. Keep Approval rules separate from text and command rules. Call
+   `post_reaction_approval` to bind Telegram's message ID to the exact
+   installation, conversation, topic, and requesting actor.
+2. Retain the pending receipt server-side with its specific action. Use
+   `source()` to look up the original prompt for each reaction. The receipt
+   supplies the thread; Telegram's callback does not carry a trusted thread ID.
+3. Call `admit` to recognize an added thumbs up/down on that exact prompt and
+   check current approval policy.
+4. Reject expired receipts and old events, then atomically consume the
+   pending request at most once before applying its decision. Use the provider
+   event ID and event time for that host bookkeeping.
 
-`admit` recognizes an added thumbs up/down on the exact pending prompt and
-checks current approval policy. It never authorizes or executes a tool on its
-own. Bind the receipt to a specific action on the server, reject expired
-receipts and old events, and atomically consume each pending request at most
-once before applying the decision. The provider event ID and event time are
-available for that host bookkeeping. If pending records are not persisted,
-invalidate them when the host restarts.
+Admission never authorizes or executes a tool on its own. Invalidate pending
+records after host restart if they are not persisted.

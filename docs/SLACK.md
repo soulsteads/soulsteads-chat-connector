@@ -2,30 +2,53 @@
 
 **[Chat Connector](../README.md)**  /  [All guides](README.md)
 
+Choose how Slack delivers messages to your application. Both supported modes
+construct the same installation using its bot token, signing secret, workspace
+and app identity; Socket Mode also needs a separate app-level token.
 
-Construct `slack::Slack` with the bot token, signing secret, workspace ID,
-and app ID for one Slack installation. In your own HTTPS handler pass the raw
-request body plus the `X-Slack-Request-Timestamp` and `X-Slack-Signature`
-headers to `Slack::event`. Answer a challenge with its value. For a message,
-acknowledge promptly and hand it to your application's queue or handler.
-Choose the message event subscriptions for the conversations you intend to
-support and grant the bot `chat:write`. This library implements Events API
-webhooks, not Socket Mode.
+| Transport | Cargo feature | What you host |
+| --- | --- | --- |
+| Signed Events API HTTPS | `slack` | Your HTTPS route and raw-body signature verification |
+| Socket Mode | `slack-socket-mode` | An outbound WebSocket using an app-level token; no HTTP webhook required |
 
-The included example is a runnable, loopback-only webhook:
+The runnable webhook example below uses Events API only. See
+[Socket Mode](#native-slash-commands-in-socket-mode) for the optional transport.
 
-```sh
-cargo run --locked --features slack --example slack
-```
+## Get your first signed webhook reply
 
-Set `SLACK_BOT_TOKEN`, `SLACK_SIGNING_SECRET`, `SLACK_WORKSPACE_ID`,
-`SLACK_APP_ID`, `SLACK_ALLOWED_USER`, and `SLACK_ALLOWED_CHANNEL` privately
-before running. The example listens at `127.0.0.1:8787/slack/events`; Slack needs
-a public HTTPS endpoint, so forward only that route through a trusted reverse
-proxy. It only answers `ping` from the allowed user and channel, acknowledges
-before sending a reply, and suppresses duplicate events in memory. For
-production, use durable queues and deduplication instead of this example's
-bounded in-memory state.
+1. Construct `slack::Slack` with the bot token, signing secret, workspace ID and
+   app ID. Choose message event subscriptions for the conversations you intend
+   to support and grant `chat:write`.
+2. Configure the example privately:
+
+   | Setting | Value |
+   | --- | --- |
+   | `SLACK_BOT_TOKEN` | The test installation's bot token |
+   | `SLACK_SIGNING_SECRET` | The app's signing secret |
+   | `SLACK_WORKSPACE_ID` | The workspace ID |
+   | `SLACK_APP_ID` | The app ID |
+   | `SLACK_ALLOWED_USER` | Allowed test user's ID |
+   | `SLACK_ALLOWED_CHANNEL` | Allowed test channel's ID |
+
+3. From the checkout, run:
+
+   ```sh
+   cargo run --locked --features slack --example slack
+   ```
+
+   The example listens at `127.0.0.1:8787/slack/events`. Slack requires a public
+   HTTPS endpoint for Events API: when testing, forward only that route through
+   a trusted reverse proxy.
+
+4. Send `ping` from the allowed user and channel. Expect one reply, and no reply
+   for other users or channels.
+
+In your own HTTPS handler, pass the raw request body and
+`X-Slack-Request-Timestamp` / `X-Slack-Signature` to `Slack::event`. Answer a
+challenge with its value. For accepted messages, promptly admit or queue work
+before acknowledging it. The example acknowledges before sending a reply and
+deduplicates in memory. For production, persist the inbox and deduplication state
+rather than relying on that bounded in-memory state.
 
 See the [Slack Events API](https://docs.slack.dev/apis/events-api/).
 
@@ -51,9 +74,11 @@ from Slack credentials and the job store. The handle authenticates routing
 IDs but does not encrypt them. Keep it private. Rotate bot credentials without
 changing the sealing key; changing the key invalidates outstanding handles.
 The handle contains neither message text nor credentials. It is reusable,
-not a job ID or permission to send. Deduplicate by installation and event ID,
-check expiry and current authorization, and record attempts before sending.
-Reconcile an interrupted attempt instead of blindly retrying it.
+not a job ID or permission to send. The host must:
+
+- Deduplicate by installation and event ID, check expiry and current authorization.
+- Record attempts before sending.
+- Reconcile an interrupted attempt instead of blindly retrying it.
 
 ### Host inbox example
 
@@ -112,13 +137,16 @@ channel or exact existing thread. The app needs `chat:write` and Slack
 Interactivity enabled. Slack's classic slash commands cannot run inside
 threads; these are Block Kit message controls, not slash commands.
 
-Keep the returned `PostedMenu` in your application's pending state. On
-`block_actions`, pass the original form body, Slack timestamp, and signature
-to `Slack::menu_action` alongside the corresponding handle and current access policy. The crate matches
-the installation, originating actor, channel, posted message, any supplied
-thread reference, and offered choice. Acknowledge Slack promptly. The host
-must enforce authorization, expiry and atomic single-use before dispatching
-the choice. Nothing runs automatically.
+After posting a menu:
+
+1. Keep its `PostedMenu` in pending application state.
+2. On `block_actions`, pass the original form body, Slack timestamp, and
+   signature to `Slack::menu_action`, with the corresponding handle and
+   current access policy.
+3. Match the exact installation, actor, channel, post, any supplied thread
+   reference and offered choice. Acknowledge Slack promptly.
+4. Enforce authorization, expiry and an atomic single-use claim in the host
+   before dispatching the choice. Nothing runs automatically.
 
 ## Approval reactions
 
@@ -209,20 +237,22 @@ seconds. Process the returned command only after `next` returns it. A socket
 write is not confirmation of client delivery. Do not retry an uncertain ACK
 or post a public replacement. This API does not expose delayed-response URLs.
 
-On disconnect or a failed ACK, discard the socket and reconnect with
-`connect_socket_mode` using the same installation and replay store. The host
-owns backoff, cancellation, reconnect and runner lifecycle; use one intake
-worker per app unless you intentionally distribute events and share deduplication.
-The same stream also returns `Choice` and `ApprovalReaction` candidates
-with an empty ACK. Use the channel and post timestamp to look up the exact
-pending `PostedMenu` or `ApprovalPrompt`; call the candidate's `authorize`
-with current policy. A choice needs a Command grant and a reaction needs
-an Approval grant. Check expiry and claim the replay key/event ID and
-pending action atomically before applying a result. The ACK is transport
-only, not authorization or a durable host receipt. Unsupported interactions
-and reaction removals are ACKed and ignored. This does not update an app's
-event subscriptions; configure Slack's interactivity and `reaction_added`
-subscription if you want those events.
+#### Handle reconnects and interactions
+
+- **Disconnect or failed ACK:** discard the socket and use
+  `connect_socket_mode` with the same installation and replay store.
+  The host owns backoff, cancellation, reconnect and runner lifecycle. Use
+  one intake worker per app unless distributing events with shared deduplication.
+- **Choice or approval reaction:** the stream returns candidates with an empty
+  ACK. Look up the exact pending `PostedMenu` or `ApprovalPrompt` by channel
+  and post timestamp; call the candidate's `authorize` with current policy.
+  A choice needs Command; a reaction needs Approval. Check expiry and atomically
+  claim the replay key/event ID and pending action before applying the result.
+- **Unsupported interaction or reaction removal:** ACK and ignore.
+
+An ACK is transport only, not authorization or durable host receipt. The crate
+doesn't change app subscriptions; configure Slack's interactivity and
+`reaction_added` event if you need those events.
 
 ### Persist before acknowledging
 

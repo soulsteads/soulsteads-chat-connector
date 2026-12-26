@@ -2,19 +2,17 @@
 
 **[Chat Connector](../../README.md)**  /  [All guides](../README.md)
 
-Run the [offline ACP agent](../TEST-HARNESS.md) behind a connector so every
-client sees the same scripted inputs. Use these distinct labels in test
-reports:
+Run the [offline ACP agent](../TEST-HARNESS.md) behind a connector so each
+client sees the same scripted inputs. Pick the kind of evidence needed before
+running a test, and state it clearly in your report.
 
-- **Wire contract:** Does the connector accept the provider event and send
-  the right text, thread, attachment bytes, or acknowledgment? Loopback
-  HTTP/WebSocket fixtures run without accounts.
-- **Preview:** Does a provider-specific renderer or layout tool show the
-  expected shape? Useful feedback, not proof of official client behavior.
-- **Real client:** Does the running client render the message and let the
-  user complete the interaction on the intended chat or thread? Record the
-  actual client version, viewport, scenario, and a screenshot for visual
-  assertions.
+| Evidence | What it can establish |
+| --- | --- |
+| **Wire contract** | Account-free HTTP/WebSocket fixtures show accepted events and exact text, thread, attachment bytes or acknowledgments. |
+| **Preview** | A provider-specific renderer or layout tool shows a potential appearance. It cannot prove official-client behavior. |
+| **Real client** | The running client renders the message and the user completes an interaction in the intended chat or thread. Record client version, viewport, scenario and screenshots for visual assertions. |
+
+## Choose a test environment
 
 | Chat surface | Highest-fidelity practical setup | What to use in regular CI |
 | --- | --- | --- |
@@ -28,14 +26,19 @@ reports:
 
 ## Suggested acceptance cases
 
-Run a top-level and a thread event independently where the app has native
-threads. Check Markdown and underscore-containing identifiers, long replies,
-in-place tool status updates, typing start/stop, allowed/denied actions,
-duplicate suppression, and attachment round trips. For files, compare the
-received bytes as well as what the user sees. For approvals and cancellation,
-qualify only providers and host configurations that expose those controls.
-Capture the wire result next to screenshots on differences: a missing format
-field is not a client layout bug.
+Run these checks against a disposable, authorized conversation:
+
+| Scenario | Expected outcome |
+| --- | --- |
+| Top-level and native-thread events, separately | Reply stays in its intended context |
+| Markdown, underscore-containing IDs and long replies | Readable formatting and intact identifiers |
+| Tool status and typing | In-place updates; indicators start and stop as intended |
+| Allowed and denied actions; duplicated events | Only admitted actions happen, without unexpected duplicate replies |
+| Attachment round trip | Received bytes match the expected transfer and user-visible presentation |
+| Approvals and cancellation | Only test providers and host configurations that expose those controls; the intended decision or cancellation is reflected |
+
+Capture the wire result beside screenshots when results differ: a missing
+format field is not a client layout bug.
 
 Keep the account-free suite as the PR gate. Reserve hosted Slack, Discord,
 Telegram, and WhatsApp smoke runs for explicitly designated test chats and

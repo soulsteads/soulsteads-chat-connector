@@ -2,17 +2,30 @@
 
 **[Chat Connector](../README.md)**  /  [All guides](README.md)
 
+Run a small polling bot that replies only to one allowed person's private chat.
+There is no public webhook to host for this example.
 
-Create a dedicated test bot, send it a private `ping`, and run:
+## Get your first reply
 
-```sh
-cargo run --locked --features telegram --example telegram
-```
+1. Create a dedicated test bot. Configure these values privately in your shell:
 
-The example reads `TELEGRAM_BOT_TOKEN` and `TELEGRAM_OWNER_ID` from the
-environment. Set these privately before running. It replies `pong` only in
-the owner's direct chat. This is an in-memory cursor demo; don't run it beside
-a separate webhook receiver or poller for the same bot.
+   | Setting | Value |
+   | --- | --- |
+   | `TELEGRAM_BOT_TOKEN` | The test bot's token |
+   | `TELEGRAM_OWNER_ID` | The numeric user ID of the allowed human |
+
+2. Stop other pollers and webhook receivers for that bot. From the crate
+   checkout, start the example:
+
+   ```sh
+   cargo run --locked --features telegram --example telegram
+   ```
+
+3. Send `ping` to the bot in the owner's private chat. Expect a single `pong`
+   reply. A different sender or chat must not receive one.
+
+This is an in-memory cursor demo, not a durable job queue. Do not run it beside
+another intake worker for the same bot.
 
 See the [Telegram Bot API](https://core.telegram.org/bots/api).
 
@@ -21,11 +34,15 @@ See the [Telegram Bot API](https://core.telegram.org/bots/api).
 An app can explicitly call `Telegram::check_readiness().await` before
 starting its poller. It verifies the bot identity using `getMe` and checks
 `getWebhookInfo` without consuming updates or changing provider settings.
-`TelegramReadiness::PollingReady` means the configured bot was verified and
-had no webhook at the time of the check; `ActiveWebhook` means the app must
-not start polling. Request failures return the connector's sanitized
-`Error`. Each request has an eight-second deadline and 32 KiB response
-limit; the entire check uses at most two requests and ten seconds.
+
+| Result | Meaning |
+| --- | --- |
+| `TelegramReadiness::PollingReady` | Verified bot, no webhook at the time of the check |
+| `ActiveWebhook` | Do not start polling |
+| Connector `Error` | Readiness was not verified; sanitized failure details |
+
+Each request has an eight-second deadline and a 32 KiB response limit; the
+entire check uses at most two requests and ten seconds.
 
 The caller still owns credential storage, authorization, exclusive polling,
 cursor persistence, and coordinated replacement of an existing poller.
@@ -42,20 +59,21 @@ ten `TelegramChoice` entries to display inline buttons. The connector keeps
 the exact chat and topic. IDs are opaque ASCII tokens (1–48 characters:
 letters, digits, underscores, hyphens); never put arguments or secrets in them.
 
-Use `Telegram::poll_interactive` as your **one** poller. Set its last argument to
-`true` if you also use [approval reactions](REACTION-APPROVALS.md), or `false`
-to receive only messages and inline-button callbacks. Handle `batch.events`
-in sequence: `TelegramInteractiveEvent::Message`, `Choice`, and `Reaction`
-share one ordered stream so a later text command cannot jump ahead of an earlier
-button click. Save `batch.next_offset` only after safely processing the batch.
-Acknowledge callbacks promptly with `acknowledge_choice` to clear Telegram's spinner; acknowledging
-a click is not accepting the selection. Look up the pending menu using the
-configured bot and `callback.source()`, then call `pending.admit` with the
-current command rules. Selections from other actors, prompts, chats, or topics
-do not match. The host must still check expiry and atomically consume the
-menu before dispatching a choice. If the pending menu handle is lost,
-discard the selection; do not rebuild it from callback data. Approval
-reactions remain a separate path with separate grants.
+1. Use `Telegram::poll_interactive` as your **one** poller. Set the last argument
+   to `true` if you also use [approval reactions](REACTION-APPROVALS.md), or
+   `false` for messages and inline-button callbacks only.
+2. Handle `batch.events` in sequence. `TelegramInteractiveEvent::Message`,
+   `Choice`, and `Reaction` share one ordered stream, so later text cannot
+   jump ahead of an earlier click. Save `batch.next_offset` after safely
+   processing the batch.
+3. Call `acknowledge_choice` promptly to clear Telegram's spinner. This is not
+   acceptance of a choice. Look up the pending menu with the configured bot
+   and `callback.source()`, then call `pending.admit` with current command rules.
+4. Check expiry and atomically consume the menu before dispatching its choice.
+   A different actor, prompt, chat, or topic does not match. If the pending
+   handle is lost, discard the selection rather than rebuilding it from the callback.
+
+Approval reactions use separate grants and remain a separate path.
 
 This uses [Telegram inline keyboards](https://core.telegram.org/bots/api#inlinekeyboardmarkup)
 and [callback queries](https://core.telegram.org/bots/api#callbackquery).
