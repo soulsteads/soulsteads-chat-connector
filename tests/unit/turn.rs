@@ -115,6 +115,7 @@ fn incoming() -> Message {
             message: 12,
             topic: Some(8),
             attachment: None,
+            mentions: crate::telegram::MentionMetadata::Unavailable,
         }),
     }
 }

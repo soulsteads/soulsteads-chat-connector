@@ -163,6 +163,7 @@ enum Destination {
         message: i64,
         topic: Option<i64>,
         attachment: Option<crate::telegram::TelegramAttachment>,
+        mentions: crate::telegram::MentionMetadata,
     },
     #[cfg(feature = "slack")]
     Slack {

@@ -6,11 +6,14 @@ use std::time::{Duration, Instant};
 
 const MAX_READINESS_RESPONSE: usize = 32 * 1024;
 
+mod address;
 mod choices;
 mod commands;
 mod deferred;
 mod media;
 mod reactions;
+pub(crate) use address::MentionMetadata;
+pub use address::TelegramAddress;
 pub use choices::{
     TelegramChoice, TelegramChoiceCallback, TelegramInteractiveBatch, TelegramInteractiveEvent,
     TelegramPendingMenu,
@@ -179,15 +182,17 @@ impl Telegram {
             return Ok(None);
         }
         let attachment = TelegramAttachment::from_message(message);
-        let text = message["text"]
-            .as_str()
-            .filter(|s| !s.trim().is_empty())
-            .or_else(|| {
-                attachment
-                    .as_ref()
-                    .and_then(|_| message["caption"].as_str())
-            })
-            .unwrap_or_default();
+        let (text, entities) =
+            if let Some(text) = message["text"].as_str().filter(|s| !s.trim().is_empty()) {
+                (text, &message["entities"])
+            } else if let Some(caption) = attachment
+                .as_ref()
+                .and_then(|_| message["caption"].as_str())
+            {
+                (caption, &message["caption_entities"])
+            } else {
+                ("", &Value::Null)
+            };
         if text.trim().is_empty() && attachment.is_none() {
             return Ok(None);
         }
@@ -226,6 +231,14 @@ impl Telegram {
                 message: msg,
                 topic,
                 attachment,
+                // If a malformed payload supplies a blank text field alongside
+                // a nonblank caption, retain the historical raw caption but
+                // do not treat it as an address (Messaging selects text first).
+                mentions: if message["text"].as_str().is_some_and(|value| value != text) {
+                    MentionMetadata::Unavailable
+                } else {
+                    MentionMetadata::from_entities(text, entities)
+                },
             }),
         }))
     }
