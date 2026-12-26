@@ -43,6 +43,22 @@ and presentation depends on the provider.
 | Matrix | Unencrypted `m.image` and `m.file`; authenticated media requires a v1.11+ homeserver | Native image or file event in an unencrypted room, preserving the thread |
 | WhatsApp Business | Image and document events | PNG/JPEG or a supported document (TXT, PDF, Word, Excel, PowerPoint) as a quoted reply |
 
+### Slack migration notes
+
+The host supplies a bounded in-memory `Attachment` after deciding that the
+event and file are authorized. The connector obtains a file upload URL, sends
+only the bytes to Slack's HTTPS file origin without the bot token, and completes
+the upload for the bound conversation. `reply_with_attachment` creates or
+preserves the original thread; `reply_with_attachment_in_context` keeps a
+main-channel or direct-message event at top level and preserves an existing
+thread. A successful Slack receipt is a file ID, not a message timestamp.
+
+This is deliberately not an artifact reader or a batch import API. Existing
+Messaging integrations may accept more than one inbound text file or larger
+outbound artifacts; the connector's one-file, 2 MiB contract still applies.
+Keep those higher-level choices in the host until separately qualified. A
+failed or uncertain upload is not automatically retried.
+
 The personal WhatsApp experiment is not part of this API. Provider tests use
 account-free HTTP and WebSocket fixtures. They verify delivery requests and
 routing, not how official clients render each attachment.

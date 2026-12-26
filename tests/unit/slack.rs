@@ -420,6 +420,190 @@ async fn hosted_image_and_regular_file_roundtrip_in_original_thread() {
 }
 
 #[tokio::test]
+async fn attachment_upload_rejects_bad_tickets_and_stops_on_failed_steps() {
+    use axum::{
+        Router,
+        body::Bytes,
+        http::{HeaderMap, StatusCode, Uri},
+        response::IntoResponse,
+    };
+
+    let valid_ticket = json!({
+        "ok": true, "upload_url": "https://files.slack.com/upload/v1/fixture",
+        "file_id": "F40"
+    });
+    let valid_completion = json!({"ok": true, "files": [{"id": "F40"}]});
+    let mut cases = Vec::new();
+    for url in [
+        "http://files.slack.com/upload/v1/fixture",
+        "https://example.invalid/upload/v1/fixture",
+        "https://files.slack.com/files-pri/fixture",
+    ] {
+        let mut ticket = valid_ticket.clone();
+        ticket["upload_url"] = json!(url);
+        cases.push((ticket, 200, valid_completion.clone(), Error::Payload, 1));
+    }
+    for key in ["file_id", "upload_url", "ok"] {
+        let mut ticket = valid_ticket.clone();
+        ticket.as_object_mut().unwrap().remove(key);
+        cases.push((ticket, 200, valid_completion.clone(), Error::Payload, 1));
+    }
+    cases.push((
+        valid_ticket.clone(),
+        302,
+        valid_completion.clone(),
+        Error::Rejected(302),
+        2,
+    ));
+    cases.push((
+        valid_ticket.clone(),
+        500,
+        valid_completion.clone(),
+        Error::Rejected(500),
+        2,
+    ));
+    for completion in [
+        json!({"ok":true,"files":[]}),
+        json!({"ok":true,"files":[{"id":"F41"}]}),
+        json!({"ok":false,"error":"fixture-private-response"}),
+    ] {
+        let expected = if completion["ok"] == true {
+            Error::Payload
+        } else {
+            Error::ProviderRejected
+        };
+        cases.push((valid_ticket.clone(), 200, completion, expected, 3));
+    }
+
+    for (ticket, upload_status, completion, expected, count) in cases {
+        let mut bot = Slack::new("xoxb-fixture", "test-signing-key", "T10", "A20").unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        bot.origin = format!("http://{}", listener.local_addr().unwrap());
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        let router = Router::new().fallback(move |uri: Uri, headers: HeaderMap, body: Bytes| {
+            let tx = tx.clone();
+            let ticket = ticket.clone();
+            let completion = completion.clone();
+            async move {
+                let path = uri.path().to_owned();
+                tx.send((path.clone(), headers, body)).unwrap();
+                match path.as_str() {
+                    "/api/files.getUploadURLExternal" => {
+                        (StatusCode::OK, ticket.to_string()).into_response()
+                    }
+                    "/upload/v1/fixture" => (
+                        StatusCode::from_u16(upload_status).unwrap(),
+                        [("location", "/unexpected"), ("content-type", "text/plain")],
+                        "fixture-private-response",
+                    )
+                        .into_response(),
+                    "/api/files.completeUploadExternal" => {
+                        (StatusCode::OK, completion.to_string()).into_response()
+                    }
+                    _ => (StatusCode::BAD_REQUEST, "unexpected request").into_response(),
+                }
+            }
+        });
+        let server = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+        let Ingress::Message(message) = event(&bot, fixture()).unwrap() else {
+            panic!("fixture message was not admitted");
+        };
+        let file = Attachment::new("notes.txt", b"synthetic contents".to_vec()).unwrap();
+        let err = bot
+            .reply_with_attachment(&message, "", &file)
+            .await
+            .unwrap_err();
+        assert_eq!(err, expected);
+        let rendered = format!("{err:?} / {err}");
+        for private in [
+            "xoxb-fixture",
+            "fixture-private-response",
+            "synthetic contents",
+            "/upload/v1/fixture",
+        ] {
+            assert!(!rendered.contains(private));
+        }
+
+        let paths = [
+            "/api/files.getUploadURLExternal",
+            "/upload/v1/fixture",
+            "/api/files.completeUploadExternal",
+        ];
+        for (index, path) in paths[..count].iter().enumerate() {
+            let (observed, headers, body) = rx.try_recv().expect("expected request");
+            assert_eq!(observed, *path);
+            if index == 1 {
+                assert!(!headers.contains_key("authorization"));
+                assert_eq!(headers["content-type"], "application/octet-stream");
+                assert_eq!(body.as_ref(), file.bytes());
+            } else {
+                assert_eq!(headers["authorization"], "Bearer xoxb-fixture");
+            }
+        }
+        assert!(
+            rx.try_recv().is_err(),
+            "no retry, redirect or extra completion"
+        );
+        server.abort();
+    }
+}
+
+#[tokio::test]
+async fn attachment_upload_validates_bound_installation_and_file_before_network() {
+    use axum::{Router, http::StatusCode};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let origin = format!("http://{}", listener.local_addr().unwrap());
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    let router = Router::new().fallback(move || {
+        let tx = tx.clone();
+        async move {
+            tx.send(()).unwrap();
+            StatusCode::BAD_REQUEST
+        }
+    });
+    let server = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    let mut bot = Slack::new("xoxb-fixture", "test-signing-key", "T10", "A20").unwrap();
+    bot.origin = origin.clone();
+    let Ingress::Message(message) = event(&bot, fixture()).unwrap() else {
+        panic!("fixture message was not admitted");
+    };
+    let file = Attachment::new("fixture.txt", vec![0; 1]).unwrap();
+    for (team, app) in [("T11", "A20"), ("T10", "A21")] {
+        let mut wrong = Slack::new("xoxb-other", "test-signing-key", team, app).unwrap();
+        wrong.origin = origin.clone();
+        assert_eq!(
+            wrong.reply_with_attachment(&message, "", &file).await,
+            Err(Error::WrongDestination)
+        );
+        assert_eq!(
+            wrong
+                .reply_with_attachment_in_context(&message, "", &file)
+                .await,
+            Err(Error::WrongDestination)
+        );
+    }
+    assert_eq!(
+        bot.reply_with_attachment(&message, &"x".repeat(3001), &file)
+            .await,
+        Err(Error::TextLimit)
+    );
+    assert!(Attachment::new("fixture.txt", vec![0; MAX_ATTACHMENT_BYTES]).is_ok());
+    assert!(matches!(
+        Attachment::new("fixture.txt", vec![0; MAX_ATTACHMENT_BYTES + 1]),
+        Err(Error::AttachmentLimit)
+    ));
+    assert!(matches!(
+        Attachment::new("not/a/basename.txt", vec![0]),
+        Err(Error::AttachmentLimit)
+    ));
+    assert!(
+        rx.try_recv().is_err(),
+        "no upload initiated before admission"
+    );
+    server.abort();
+}
+
+#[tokio::test]
 async fn explicit_context_posts_in_the_main_channel_without_creating_a_thread() {
     let (url, calls) = server(vec![(
         200,
