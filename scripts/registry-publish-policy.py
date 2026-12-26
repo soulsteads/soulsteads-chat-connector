@@ -23,6 +23,7 @@ REPO_ID = 1500199827
 WORKFLOW_ID = 461904646  # Native SDK release in this repository.
 VERSION = "0.2.1"  # First publish only; later releases use a separate trusted publisher.
 ENVIRONMENT = "crates-io-first-publish"
+SECRET_NAME = "CHAT_CONNECTOR_FIRST_PUBLISH_TOKEN"
 NATIVE_WORKFLOW = ".github/workflows/release.yml"
 PUBLISH_WORKFLOW = ".github/workflows/publish-crate.yml"
 CRATE = f"{PRODUCT}-{VERSION}.crate"
@@ -84,7 +85,8 @@ def validate_environment(environment, policies):
             and all(r.get("type") in ("User", "Team") and type((r.get("reviewer") or {}).get("id")) is int
                     and r["reviewer"]["id"] > 0 for r in rule[0]["reviewers"]),
             "Require a configured reviewer other than the initiator.")
-    require(environment.get("can_admins_bypass") is not True, "Administrator bypass must be disabled.")
+    require(environment.get("can_admins_bypass") is False,
+            "The environment API must explicitly confirm administrator bypass is disabled.")
     policy = environment.get("deployment_branch_policy") or {}
     require(policy.get("protected_branches") is False and policy.get("custom_branch_policies") is True,
             "Publishing requires selected branch policies, not all protected branches.")
@@ -92,6 +94,47 @@ def validate_environment(environment, policies):
     require(policies.get("total_count") == 1 and len(entries) == 1
             and entries[0].get("name") == "main" and entries[0].get("type") == "branch",
             "The publishing environment must permit only the main branch, never tags.")
+
+
+def secret_names(pages):
+    """Require a successful, complete metadata listing; never inspect or print values."""
+    require(isinstance(pages, list) and bool(pages) and all(isinstance(page, dict) for page in pages),
+            "Secret name metadata listing is missing.")
+    total = pages[0].get("total_count")
+    require(type(total) is int and total >= 0, "Secret name metadata count is missing.")
+    names = []
+    for page in pages:
+        require(page.get("total_count") == total and isinstance(page.get("secrets"), list),
+                "Incomplete secret name metadata listing.")
+        for metadata in page["secrets"]:
+            require(isinstance(metadata, dict), "Secret name metadata is invalid.")
+            name = metadata.get("name")
+            require(isinstance(name, str) and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name),
+                    "Secret name metadata is invalid.")
+            names.append(name.upper())
+    require(len(names) == total and len(set(names)) == total,
+            "Secret name metadata listing is incomplete or ambiguous.")
+    return set(names)
+
+
+def validate_user_owned_repository(repository):
+    require(isinstance(repository, dict), "Exact public repository metadata is missing.")
+    owner = repository.get("owner") or {}
+    require(isinstance(owner, dict), "Repository ownership metadata is missing.")
+    # This repository is directly user-owned; organization secrets cannot apply.
+    # A future transfer or ambiguous ownership requires a separate reviewed policy.
+    require(repository.get("id") == REPO_ID and repository.get("full_name") == REPO
+            and repository.get("private") is False and repository.get("fork") is False
+            and owner.get("login") == REPO.split("/", 1)[0] and owner.get("type") == "User",
+            "Cannot establish exact public user-owned repository and absence of organization secret scope.")
+
+
+def validate_secret_scope(repository, environment_pages, repository_pages):
+    validate_user_owned_repository(repository)
+    require(SECRET_NAME in secret_names(environment_pages),
+            "The dedicated environment secret name is not verified.")
+    require(SECRET_NAME not in secret_names(repository_pages),
+            "A same-name repository secret could fall back into the protected job.")
 
 
 def native_artifact(request, run, artifacts):
@@ -197,6 +240,26 @@ def check_environment():
     validate_environment(gh_json(endpoint), gh_json(endpoint + "/deployment-branch-policies?per_page=100"))
 
 
+def gh_metadata_pages(endpoint):
+    try:
+        return json.loads(subprocess.check_output(
+            ["gh", "api", "--method", "GET", "--paginate", "--slurp", endpoint],
+            stderr=subprocess.DEVNULL, timeout=30))
+    except (subprocess.SubprocessError, json.JSONDecodeError, OSError):
+        raise ValueError("Cannot verify complete secret-name metadata with the current read-only credential; use the local maintainer handoff.") from None
+
+
+def check_secret_scope():
+    repository = gh_json(f"repos/{REPO}")
+    validate_user_owned_repository(repository)
+    endpoint = f"repos/{REPO}/environments/{ENVIRONMENT}/secrets?per_page=100"
+    # Successful complete metadata lists only. A 403/404 or unknown permission
+    # is NOT evidence of absence. Do not print any returned names or values.
+    validate_secret_scope(repository, gh_metadata_pages(endpoint),
+                          gh_metadata_pages(f"repos/{REPO}/actions/secrets?per_page=100"))
+    print("Verified dedicated environment secret scope and absence of a repository or organization fallback.")
+
+
 def public_request(url):
     return Request(url, headers={"User-Agent": "soulsteads-chat-connector-release/0.2.1"})
 
@@ -212,7 +275,6 @@ def check_unpublished():
 
 def qualify(request):
     check_context(request)
-    check_environment()
     check_unpublished()
     endpoint = f"repos/{REPO}/actions/runs/{request.run_id}"
     run = gh_json(endpoint)
@@ -258,6 +320,8 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("qualify")
     commands.add_parser("check-protected")
+    commands.add_parser("check-secret-scope")
+    commands.add_parser("check-unpublished")
     check = commands.add_parser("check-package")
     check.add_argument("crate", type=Path)
     commands.add_parser("verify-registry")
@@ -270,7 +334,13 @@ def main():
         elif args.command == "check-protected":
             check_context(request_from(os.environ))
             check_environment()
+            check_secret_scope()
             check_unpublished()
+        elif args.command == "check-secret-scope":
+            check_secret_scope()
+        elif args.command == "check-unpublished":
+            check_unpublished()
+            print("The crate name is not registered in the public registry or sparse index.")
         else:
             digest = os.environ.get("EXPECTED_CRATE_SHA256", "")
             if args.command == "check-package":

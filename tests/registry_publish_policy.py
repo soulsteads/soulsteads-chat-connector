@@ -36,6 +36,10 @@ ENVIRONMENT = {
     "deployment_branch_policy": {"protected_branches": False, "custom_branch_policies": True},
 }
 BRANCHES = {"total_count": 1, "branch_policies": [{"name": "main", "type": "branch"}]}
+REPOSITORY = {"id": P["REPO_ID"], "full_name": P["REPO"], "private": False, "fork": False,
+              "owner": {"login": "soulsteads", "type": "User"}}
+ENV_SECRETS = [{"total_count": 1, "secrets": [{"name": P["SECRET_NAME"]}]}]
+REPO_SECRETS = [{"total_count": 1, "secrets": [{"name": "OTHER_FIXTURE_SECRET"}]}]
 RUN = {"id": 12345, "run_attempt": 2, "workflow_id": P["WORKFLOW_ID"],
        "name": "Native SDK release", "path": P["NATIVE_WORKFLOW"] + "@main",
        "event": "workflow_dispatch", "head_branch": "main", "head_sha": SHA,
@@ -70,6 +74,10 @@ class PolicyTests(unittest.TestCase):
         P["validate_environment"](ENVIRONMENT, BRANCHES)
         for changed in [dict(ENVIRONMENT, name="other"), dict(ENVIRONMENT, protection_rules=[]),
                         dict(ENVIRONMENT, can_admins_bypass=True),
+                        dict(ENVIRONMENT, can_admins_bypass=None),
+                        dict(ENVIRONMENT, can_admins_bypass=0),
+                        dict(ENVIRONMENT, can_admins_bypass="false"),
+                        {k: v for k, v in ENVIRONMENT.items() if k != "can_admins_bypass"},
                         dict(ENVIRONMENT, deployment_branch_policy=None),
                         dict(ENVIRONMENT, protection_rules=[{"type": "required_reviewers",
                                                             "prevent_self_review": False,
@@ -87,6 +95,35 @@ class PolicyTests(unittest.TestCase):
                          {"total_count": 2, "branch_policies": BRANCHES["branch_policies"] * 2}]:
             with self.subTest(branches=branches), self.assertRaises(ValueError):
                 P["validate_environment"](ENVIRONMENT, branches)
+
+    def test_secret_scope_requires_complete_verified_name_metadata(self):
+        P["validate_secret_scope"](REPOSITORY, ENV_SECRETS, REPO_SECRETS)
+        P["validate_secret_scope"](REPOSITORY, ENV_SECRETS, [{"total_count": 0, "secrets": []}])
+        P["validate_secret_scope"](REPOSITORY, ENV_SECRETS, [
+            {"total_count": 2, "secrets": [{"name": "FIRST_FIXTURE"}]},
+            {"total_count": 2, "secrets": [{"name": "SECOND_FIXTURE"}]},
+        ])
+        for repo in [dict(REPOSITORY, id=42), dict(REPOSITORY, private=True), dict(REPOSITORY, fork=True),
+                     dict(REPOSITORY, owner={"login": "soulsteads", "type": "Organization"}),
+                     dict(REPOSITORY, owner={"login": "soulsteads"}), dict(REPOSITORY, owner=None)]:
+            with self.subTest(repo=repo), self.assertRaises(ValueError):
+                P["validate_secret_scope"](repo, ENV_SECRETS, REPO_SECRETS)
+        for env_pages, repo_pages in [
+            ([{"total_count": 0, "secrets": []}], REPO_SECRETS),
+            ([], REPO_SECRETS),
+            (ENV_SECRETS, []),
+            (ENV_SECRETS, [{"message": "Resource not accessible by integration"}]),
+            (ENV_SECRETS, [{"total_count": 2, "secrets": [{"name": "SOME_FIXTURE"}]}]),
+            (ENV_SECRETS, [{"total_count": 1, "secrets": [{"name": P["SECRET_NAME"]}]}]),
+            (ENV_SECRETS, [{"total_count": 2, "secrets": [{"name": "OTHER"}]},
+                           {"total_count": 2, "secrets": [{"name": P["SECRET_NAME"].lower()}]}]),
+            (ENV_SECRETS, [{"total_count": 2, "secrets": [{"name": "OTHER"}]},
+                           {"total_count": 2, "secrets": [{"name": "OTHER"}]}]),
+            (ENV_SECRETS, [{"total_count": 1, "secrets": [{}]}]),
+            (ENV_SECRETS, [{"total_count": 1, "secrets": [None]}]),
+        ]:
+            with self.subTest(env_pages=env_pages, repo_pages=repo_pages), self.assertRaises(ValueError):
+                P["validate_secret_scope"](REPOSITORY, env_pages, repo_pages)
 
     def test_native_run_and_artifact_must_be_exact(self):
         artifacts = {"total_count": 1, "artifacts": [ARTIFACT]}
@@ -168,6 +205,8 @@ class PolicyTests(unittest.TestCase):
         self.assertNotIn("  release:", workflow)
         self.assertEqual(workflow.count("${{ secrets.CHAT_CONNECTOR_FIRST_PUBLISH_TOKEN }}"), 1)
         self.assertIn("environment: crates-io-first-publish", workflow)
+        self.assertIn("needs: [qualify, credential_scope]", workflow)
+        self.assertIn("needs.credential_scope.result == 'success'", workflow)
         self.assertIn("cargo publish --dry-run --locked --all-features --registry crates-io", workflow)
         self.assertIn("cargo publish --locked --all-features --no-verify --registry crates-io", workflow)
         self.assertNotIn("id-token: write", workflow)
