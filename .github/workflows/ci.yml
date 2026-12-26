@@ -10,6 +10,11 @@ permissions:
 
 jobs:
   rust:
+    # Native protobuf/SQLite SDK builds need bounded compiler memory.
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+      CARGO_BUILD_JOBS: "2"
     strategy:
       matrix:
         os: [ubuntu-latest, macos-15]
@@ -52,6 +57,7 @@ jobs:
         if: runner.os == 'Linux'
         run: bash scripts/check-matrix-native-encryption-guard.sh
       - run: cargo test --locked --no-default-features --features whatsapp
+      - run: cargo test --locked --no-default-features --features whatsapp-linked-device
       - run: cargo test --locked --no-default-features --features web --all-targets
       - run: cargo package --locked --all-features
       - name: Verify the packaged crate in a separate Rust app

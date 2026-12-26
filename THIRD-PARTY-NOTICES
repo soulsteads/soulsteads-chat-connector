@@ -6,9 +6,9 @@ fixtures with their build/test dependencies on Linux and macOS x86-64
 and ARM64. Pinned upstream sources supplement missing archive notices;
 AWS-LC supplemental material is included at the exact archive revisions.
 
-Cargo.toml SHA-256: 2520c94cb13366bb13b5d6f4b42727fb6e172ca25510c57065a9f0ac658c4669
-Cargo.lock SHA-256: 29b41098c987b5649a02c111208ebe83cb122db25dc7c73c047ee74818d3589b
-Distinct crates across the selected builds: 313
+Cargo.toml SHA-256: 3bc7abaeba0997b667e456843afb5fb30a0fd8c7fca22c384ff3e876e3c99e1d
+Cargo.lock SHA-256: 97707e4a5d94da128fb0ae321a2554ad98cf8903456c50e188726f68d6eae7fa
+Distinct crates across the selected builds: 386
 
 DEPENDENCY INDEX
 
@@ -92,6 +92,14 @@ assign-1.1.1
   Archive SHA-256: 5f093eed78becd229346bf859eec0aa4dd7ddde0757287b2b4107a1f09c80002
   LICENSE: text SHA-256 9847fcf2b29242ff8495ce5333298b8533e1875328df13b58f6a1af785108e82
 
+async-channel-2.5.0
+  Declared terms: Apache-2.0 OR MIT
+  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Locked source: https://static.crates.io/crates/async-channel/async-channel-2.5.0.crate
+  Archive SHA-256: 924ed96dd52d1b75e9c1a3e6275715fd320f5f9439fb5a4a11fa51f4221158d2
+  LICENSE-APACHE: text SHA-256 a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2
+  LICENSE-MIT: text SHA-256 23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3
+
 async-compression-0.4.55
   Declared terms: MIT OR Apache-2.0
   Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
@@ -99,6 +107,14 @@ async-compression-0.4.55
   Archive SHA-256: 3f5ec8acf5788853e6c93500e39eb1e2b92d86ea059aa070827f37eca6878f84
   LICENSE-APACHE: text SHA-256 a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2
   LICENSE-MIT: text SHA-256 88d1e3160df48926ad3310a8ec5699b502889565908f1be7e77cd21282c7a709
+
+async-lock-3.5.0
+  Declared terms: Apache-2.0 OR MIT
+  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Locked source: https://static.crates.io/crates/async-lock/async-lock-3.5.0.crate
+  Archive SHA-256: 0876700b0d007ad25d5508865a4259c3af9af6d296bf663a0d586d0bc3369f6f
+  LICENSE-APACHE: text SHA-256 a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2
+  LICENSE-MIT: text SHA-256 23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3
 
 async-stream-0.3.6
   Declared terms: MIT
@@ -171,14 +187,14 @@ aws-lc-sys-0.45.0
 
 axum-0.8.9
   Declared terms: MIT
-  Selections: x86_64-unknown-linux-gnu (web-fixtures), aarch64-unknown-linux-gnu (web-fixtures), x86_64-apple-darwin (web-fixtures), aarch64-apple-darwin (web-fixtures)
+  Selections: x86_64-unknown-linux-gnu (providers), x86_64-unknown-linux-gnu (web-fixtures), aarch64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (web-fixtures), x86_64-apple-darwin (providers), x86_64-apple-darwin (web-fixtures), aarch64-apple-darwin (providers), aarch64-apple-darwin (web-fixtures)
   Locked source: https://static.crates.io/crates/axum/axum-0.8.9.crate
   Archive SHA-256: 31b698c5f9a010f6573133b09e0de5408834d0c82f8d7475a89fc1867a71cd90
   LICENSE: text SHA-256 6a13bc24a100a6812f053879ec51b126b103af7cda6dbf48c4188722da44da9f
 
 axum-core-0.5.6
   Declared terms: MIT
-  Selections: x86_64-unknown-linux-gnu (web-fixtures), aarch64-unknown-linux-gnu (web-fixtures), x86_64-apple-darwin (web-fixtures), aarch64-apple-darwin (web-fixtures)
+  Selections: x86_64-unknown-linux-gnu (providers), x86_64-unknown-linux-gnu (web-fixtures), aarch64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (web-fixtures), x86_64-apple-darwin (providers), x86_64-apple-darwin (web-fixtures), aarch64-apple-darwin (providers), aarch64-apple-darwin (web-fixtures)
   Locked source: https://static.crates.io/crates/axum-core/axum-core-0.5.6.crate
   Archive SHA-256: 08c78f31d7b1291f7ee735c1c6780ccde7785daae9a9206026862dab7d8792d1
   LICENSE: text SHA-256 008c87afcd2e626eaf564093250bed06dd7efb5732113264bba3dda8f1c556a1
@@ -263,6 +279,50 @@ block-padding-0.4.2
   LICENSE-APACHE: text SHA-256 a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5
   LICENSE-MIT: text SHA-256 98181e7249d0c01737645ec982499ce99a0f07eb8f7d625b8840d799d10dbc01
 
+bon-3.11.0
+  Declared terms: MIT OR Apache-2.0
+  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Locked source: https://static.crates.io/crates/bon/bon-3.11.0.crate
+  Archive SHA-256: 7ed3b5bb051fa6dea4d3c76a53381fc77e0db320d30da832cdd1d5c1257b2206
+  LICENSE-APACHE: text SHA-256 62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a
+  LICENSE-MIT: text SHA-256 8f8dbb74f833dc8a2619fd1e86be60b06791c706e1be9e1b559ae715bbbc4551
+
+bon-macros-3.11.0
+  Declared terms: MIT OR Apache-2.0
+  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Locked source: https://static.crates.io/crates/bon-macros/bon-macros-3.11.0.crate
+  Archive SHA-256: 7b8a07831e6b0d9038b116b052b6534bfb96d7a2363c77dcb3a141368bec7b42
+  LICENSE-APACHE: text SHA-256 62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a
+  LICENSE-MIT: text SHA-256 8f8dbb74f833dc8a2619fd1e86be60b06791c706e1be9e1b559ae715bbbc4551
+
+buffa-0.9.2
+  Declared terms: Apache-2.0
+  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Locked source: https://static.crates.io/crates/buffa/buffa-0.9.2.crate
+  Archive SHA-256: a92f2f5df67a9d5ccfc65237bfc954c56328aee40a04a9b92381ecba370be246
+  LICENSE: text SHA-256 e26ae9475108d3b118fe27915d36e8c5ab72732a8bbba24787eb4f45492c3300
+
+buffa-build-0.9.2
+  Declared terms: Apache-2.0
+  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Locked source: https://static.crates.io/crates/buffa-build/buffa-build-0.9.2.crate
+  Archive SHA-256: eee6b6b4a8d23f1f98a043f188f4d9d2ef8bee43191f42e93ac577f3c3b0f334
+  LICENSE: text SHA-256 e26ae9475108d3b118fe27915d36e8c5ab72732a8bbba24787eb4f45492c3300
+
+buffa-codegen-0.9.2
+  Declared terms: Apache-2.0
+  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Locked source: https://static.crates.io/crates/buffa-codegen/buffa-codegen-0.9.2.crate
+  Archive SHA-256: bb4bea10ef85ea3d06a20412c67cb612527feb25f33367eab850139441fb5dd9
+  LICENSE: text SHA-256 e26ae9475108d3b118fe27915d36e8c5ab72732a8bbba24787eb4f45492c3300
+
+buffa-descriptor-0.9.2
+  Declared terms: Apache-2.0
+  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Locked source: https://static.crates.io/crates/buffa-descriptor/buffa-descriptor-0.9.2.crate
+  Archive SHA-256: 2b7dd79a6898e70dac8adae959c8ad2cae51ed96397935c91c996280cedcb55e
+  LICENSE: text SHA-256 e26ae9475108d3b118fe27915d36e8c5ab72732a8bbba24787eb4f45492c3300 (verified upstream: https://github.com/anthropics/buffa/blob/1f5d80e2c8d31c147742d8ec826a3219c4fcd4a7/LICENSE)
+
 bytemuck-1.25.2
   Declared terms: Zlib OR Apache-2.0 OR MIT
   Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
@@ -285,6 +345,13 @@ bytesize-2.9.0
   Locked source: https://static.crates.io/crates/bytesize/bytesize-2.9.0.crate
   Archive SHA-256: 91f31660ea130ce1816a0025f078cc9805aa40e6d4bf9e6f464effaea7c4c6fc
   LICENSE: text SHA-256 c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08
+
+castaway-0.2.4
+  Declared terms: MIT
+  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Locked source: https://static.crates.io/crates/castaway/castaway-0.2.4.crate
+  Archive SHA-256: dec551ab6e7578819132c713a93c022a05d60159dc86e7a7050223577484c55a
+  LICENSE: text SHA-256 f98e09091d5ae02b2f2ec1ead4f7f28c4c44d1cb98b078739ba67091637e170c
 
 cbc-0.2.1
   Declared terms: MIT OR Apache-2.0
@@ -357,6 +424,13 @@ cmov-0.5.4
   LICENSE-APACHE: text SHA-256 cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
   LICENSE-MIT: text SHA-256 70c9d40f1f9545c3f133b8a67206e89da850f6468eed072281bb3701514114a9
 
+compact_str-0.10.0
+  Declared terms: MIT
+  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Locked source: https://static.crates.io/crates/compact_str/compact_str-0.10.0.crate
+  Archive SHA-256: 79fcda08c33bb58b97008b2cdada6622500e949e060f5913361763121abd2416
+  LICENSE: text SHA-256 0d52feec79589df30138dad3800323fe5686b764b73347330a2dfef8ac83efe8
+
 compression-codecs-0.4.50
   Declared terms: MIT OR Apache-2.0
   Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
@@ -372,6 +446,14 @@ compression-core-0.4.34
   Archive SHA-256: 2ebdda89edc534bf8d5dd2857562633b6495557e5846552ade994b99ed13c36a
   LICENSE-APACHE: text SHA-256 a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2
   LICENSE-MIT: text SHA-256 88d1e3160df48926ad3310a8ec5699b502889565908f1be7e77cd21282c7a709
+
+concurrent-queue-2.5.0
+  Declared terms: Apache-2.0 OR MIT
+  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Locked source: https://static.crates.io/crates/concurrent-queue/concurrent-queue-2.5.0.crate
+  Archive SHA-256: 4ca0197aee26d1ae37445ee532fefce43251d24cc7c166799f4d46817f1d3973
+  LICENSE-APACHE: text SHA-256 a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2
+  LICENSE-MIT: text SHA-256 23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3
 
 const-oid-0.10.3
   Declared terms: Apache-2.0 OR MIT
@@ -415,7 +497,7 @@ core-foundation-sys-0.8.7
 
 core_detect-1.0.0
   Declared terms: MIT/Apache-2.0
-  Selections: x86_64-unknown-linux-gnu (web-fixtures), x86_64-apple-darwin (web-fixtures)
+  Selections: x86_64-unknown-linux-gnu (providers), x86_64-unknown-linux-gnu (web-fixtures), x86_64-apple-darwin (providers), x86_64-apple-darwin (web-fixtures)
   Locked source: https://static.crates.io/crates/core_detect/core_detect-1.0.0.crate
   Archive SHA-256: 7f8f80099a98041a3d1622845c271458a2d73e688351bf3cb999266764b81d48
   LICENSE-APACHE: text SHA-256 769f80b5bcb42ed0af4e4d2fd74e1ac9bf843cb80c5a29219d1ef3544428a6bb
@@ -453,6 +535,14 @@ crc32fast-1.5.6
   LICENSE-APACHE: text SHA-256 c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08
   LICENSE-MIT: text SHA-256 61d383b05b87d78f94d2937e2580cce47226d17823c0430fbcad09596537efcf
 
+crossbeam-utils-0.8.23
+  Declared terms: MIT OR Apache-2.0
+  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Locked source: https://static.crates.io/crates/crossbeam-utils/crossbeam-utils-0.8.23.crate
+  Archive SHA-256: a31eee39dddec8330830986fcd7625edb5a24ec90ea038215273bbc3adb08ac6
+  LICENSE-APACHE: text SHA-256 a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2
+  LICENSE-MIT: text SHA-256 5734ed989dfca1f625b40281ee9f4530f91b2411ec01cb748223e7eb87e201ab
+
 crypto-common-0.1.7
   Declared terms: MIT OR Apache-2.0
   Selections: x86_64-unknown-linux-gnu (providers), x86_64-unknown-linux-gnu (web-fixtures), aarch64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (web-fixtures), x86_64-apple-darwin (providers), x86_64-apple-darwin (web-fixtures), aarch64-apple-darwin (providers), aarch64-apple-darwin (web-fixtures)
@@ -468,6 +558,14 @@ crypto-common-0.2.2
   Archive SHA-256: ce6e4c961d6cd6c9a86db418387425e8bdeaf05b3c8bc1411e6dca4c252f1453
   LICENSE-APACHE: text SHA-256 a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5
   LICENSE-MIT: text SHA-256 d2e7ec5355c96eeade56b09187ceb48a6a30299da3ce7531a66d3d11405ab963
+
+ctr-0.10.1
+  Declared terms: MIT OR Apache-2.0
+  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Locked source: https://static.crates.io/crates/ctr/ctr-0.10.1.crate
+  Archive SHA-256: baaca1c4b237092596f64d571e9db6ce4109c4ef9742e27590f1709594461f21
+  LICENSE-APACHE: text SHA-256 a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5
+  LICENSE-MIT: text SHA-256 63af4bea227c94d021e99427f6ca3a4b8efddadcca93ab6130f708cf6138cf68
 
 ctutils-0.4.9
   Declared terms: Apache-2.0 OR MIT
@@ -492,9 +590,51 @@ curve25519-dalek-derive-0.1.1
   LICENSE-APACHE: text SHA-256 a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2
   LICENSE-MIT: text SHA-256 23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3
 
-data-encoding-2.11.1
+darling-0.21.3
   Declared terms: MIT
   Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Locked source: https://static.crates.io/crates/darling/darling-0.21.3.crate
+  Archive SHA-256: 9cdf337090841a411e2a7f3deb9187445851f91b309c0c0a29e05f74a00a48c0
+  LICENSE: text SHA-256 8ea93490d74a5a1b1af3ff71d786271b3f1e5f0bea79ac16e02ec533cef040d6
+
+darling-0.24.1
+  Declared terms: MIT
+  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Locked source: https://static.crates.io/crates/darling/darling-0.24.1.crate
+  Archive SHA-256: ed17f5901b6630b993ca003def43f2f8ef4014fc13b047b57aad617ff32bc2ec
+  LICENSE: text SHA-256 8ea93490d74a5a1b1af3ff71d786271b3f1e5f0bea79ac16e02ec533cef040d6
+
+darling_core-0.21.3
+  Declared terms: MIT
+  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Locked source: https://static.crates.io/crates/darling_core/darling_core-0.21.3.crate
+  Archive SHA-256: 1247195ecd7e3c85f83c8d2a366e4210d588e802133e1e355180a9870b517ea4
+  LICENSE: text SHA-256 8ea93490d74a5a1b1af3ff71d786271b3f1e5f0bea79ac16e02ec533cef040d6
+
+darling_core-0.24.1
+  Declared terms: MIT
+  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Locked source: https://static.crates.io/crates/darling_core/darling_core-0.24.1.crate
+  Archive SHA-256: 6837e2cf7485aaae18f86181d2f0e9a7ed297a025e220aeabf63fdebd3a2ddff
+  LICENSE: text SHA-256 8ea93490d74a5a1b1af3ff71d786271b3f1e5f0bea79ac16e02ec533cef040d6
+
+darling_macro-0.21.3
+  Declared terms: MIT
+  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Locked source: https://static.crates.io/crates/darling_macro/darling_macro-0.21.3.crate
+  Archive SHA-256: d38308df82d1080de0afee5d069fa14b0326a88c14f15c5ccda35b4a6c414c81
+  LICENSE: text SHA-256 8ea93490d74a5a1b1af3ff71d786271b3f1e5f0bea79ac16e02ec533cef040d6
+
+darling_macro-0.24.1
+  Declared terms: MIT
+  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Locked source: https://static.crates.io/crates/darling_macro/darling_macro-0.24.1.crate
+  Archive SHA-256: 2ac7135c3ef02b2f7833bbeb1be5ba7f966dcde8a87c6b87f65a778d71a02785
+  LICENSE: text SHA-256 8ea93490d74a5a1b1af3ff71d786271b3f1e5f0bea79ac16e02ec533cef040d6
+
+data-encoding-2.11.1
+  Declared terms: MIT
+  Selections: x86_64-unknown-linux-gnu (providers), x86_64-unknown-linux-gnu (web-fixtures), aarch64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (web-fixtures), x86_64-apple-darwin (providers), x86_64-apple-darwin (web-fixtures), aarch64-apple-darwin (providers), aarch64-apple-darwin (web-fixtures)
   Locked source: https://static.crates.io/crates/data-encoding/data-encoding-2.11.1.crate
   Archive SHA-256: 4583a4551df46e2792f82ceeac45e850d2e2d5debba0b91f102385cda5b11f06
   LICENSE: text SHA-256 b68ad1a3367b825447089e1f8d6829b97f47a89eb78d2f4ebaef4672f5606186
@@ -547,6 +687,38 @@ deranged-0.5.9
   LICENSE-Apache: text SHA-256 edd65bdd88957a205c47d53fa499eed8865a70320f0f03f6391668cb304ea376
   LICENSE-MIT: text SHA-256 231c837c45eb53f108fb48929e488965bc4fcc14e9ea21d35f50e6b99d98685b
 
+diesel-2.3.13
+  Declared terms: MIT OR Apache-2.0
+  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Locked source: https://static.crates.io/crates/diesel/diesel-2.3.13.crate
+  Archive SHA-256: e3b934ddbdcb2abb9f9fc9c30bd47bcc5618b615eea1d334cda5fdf8ff9b072a
+  LICENSE-APACHE: text SHA-256 d548bb26eee0834237e749540368a9cbbd19174fd59b0b119f1daaecb912057d
+  LICENSE-MIT: text SHA-256 05f6aab1f9adf1e248e11a2734f9554d1220fa18f31773eb60e61cc7a283d99a
+
+diesel_derives-2.3.10
+  Declared terms: MIT OR Apache-2.0
+  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Locked source: https://static.crates.io/crates/diesel_derives/diesel_derives-2.3.10.crate
+  Archive SHA-256: ecbd51fb6c020672543641167efa4e6417ff7ad76849ed556ace3595e72de03a
+  LICENSE-APACHE: text SHA-256 d548bb26eee0834237e749540368a9cbbd19174fd59b0b119f1daaecb912057d
+  LICENSE-MIT: text SHA-256 05f6aab1f9adf1e248e11a2734f9554d1220fa18f31773eb60e61cc7a283d99a
+
+diesel_migrations-2.3.2
+  Declared terms: MIT OR Apache-2.0
+  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Locked source: https://static.crates.io/crates/diesel_migrations/diesel_migrations-2.3.2.crate
+  Archive SHA-256: 28d0f4a98124ba6d4ca75da535f65984badec16a003b6e2f94a01e31a79490b8
+  LICENSE-APACHE: text SHA-256 d548bb26eee0834237e749540368a9cbbd19174fd59b0b119f1daaecb912057d
+  LICENSE-MIT: text SHA-256 05f6aab1f9adf1e248e11a2734f9554d1220fa18f31773eb60e61cc7a283d99a
+
+diesel_table_macro_syntax-0.3.0
+  Declared terms: MIT OR Apache-2.0
+  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Locked source: https://static.crates.io/crates/diesel_table_macro_syntax/diesel_table_macro_syntax-0.3.0.crate
+  Archive SHA-256: fe2444076b48641147115697648dc743c2c00b61adade0f01ce67133c7babe8c
+  LICENSE-APACHE: text SHA-256 d548bb26eee0834237e749540368a9cbbd19174fd59b0b119f1daaecb912057d
+  LICENSE-MIT: text SHA-256 05f6aab1f9adf1e248e11a2734f9554d1220fa18f31773eb60e61cc7a283d99a
+
 digest-0.10.7
   Declared terms: MIT OR Apache-2.0
   Selections: x86_64-unknown-linux-gnu (providers), x86_64-unknown-linux-gnu (web-fixtures), aarch64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (web-fixtures), x86_64-apple-darwin (providers), x86_64-apple-darwin (web-fixtures), aarch64-apple-darwin (providers), aarch64-apple-darwin (web-fixtures)
@@ -570,6 +742,22 @@ displaydoc-0.2.7
   Archive SHA-256: c6232dd377dcc64799954cbd3a9bb882e9cdc1308ccd87b1c098f1fb2eaf82a8
   LICENSE-APACHE: text SHA-256 a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2
   LICENSE-MIT: text SHA-256 23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3
+
+downcast-rs-2.0.2
+  Declared terms: MIT OR Apache-2.0
+  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Locked source: https://static.crates.io/crates/downcast-rs/downcast-rs-2.0.2.crate
+  Archive SHA-256: 117240f60069e65410b3ae1bb213295bd828f707b5bec6596a1afc8793ce0cbc
+  LICENSE-APACHE: text SHA-256 8173d5c29b4f956d532781d2b86e4e30f83e6b7878dce18c919451d6ba707c90
+  LICENSE-MIT: text SHA-256 fb252fecf98d9af8f1d9201c5860319a514f5a8a24700dc84fc6ea287a7a4958
+
+dsl_auto_type-0.2.0
+  Declared terms: MIT OR Apache-2.0
+  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Locked source: https://static.crates.io/crates/dsl_auto_type/dsl_auto_type-0.2.0.crate
+  Archive SHA-256: dd122633e4bef06db27737f21d3738fb89c8f6d5360d6d9d7635dda142a7757e
+  LICENSE-APACHE: text SHA-256 d548bb26eee0834237e749540368a9cbbd19174fd59b0b119f1daaecb912057d
+  LICENSE-MIT: text SHA-256 05f6aab1f9adf1e248e11a2734f9554d1220fa18f31773eb60e61cc7a283d99a
 
 dunce-1.0.5
   Declared terms: CC0-1.0 OR MIT-0 OR Apache-2.0
@@ -603,7 +791,7 @@ either-1.19.0
 
 encoding_rs-0.8.44
   Declared terms: (Apache-2.0 OR MIT) AND BSD-3-Clause
-  Selections: x86_64-unknown-linux-gnu (web-fixtures), aarch64-unknown-linux-gnu (web-fixtures), x86_64-apple-darwin (web-fixtures), aarch64-apple-darwin (web-fixtures)
+  Selections: x86_64-unknown-linux-gnu (providers), x86_64-unknown-linux-gnu (web-fixtures), aarch64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (web-fixtures), x86_64-apple-darwin (providers), x86_64-apple-darwin (web-fixtures), aarch64-apple-darwin (providers), aarch64-apple-darwin (web-fixtures)
   Locked source: https://static.crates.io/crates/encoding_rs/encoding_rs-0.8.44.crate
   Archive SHA-256: 89253175e704ab869b04f9db224d38630e0211a53841a79181deae0889e169f5
   COPYRIGHT: text SHA-256 11789f45bb180841cd362a5eee6789c68ddb573a11105e30768c308a6add0190
@@ -632,6 +820,14 @@ event-listener-5.4.2
   Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
   Locked source: https://static.crates.io/crates/event-listener/event-listener-5.4.2.crate
   Archive SHA-256: 5a23add41df1562121a9393cb065eab5146a1242410f23a644851e90cfd669d2
+  LICENSE-APACHE: text SHA-256 a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2
+  LICENSE-MIT: text SHA-256 23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3
+
+event-listener-strategy-0.5.4
+  Declared terms: Apache-2.0 OR MIT
+  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Locked source: https://static.crates.io/crates/event-listener-strategy/event-listener-strategy-0.5.4.crate
+  Archive SHA-256: 8be9f3dfaaffdae2972880079a491a1a8bb7cbed0b8dd7a347f668b4150a3b93
   LICENSE-APACHE: text SHA-256 a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2
   LICENSE-MIT: text SHA-256 23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3
 
@@ -699,6 +895,13 @@ fnv-1.0.7
   LICENSE-APACHE: text SHA-256 a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2
   LICENSE-MIT: text SHA-256 65fdb6c76cd61612070c066eec9ecdb30ee74fb27859d0d9af58b9f499fd0c3e
 
+foldhash-0.1.5
+  Declared terms: Zlib
+  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Locked source: https://static.crates.io/crates/foldhash/foldhash-0.1.5.crate
+  Archive SHA-256: d9c4f5dac5e15c24eb999c26181a6ca40b39fe946cbe4c263c7209467bc83af2
+  LICENSE: text SHA-256 b1181a40b2a7b25cf66fd01481713bc1005df082c53ef73e851e55071b102744
+
 foldhash-0.2.0
   Declared terms: Zlib
   Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
@@ -721,6 +924,14 @@ fs_extra-1.3.0
   Archive SHA-256: 42703706b716c37f96a77aea830392ad231f44c9e9a67872fa5548707e11b11c
   LICENSE: text SHA-256 251ea8ccb1205ce5fa847d6e264d6b6753af62de2cecf2fd9abc0eb02c7c83fc
 
+futures-0.3.34
+  Declared terms: MIT OR Apache-2.0
+  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Locked source: https://static.crates.io/crates/futures/futures-0.3.34.crate
+  Archive SHA-256: 9a31d2a3fbaaeb2af2368bbdd904aa8e812d3c04a1ee10d3171f52d556e5d0a3
+  LICENSE-APACHE: text SHA-256 275c491d6d1160553c32fd6127061d7f9606c3ea25abfad6ca3f6ed088785427
+  LICENSE-MIT: text SHA-256 6652c868f35dfe5e8ef636810a4e576b9d663f3a17fb0f5613ad73583e1b88fd
+
 futures-channel-0.3.34
   Declared terms: MIT OR Apache-2.0
   Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
@@ -737,6 +948,14 @@ futures-core-0.3.34
   LICENSE-APACHE: text SHA-256 275c491d6d1160553c32fd6127061d7f9606c3ea25abfad6ca3f6ed088785427
   LICENSE-MIT: text SHA-256 6652c868f35dfe5e8ef636810a4e576b9d663f3a17fb0f5613ad73583e1b88fd
 
+futures-io-0.3.34
+  Declared terms: MIT OR Apache-2.0
+  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Locked source: https://static.crates.io/crates/futures-io/futures-io-0.3.34.crate
+  Archive SHA-256: 53c0fa8157de1303bfffdaa1cc2a673bfffb60102f76b0ef4441659124373fed
+  LICENSE-APACHE: text SHA-256 275c491d6d1160553c32fd6127061d7f9606c3ea25abfad6ca3f6ed088785427
+  LICENSE-MIT: text SHA-256 6652c868f35dfe5e8ef636810a4e576b9d663f3a17fb0f5613ad73583e1b88fd
+
 futures-macro-0.3.34
   Declared terms: MIT OR Apache-2.0
   Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
@@ -747,7 +966,7 @@ futures-macro-0.3.34
 
 futures-sink-0.3.34
   Declared terms: MIT OR Apache-2.0
-  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Selections: x86_64-unknown-linux-gnu (providers), x86_64-unknown-linux-gnu (web-fixtures), aarch64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (web-fixtures), x86_64-apple-darwin (providers), x86_64-apple-darwin (web-fixtures), aarch64-apple-darwin (providers), aarch64-apple-darwin (web-fixtures)
   Locked source: https://static.crates.io/crates/futures-sink/futures-sink-0.3.34.crate
   Archive SHA-256: 1944426bf7d03f1d14f708785e4b33efd750b36d48a157b836b3efc15ede8e1d
   LICENSE-APACHE: text SHA-256 275c491d6d1160553c32fd6127061d7f9606c3ea25abfad6ca3f6ed088785427
@@ -800,6 +1019,14 @@ getrandom-0.4.4
   LICENSE-APACHE: text SHA-256 aaff376532ea30a0cd5330b9502ad4a4c8bf769c539c87ffe78819d188a18ebf
   LICENSE-MIT: text SHA-256 523a42c25d245dde9c015f882cec7f4555aad883382a6cf19b4b7d9b2cd5419b
 
+ghash-0.6.0
+  Declared terms: Apache-2.0 OR MIT
+  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Locked source: https://static.crates.io/crates/ghash/ghash-0.6.0.crate
+  Archive SHA-256: 2eecf2d5dc9b66b732b97707a0210906b1d30523eb773193ab777c0c84b3e8d5
+  LICENSE-APACHE: text SHA-256 a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5
+  LICENSE-MIT: text SHA-256 b8c6939380a400f53e11923d50fcc4dd2fa1ba8339fd9d04cda38a0251b6c9b0
+
 growable-bloom-filter-2.1.1
   Declared terms: MIT
   Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
@@ -813,6 +1040,14 @@ h2-0.4.21
   Locked source: https://static.crates.io/crates/h2/h2-0.4.21.crate
   Archive SHA-256: b634322c4924093fe6a6e05ecbe5717cd3c6014934455f4ae8e5cf14ba3264a8
   LICENSE: text SHA-256 b21623012e6c453d944b0342c515b631cfcbf30704c2621b291526b69c10724d
+
+hashbrown-0.15.5
+  Declared terms: MIT OR Apache-2.0
+  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Locked source: https://static.crates.io/crates/hashbrown/hashbrown-0.15.5.crate
+  Archive SHA-256: 9229cfe53dfd69f0609a49f65461bd93001ea1ef889cd5529dd176593f5338a1
+  LICENSE-APACHE: text SHA-256 a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2
+  LICENSE-MIT: text SHA-256 ff8f68cb076caf8cefe7a6430d4ac086ce6af2ca8ce2c4e5a2004d4552ef52a2
 
 hashbrown-0.17.2
   Declared terms: MIT OR Apache-2.0
@@ -829,6 +1064,14 @@ hashlink-0.12.3
   Archive SHA-256: 8fe4badf6aa94b0c8888a01da97c6c5b5757556ca683880f3bc77ff3ca3d2aae
   LICENSE-APACHE: text SHA-256 c144680885b29e4719e2a51f0aab5439a1e02d980692b5aaf086cae12727f28b
   LICENSE-MIT: text SHA-256 e915669a595b11a200873df8286561881b0e04932f6412a585db6297ba0bc97c
+
+heck-0.5.0
+  Declared terms: MIT OR Apache-2.0
+  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Locked source: https://static.crates.io/crates/heck/heck-0.5.0.crate
+  Archive SHA-256: 2304e00983f87ffb38b55b444b5e3b60a884b5d30c0fca7d82fe33449bbe55ea
+  LICENSE-APACHE: text SHA-256 a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2
+  LICENSE-MIT: text SHA-256 7b63ecd5f1902af1b63729947373683c32745c16a10e8e6292e2e2dcd7e90ae0
 
 hex-0.4.3
   Declared terms: MIT OR Apache-2.0
@@ -902,7 +1145,7 @@ httparse-1.10.1
 
 httpdate-1.0.4
   Declared terms: MIT OR Apache-2.0
-  Selections: x86_64-unknown-linux-gnu (web-fixtures), aarch64-unknown-linux-gnu (web-fixtures), x86_64-apple-darwin (web-fixtures), aarch64-apple-darwin (web-fixtures)
+  Selections: x86_64-unknown-linux-gnu (providers), x86_64-unknown-linux-gnu (web-fixtures), aarch64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (web-fixtures), x86_64-apple-darwin (providers), x86_64-apple-darwin (web-fixtures), aarch64-apple-darwin (providers), aarch64-apple-darwin (web-fixtures)
   Locked source: https://static.crates.io/crates/httpdate/httpdate-1.0.4.crate
   Archive SHA-256: 62d75c6c4b2ce8385bdbe2bd2355b3df6a50f75d42b18d460d05c6e094c025b3
   LICENSE-APACHE: text SHA-256 4d10fe5f3aa176b05b229a248866bad70b834c173f1252a814ff4748d8a13837
@@ -995,6 +1238,13 @@ icu_provider-2.4.0
   Locked source: https://static.crates.io/crates/icu_provider/icu_provider-2.4.0.crate
   Archive SHA-256: 413099315636c588ee8f011190b329b971a09a8fae9d157e01dcae8379468514
   LICENSE: text SHA-256 f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2
+
+ident_case-1.0.1
+  Declared terms: MIT/Apache-2.0
+  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Locked source: https://static.crates.io/crates/ident_case/ident_case-1.0.1.crate
+  Archive SHA-256: b9e0384b61958566e926dc50660321d12159025e767c18e043daf26b70104c39
+  LICENSE: text SHA-256 508a77d2e7b51d98adeed32648ad124b7b30241a8e70b2e72c99f92d8e5874d1
 
 idna-1.1.0
   Declared terms: MIT OR Apache-2.0
@@ -1120,7 +1370,7 @@ libsqlite3-sys-0.38.2
 
 linux-raw-sys-0.12.1
   Declared terms: Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT
-  Selections: x86_64-unknown-linux-gnu (providers), x86_64-unknown-linux-gnu (web-fixtures), aarch64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (web-fixtures)
+  Selections: x86_64-unknown-linux-gnu (providers), x86_64-unknown-linux-gnu (web-fixtures), aarch64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (web-fixtures), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
   Locked source: https://static.crates.io/crates/linux-raw-sys/linux-raw-sys-0.12.1.crate
   Archive SHA-256: 32a66949e030da00e8c7d4434b251670a91556f4144941d37452769c25d58a53
   COPYRIGHT: text SHA-256 3290ae0fbc9ddb77d2239121d710f0bb9d31b3b4744e6d97fe01e652b4c1870b
@@ -1134,6 +1384,22 @@ litemap-0.8.3
   Locked source: https://static.crates.io/crates/litemap/litemap-0.8.3.crate
   Archive SHA-256: 47d9d19d1d6efa0109d2f65ff4c85cddd50bd572e5a00127ab10987290bcefae
   LICENSE: text SHA-256 f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2
+
+lock_api-0.4.14
+  Declared terms: MIT OR Apache-2.0
+  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Locked source: https://static.crates.io/crates/lock_api/lock_api-0.4.14.crate
+  Archive SHA-256: 224399e74b87b5f3557511d98dff8b14089b3dadafcab6bb93eab67d3aace965
+  LICENSE-APACHE: text SHA-256 a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2
+  LICENSE-MIT: text SHA-256 c9a75f18b9ab2927829a208fc6aa2cf4e63b8420887ba29cdb265d6619ae82d5
+
+lock_api-0.5.0
+  Declared terms: MIT OR Apache-2.0
+  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Locked source: https://static.crates.io/crates/lock_api/lock_api-0.5.0.crate
+  Archive SHA-256: 65d91b22da179613dcf4d6ec8349563f52a363f6849e03b00dd0a185ec4a59af
+  LICENSE-APACHE: text SHA-256 a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2
+  LICENSE-MIT: text SHA-256 c9a75f18b9ab2927829a208fc6aa2cf4e63b8420887ba29cdb265d6619ae82d5
 
 log-0.4.35
   Declared terms: MIT OR Apache-2.0
@@ -1153,7 +1419,7 @@ maplit-1.0.2
 
 matchit-0.8.4
   Declared terms: MIT AND BSD-3-Clause
-  Selections: x86_64-unknown-linux-gnu (web-fixtures), aarch64-unknown-linux-gnu (web-fixtures), x86_64-apple-darwin (web-fixtures), aarch64-apple-darwin (web-fixtures)
+  Selections: x86_64-unknown-linux-gnu (providers), x86_64-unknown-linux-gnu (web-fixtures), aarch64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (web-fixtures), x86_64-apple-darwin (providers), x86_64-apple-darwin (web-fixtures), aarch64-apple-darwin (providers), aarch64-apple-darwin (web-fixtures)
   Locked source: https://static.crates.io/crates/matchit/matchit-0.8.4.crate
   Archive SHA-256: 47e1ffaa40ddd1f3ed91f717a33c8c0ee23fff369e3aa8772b9605cc1d22f4c3
   LICENSE: text SHA-256 de701d0618d694feb1af90f02181a1763d9b0bdeb70a3a592781e529077dba65
@@ -1215,6 +1481,13 @@ matrix-sdk-store-encryption-0.19.1
   LICENSE: text SHA-256 0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594
     Pinned upstream source: https://github.com/matrix-org/matrix-rust-sdk/blob/b18166c68bb958a21f0bca8b2d8320cb53583362/LICENSE
 
+md5-0.8.1
+  Declared terms: Apache-2.0 OR MIT
+  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Locked source: https://static.crates.io/crates/md5/md5-0.8.1.crate
+  Archive SHA-256: 7ebb8d8732c6a6df3d8f032a82911cfc747e00efb95cc46e8d0acd5b5b88570c
+  LICENSE.md: text SHA-256 2096783a9b939ae2a3a4789d9696740cec1a72ac04ccf8a7972d436fd0e7b240
+
 memchr-2.8.4
   Declared terms: Unlicense OR MIT
   Selections: x86_64-unknown-linux-gnu (providers), x86_64-unknown-linux-gnu (web-fixtures), aarch64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (web-fixtures), x86_64-apple-darwin (providers), x86_64-apple-darwin (web-fixtures), aarch64-apple-darwin (providers), aarch64-apple-darwin (web-fixtures)
@@ -1223,6 +1496,22 @@ memchr-2.8.4
   COPYING: text SHA-256 01c266bced4a434da0051174d6bee16a4c82cf634e2679b6155d40d75012390f
   LICENSE-MIT: text SHA-256 0f96a83840e146e43c0ec96a22ec1f392e0680e6c1226e6f3ba87e0740af850f
   UNLICENSE: text SHA-256 7e12e5df4bae12cb21581ba157ced20e1986a0508dd10d0e8a4ab9a4cf94e85c
+
+migrations_internals-2.3.0
+  Declared terms: MIT OR Apache-2.0
+  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Locked source: https://static.crates.io/crates/migrations_internals/migrations_internals-2.3.0.crate
+  Archive SHA-256: 36c791ecdf977c99f45f23280405d7723727470f6689a5e6dbf513ac547ae10d
+  LICENSE-APACHE: text SHA-256 d548bb26eee0834237e749540368a9cbbd19174fd59b0b119f1daaecb912057d
+  LICENSE-MIT: text SHA-256 05f6aab1f9adf1e248e11a2734f9554d1220fa18f31773eb60e61cc7a283d99a
+
+migrations_macros-2.3.1
+  Declared terms: MIT OR Apache-2.0
+  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Locked source: https://static.crates.io/crates/migrations_macros/migrations_macros-2.3.1.crate
+  Archive SHA-256: 9423d6affd681fb4d25d35885d0d0262c52f8ade16e96f87c064c442e5aa5d47
+  LICENSE-APACHE: text SHA-256 d548bb26eee0834237e749540368a9cbbd19174fd59b0b119f1daaecb912057d
+  LICENSE-MIT: text SHA-256 05f6aab1f9adf1e248e11a2734f9554d1220fa18f31773eb60e61cc7a283d99a
 
 mime-0.3.18
   Declared terms: MIT OR Apache-2.0
@@ -1266,14 +1555,14 @@ mio-1.2.6
 
 multer-3.1.0
   Declared terms: MIT
-  Selections: x86_64-unknown-linux-gnu (web-fixtures), aarch64-unknown-linux-gnu (web-fixtures), x86_64-apple-darwin (web-fixtures), aarch64-apple-darwin (web-fixtures)
+  Selections: x86_64-unknown-linux-gnu (providers), x86_64-unknown-linux-gnu (web-fixtures), aarch64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (web-fixtures), x86_64-apple-darwin (providers), x86_64-apple-darwin (web-fixtures), aarch64-apple-darwin (providers), aarch64-apple-darwin (web-fixtures)
   Locked source: https://static.crates.io/crates/multer/multer-3.1.0.crate
   Archive SHA-256: 83e87776546dc87511aa5ee218730c92b666d7264ab6ed41f9d215af9cd5224b
   LICENSE: text SHA-256 cfb47b4c5832e5a204d86140ba385e683309e3c82f670e65dfaf491b13c5e2c4
 
 multiversion_no_op-1.0.0
   Declared terms: Apache-2.0 OR MIT
-  Selections: x86_64-unknown-linux-gnu (web-fixtures), aarch64-unknown-linux-gnu (web-fixtures), x86_64-apple-darwin (web-fixtures), aarch64-apple-darwin (web-fixtures)
+  Selections: x86_64-unknown-linux-gnu (providers), x86_64-unknown-linux-gnu (web-fixtures), aarch64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (web-fixtures), x86_64-apple-darwin (providers), x86_64-apple-darwin (web-fixtures), aarch64-apple-darwin (providers), aarch64-apple-darwin (web-fixtures)
   Locked source: https://static.crates.io/crates/multiversion_no_op/multiversion_no_op-1.0.0.crate
   Archive SHA-256: 743fb55ba31b18fb1ecef6bdc9aa2743314978ac084044301a7eee33fb99a20d
   COPYRIGHT: text SHA-256 d2a809eafabba137f508bea16a1b93d8ff24df7da6f38129d830db9bc118bdfe
@@ -1345,6 +1634,38 @@ parking-2.2.1
   LICENSE-MIT: text SHA-256 23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3
   LICENSE-THIRD-PARTY: text SHA-256 9a6d7a3c1b8edcc706c4b6c37f8dae9a77f02c7f9051df603f975db136b55419
 
+parking_lot-0.12.5
+  Declared terms: MIT OR Apache-2.0
+  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Locked source: https://static.crates.io/crates/parking_lot/parking_lot-0.12.5.crate
+  Archive SHA-256: 93857453250e3077bd71ff98b6a65ea6621a19bb0f559a85248955ac12c45a1a
+  LICENSE-APACHE: text SHA-256 a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2
+  LICENSE-MIT: text SHA-256 c9a75f18b9ab2927829a208fc6aa2cf4e63b8420887ba29cdb265d6619ae82d5
+
+parking_lot-0.13.0
+  Declared terms: MIT OR Apache-2.0
+  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Locked source: https://static.crates.io/crates/parking_lot/parking_lot-0.13.0.crate
+  Archive SHA-256: a9cf937ca4e1d0b7578784559063422fc39ae7c5a00f02471f2614d5486fd226
+  LICENSE-APACHE: text SHA-256 a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2
+  LICENSE-MIT: text SHA-256 c9a75f18b9ab2927829a208fc6aa2cf4e63b8420887ba29cdb265d6619ae82d5
+
+parking_lot_core-0.10.0
+  Declared terms: MIT OR Apache-2.0
+  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Locked source: https://static.crates.io/crates/parking_lot_core/parking_lot_core-0.10.0.crate
+  Archive SHA-256: 9cfff060068cc18aa7815010fcaf80c68c7fb9e85fc7f5c0f9bf142c21d19826
+  LICENSE-APACHE: text SHA-256 a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2
+  LICENSE-MIT: text SHA-256 c9a75f18b9ab2927829a208fc6aa2cf4e63b8420887ba29cdb265d6619ae82d5
+
+parking_lot_core-0.9.12
+  Declared terms: MIT OR Apache-2.0
+  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Locked source: https://static.crates.io/crates/parking_lot_core/parking_lot_core-0.9.12.crate
+  Archive SHA-256: 2621685985a2ebf1c516881c026032ac7deafcda1a2c9b7850dc81e3dfcb64c1
+  LICENSE-APACHE: text SHA-256 a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2
+  LICENSE-MIT: text SHA-256 c9a75f18b9ab2927829a208fc6aa2cf4e63b8420887ba29cdb265d6619ae82d5
+
 pbkdf2-0.13.0
   Declared terms: MIT OR Apache-2.0
   Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
@@ -1385,6 +1706,22 @@ poly1305-0.9.1
   LICENSE-APACHE: text SHA-256 a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5
   LICENSE-MIT: text SHA-256 b67acfaaf787b346e1d3bf7654b4fabfd20360fdeb4351cc5e9d624147824527
 
+polyval-0.7.3
+  Declared terms: Apache-2.0 OR MIT
+  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Locked source: https://static.crates.io/crates/polyval/polyval-0.7.3.crate
+  Archive SHA-256: f0fa31d631f2b2cb2a544d0aa321ce847a94764d701ca2becc411138b93d49cd
+  LICENSE-APACHE: text SHA-256 a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5
+  LICENSE-MIT: text SHA-256 b8c6939380a400f53e11923d50fcc4dd2fa1ba8339fd9d04cda38a0251b6c9b0
+
+portable-atomic-1.15.0
+  Declared terms: Apache-2.0 OR MIT
+  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Locked source: https://static.crates.io/crates/portable-atomic/portable-atomic-1.15.0.crate
+  Archive SHA-256: 05c8b63e8d9609db387f0324918f81d68fe27748f084ef092fb35954d0539a85
+  LICENSE-APACHE: text SHA-256 0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594
+  LICENSE-MIT: text SHA-256 23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3
+
 potential_utf-0.1.6
   Declared terms: Unicode-3.0
   Selections: x86_64-unknown-linux-gnu (providers), x86_64-unknown-linux-gnu (web-fixtures), aarch64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (web-fixtures), x86_64-apple-darwin (providers), x86_64-apple-darwin (web-fixtures), aarch64-apple-darwin (providers), aarch64-apple-darwin (web-fixtures)
@@ -1402,11 +1739,27 @@ powerfmt-0.2.1
 
 ppv-lite86-0.2.21
   Declared terms: MIT OR Apache-2.0
-  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Selections: x86_64-unknown-linux-gnu (providers), x86_64-unknown-linux-gnu (web-fixtures), aarch64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (web-fixtures), x86_64-apple-darwin (providers), x86_64-apple-darwin (web-fixtures), aarch64-apple-darwin (providers), aarch64-apple-darwin (web-fixtures)
   Locked source: https://static.crates.io/crates/ppv-lite86/ppv-lite86-0.2.21.crate
   Archive SHA-256: 85eae3c4ed2f50dcfe72643da4befc30deadb458a9b590d720cde2f2b1e97da9
   LICENSE-APACHE: text SHA-256 0218327e7a480793ffdd4eb792379a9709e5c135c7ba267f709d6f6d4d70af0a
   LICENSE-MIT: text SHA-256 4cada0bd02ea3692eee6f16400d86c6508bbd3bafb2b65fed0419f36d4f83e8f
+
+prettyplease-0.2.37
+  Declared terms: MIT OR Apache-2.0
+  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Locked source: https://static.crates.io/crates/prettyplease/prettyplease-0.2.37.crate
+  Archive SHA-256: 479ca8adacdd7ce8f1fb39ce9ecccbfe93a3f1344b3d0d97f20bc0196208f62b
+  LICENSE-APACHE: text SHA-256 62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a
+  LICENSE-MIT: text SHA-256 23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3
+
+prettyplease-0.3.1
+  Declared terms: MIT OR Apache-2.0
+  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Locked source: https://static.crates.io/crates/prettyplease/prettyplease-0.3.1.crate
+  Archive SHA-256: 8028fe432c062400a200c8de24e184a5ef286b7430d4405f5bbf99d03bb1d642
+  LICENSE-APACHE: text SHA-256 62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a
+  LICENSE-MIT: text SHA-256 23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3
 
 proc-macro-crate-3.5.0
   Declared terms: MIT OR Apache-2.0
@@ -1452,6 +1805,14 @@ pulldown-cmark-escape-0.11.0
   Archive SHA-256: 007d8adb5ddab6f8e3f491ac63566a7d5002cc7ed73901f72057943fa71ae1ae
   LICENSE: text SHA-256 c4f10f55904bdb9f27d3fbf94c354926d6cfe8b982276e556238c258941b243b
 
+qrcode-0.14.1
+  Declared terms: MIT OR Apache-2.0
+  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Locked source: https://static.crates.io/crates/qrcode/qrcode-0.14.1.crate
+  Archive SHA-256: d68782463e408eb1e668cf6152704bd856c78c5b6417adaee3203d8f4c1fc9ec
+  LICENSE-APACHE.txt: text SHA-256 cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
+  LICENSE-MIT.txt: text SHA-256 7f865e72ab3644ea5887aa1f352aa435b36d139c35a964f47091e7dc02722e9a
+
 quote-1.0.47
   Declared terms: MIT OR Apache-2.0
   Selections: x86_64-unknown-linux-gnu (default), x86_64-unknown-linux-gnu (providers), x86_64-unknown-linux-gnu (web-fixtures), aarch64-unknown-linux-gnu (default), aarch64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (web-fixtures), x86_64-apple-darwin (default), x86_64-apple-darwin (providers), x86_64-apple-darwin (web-fixtures), aarch64-apple-darwin (default), aarch64-apple-darwin (providers), aarch64-apple-darwin (web-fixtures)
@@ -1459,6 +1820,14 @@ quote-1.0.47
   Archive SHA-256: 1fbf4db142a473a8d80c26bbf18454ed458bf8d26c8219c331daecfdbd079001
   LICENSE-APACHE: text SHA-256 62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a
   LICENSE-MIT: text SHA-256 23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3
+
+r2d2-0.8.10
+  Declared terms: MIT/Apache-2.0
+  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Locked source: https://static.crates.io/crates/r2d2/r2d2-0.8.10.crate
+  Archive SHA-256: 51de85fb3fb6524929c8a2eb85e6b6d363de4e8c48f9e2c2eac4944abc181c93
+  LICENSE-APACHE: text SHA-256 c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08
+  LICENSE-MIT: text SHA-256 e3fdaa2fdee203f530ea1b386472a83f7efdbc8d662f3f4feebc1d9acfc5c2b2
 
 rand-0.10.5
   Declared terms: MIT OR Apache-2.0
@@ -1480,7 +1849,7 @@ rand-0.8.8
 
 rand-0.9.5
   Declared terms: MIT OR Apache-2.0
-  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Selections: x86_64-unknown-linux-gnu (providers), x86_64-unknown-linux-gnu (web-fixtures), aarch64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (web-fixtures), x86_64-apple-darwin (providers), x86_64-apple-darwin (web-fixtures), aarch64-apple-darwin (providers), aarch64-apple-darwin (web-fixtures)
   Locked source: https://static.crates.io/crates/rand/rand-0.9.5.crate
   Archive SHA-256: b9ef1d0d795eb7d84685bca4f72f3649f064e6641543d3a8c415898726a57b41
   COPYRIGHT: text SHA-256 90eb64f0279b0d9432accfa6023ff803bc4965212383697eee27a0f426d5f8d5
@@ -1498,7 +1867,7 @@ rand_chacha-0.3.1
 
 rand_chacha-0.9.0
   Declared terms: MIT OR Apache-2.0
-  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Selections: x86_64-unknown-linux-gnu (providers), x86_64-unknown-linux-gnu (web-fixtures), aarch64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (web-fixtures), x86_64-apple-darwin (providers), x86_64-apple-darwin (web-fixtures), aarch64-apple-darwin (providers), aarch64-apple-darwin (web-fixtures)
   Locked source: https://static.crates.io/crates/rand_chacha/rand_chacha-0.9.0.crate
   Archive SHA-256: d3022b5f1df60f26e1ffddd6c66e8aa15de382ae63b3a0c1bfc0e4d3e3f325cb
   COPYRIGHT: text SHA-256 90eb64f0279b0d9432accfa6023ff803bc4965212383697eee27a0f426d5f8d5
@@ -1525,7 +1894,7 @@ rand_core-0.6.4
 
 rand_core-0.9.5
   Declared terms: MIT OR Apache-2.0
-  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Selections: x86_64-unknown-linux-gnu (providers), x86_64-unknown-linux-gnu (web-fixtures), aarch64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (web-fixtures), x86_64-apple-darwin (providers), x86_64-apple-darwin (web-fixtures), aarch64-apple-darwin (providers), aarch64-apple-darwin (web-fixtures)
   Locked source: https://static.crates.io/crates/rand_core/rand_core-0.9.5.crate
   Archive SHA-256: 76afc826de14238e6e8c374ddcc1fa19e374fd8dd986b0d2af0d02377261d83c
   COPYRIGHT: text SHA-256 90eb64f0279b0d9432accfa6023ff803bc4965212383697eee27a0f426d5f8d5
@@ -1764,9 +2133,17 @@ safe_arch-0.7.4
   LICENSE-MIT.md: text SHA-256 e57011537d230b14e790f6666dc00816f7b371ebbd7da8a12491e51086fec278
   LICENSE-ZLIB.md: text SHA-256 c43b9a9b1387ed53d2c49263838261129a010e280e3a174a792242c3e2c98db9
 
+scheduled-thread-pool-0.2.8
+  Declared terms: MIT/Apache-2.0
+  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Locked source: https://static.crates.io/crates/scheduled-thread-pool/scheduled-thread-pool-0.2.8.crate
+  Archive SHA-256: f304b290c05b371b2aa1e8718242ff0394530f9334ecedcb9ae51330f37fc1ba
+  LICENSE-APACHE: text SHA-256 c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08
+  LICENSE-MIT: text SHA-256 b6d30c35fafab576a27221d46aeba09f92fe2b221ef1fbe76a0139ed3e6d73f0
+
 scopeguard-1.2.0
   Declared terms: MIT OR Apache-2.0
-  Selections: x86_64-unknown-linux-gnu (web-fixtures), aarch64-unknown-linux-gnu (web-fixtures), x86_64-apple-darwin (web-fixtures), aarch64-apple-darwin (web-fixtures)
+  Selections: x86_64-unknown-linux-gnu (providers), x86_64-unknown-linux-gnu (web-fixtures), aarch64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (web-fixtures), x86_64-apple-darwin (providers), x86_64-apple-darwin (web-fixtures), aarch64-apple-darwin (providers), aarch64-apple-darwin (web-fixtures)
   Locked source: https://static.crates.io/crates/scopeguard/scopeguard-1.2.0.crate
   Archive SHA-256: 94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49
   LICENSE-APACHE: text SHA-256 a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2
@@ -1803,6 +2180,14 @@ serde-1.0.230
   Archive SHA-256: 8437a8b4601ee770ce0c773480d21c760ee62f8fd64acfa662c4ab70a984f7a9
   LICENSE-APACHE: text SHA-256 62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a
   LICENSE-MIT: text SHA-256 23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3
+
+serde-big-array-0.5.1
+  Declared terms: MIT OR Apache-2.0
+  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Locked source: https://static.crates.io/crates/serde-big-array/serde-big-array-0.5.1.crate
+  Archive SHA-256: 11fc7cc2c76d73e0f27ee52abbd64eec84d46f370c88371120433196934e4b7f
+  LICENSE-APACHE: text SHA-256 5e8bb0726d139ddfaa7dec0b9c65183825ba02b77b1a2016af9ce9839db8511d
+  LICENSE-MIT: text SHA-256 42f47aca13ea949271e5fc396966e95509a3380d51dcada709aa605b901f23d2
 
 serde_bytes-0.11.19
   Declared terms: MIT OR Apache-2.0
@@ -1877,11 +2262,19 @@ serdect-0.4.3
 
 sha1-0.10.7
   Declared terms: MIT OR Apache-2.0
-  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Selections: x86_64-unknown-linux-gnu (providers), x86_64-unknown-linux-gnu (web-fixtures), aarch64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (web-fixtures), x86_64-apple-darwin (providers), x86_64-apple-darwin (web-fixtures), aarch64-apple-darwin (providers), aarch64-apple-darwin (web-fixtures)
   Locked source: https://static.crates.io/crates/sha1/sha1-0.10.7.crate
   Archive SHA-256: a978451301f4db1d02937a4ab3ccce137717b81826e79b7d49ffe3244a13c3b8
   LICENSE-APACHE: text SHA-256 a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5
   LICENSE-MIT: text SHA-256 b4eb00df6e2a4d22518fcaa6a2b4646f249b3a3c9814509b22bd2091f1392ff1
+
+sha1-0.11.0
+  Declared terms: MIT OR Apache-2.0
+  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Locked source: https://static.crates.io/crates/sha1/sha1-0.11.0.crate
+  Archive SHA-256: aacc4cc499359472b4abe1bf11d0b12e688af9a805fa5e3016f9a386dc2d0214
+  LICENSE-APACHE: text SHA-256 a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5
+  LICENSE-MIT: text SHA-256 831e0f43ad0bf014c1c4fec5767aae470434c1d66d6e671be2d823e729063e25
 
 sha2-0.10.9
   Declared terms: MIT OR Apache-2.0
@@ -1924,7 +2317,7 @@ simd-adler32-0.3.10
 
 simdutf8-0.1.5
   Declared terms: MIT OR Apache-2.0
-  Selections: x86_64-unknown-linux-gnu (web-fixtures), aarch64-unknown-linux-gnu (web-fixtures), x86_64-apple-darwin (web-fixtures), aarch64-apple-darwin (web-fixtures)
+  Selections: x86_64-unknown-linux-gnu (providers), x86_64-unknown-linux-gnu (web-fixtures), aarch64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (web-fixtures), x86_64-apple-darwin (providers), x86_64-apple-darwin (web-fixtures), aarch64-apple-darwin (providers), aarch64-apple-darwin (web-fixtures)
   Locked source: https://static.crates.io/crates/simdutf8/simdutf8-0.1.5.crate
   Archive SHA-256: e3a9fe34e3e7a50316060351f37187a3f546bce95496156754b601a5fa71b76e
   LICENSE-Apache: text SHA-256 0cec06e0e55fbc3dc5cee4fca9b607f66cb8f4e4dbcf3b3c013594dd156732e9
@@ -1945,6 +2338,13 @@ smallvec-1.16.6
   LICENSE-APACHE: text SHA-256 a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2
   LICENSE-MIT: text SHA-256 0b28172679e0009b655da42797c03fd163a3379d5cfa67ba1f1655e974a2a1a9
 
+smoothutf8-0.2.3
+  Declared terms: Apache-2.0
+  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Locked source: https://static.crates.io/crates/smoothutf8/smoothutf8-0.2.3.crate
+  Archive SHA-256: 6b4ec95892483d6d94284caccfddb9b77111a4dcac33ed25d624248def0fa5f1
+  LICENSE: text SHA-256 d26019450146540a2533be03cc37a481c15cde78510be722604720de86e105a4
+
 socket2-0.6.7
   Declared terms: MIT OR Apache-2.0
   Selections: x86_64-unknown-linux-gnu (providers), x86_64-unknown-linux-gnu (web-fixtures), aarch64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (web-fixtures), x86_64-apple-darwin (providers), x86_64-apple-darwin (web-fixtures), aarch64-apple-darwin (providers), aarch64-apple-darwin (web-fixtures)
@@ -1955,7 +2355,7 @@ socket2-0.6.7
 
 spin-0.9.9
   Declared terms: MIT
-  Selections: x86_64-unknown-linux-gnu (web-fixtures), aarch64-unknown-linux-gnu (web-fixtures), x86_64-apple-darwin (web-fixtures), aarch64-apple-darwin (web-fixtures)
+  Selections: x86_64-unknown-linux-gnu (providers), x86_64-unknown-linux-gnu (web-fixtures), aarch64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (web-fixtures), x86_64-apple-darwin (providers), x86_64-apple-darwin (web-fixtures), aarch64-apple-darwin (providers), aarch64-apple-darwin (web-fixtures)
   Locked source: https://static.crates.io/crates/spin/spin-0.9.9.crate
   Archive SHA-256: 3763264f6b73151db08c50ff20d7d8a0b8796e021cdea7ceedad07b80155fa0e
   LICENSE: text SHA-256 6ac8711fb340c62ce0a4ecd463342d3fa0e8e70de697c863a2e1c0c53006003c
@@ -1967,6 +2367,21 @@ stable_deref_trait-1.2.1
   Archive SHA-256: 6ce2be8dc25455e1f91df71bfa12ad37d7af1092ae736f3a6cd0e37bc7810596
   LICENSE-APACHE: text SHA-256 a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2
   LICENSE-MIT: text SHA-256 5e05b024f653a5ce199e77cbbbd42fb5553562ec714b819421ed0c3e552a75d7
+
+static_assertions-1.1.0
+  Declared terms: MIT OR Apache-2.0
+  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Locked source: https://static.crates.io/crates/static_assertions/static_assertions-1.1.0.crate
+  Archive SHA-256: a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f
+  LICENSE-APACHE: text SHA-256 cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
+  LICENSE-MIT: text SHA-256 ea084a2373ebc1f0902c09266e7bf25a05ab3814c1805bb017ffa7308f90c061
+
+strsim-0.11.1
+  Declared terms: MIT
+  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Locked source: https://static.crates.io/crates/strsim/strsim-0.11.1.crate
+  Archive SHA-256: 7da8b5736845d9f2fcb837ea5d9e2628564b3b043a70948a3f0b778838c5fb4f
+  LICENSE: text SHA-256 1e697ce8d21401fbf1bddd9b5c3fd4c4c79ae1e3bdf51f81761c85e11d5a89cd
 
 subtle-2.6.1
   Declared terms: BSD-3-Clause
@@ -2108,7 +2523,7 @@ tokio-stream-0.1.19
 
 tokio-tungstenite-0.29.0
   Declared terms: MIT
-  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Selections: x86_64-unknown-linux-gnu (providers), x86_64-unknown-linux-gnu (web-fixtures), aarch64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (web-fixtures), x86_64-apple-darwin (providers), x86_64-apple-darwin (web-fixtures), aarch64-apple-darwin (providers), aarch64-apple-darwin (web-fixtures)
   Locked source: https://static.crates.io/crates/tokio-tungstenite/tokio-tungstenite-0.29.0.crate
   Archive SHA-256: 8f72a05e828585856dacd553fba484c242c46e391fb0e58917c942ee9202915c
   LICENSE: text SHA-256 fdd55e2b2da854b0fbdc1e607df7c2ba1e1ebf91ecb77c515511ebeef972bc8f
@@ -2120,12 +2535,35 @@ tokio-util-0.7.20
   Archive SHA-256: e464cf451ba96ebfc6f9b6542f17ee8b8956e33f1e40d9690624e59d7a7f8a4b
   LICENSE: text SHA-256 253cd04c6714889df2d32f3f64d669179a1c95c76ac43c40882c52eb06bc3552
 
+tokio-websockets-0.13.4
+  Declared terms: MIT
+  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Locked source: https://static.crates.io/crates/tokio-websockets/tokio-websockets-0.13.4.crate
+  Archive SHA-256: 9c0b2bf81da5942ea4a3754b29770ad29a37c37b87de363977814d1c8773cee8
+  LICENSE: text SHA-256 86b056a8bec91d091d37990ffd767b3df48a5060374c52eda159045c245479b7
+
+toml-0.9.12+spec-1.1.0
+  Declared terms: MIT OR Apache-2.0
+  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Locked source: https://static.crates.io/crates/toml/toml-0.9.12+spec-1.1.0.crate
+  Archive SHA-256: cf92845e79fc2e2def6a5d828f0801e29a2f8acc037becc5ab08595c7d5e9863
+  LICENSE-APACHE: text SHA-256 c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08
+  LICENSE-MIT: text SHA-256 6efb0476a1cc085077ed49357026d8c173bf33017278ef440f222fb9cbcb66e6
+
 toml-1.2.3+spec-1.1.0
   Declared terms: MIT OR Apache-2.0
   Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
   Locked source: https://static.crates.io/crates/toml/toml-1.2.3+spec-1.1.0.crate
   Archive SHA-256: 26b1f26e9485c1fa43ee89fe76e9f3fb9e2e52bb227f8594b4d687496b83d073
   LICENSE-APACHE: text SHA-256 249fdb6694467dd615b259f7ddde07be3f8ae5a72cecebb0e24f6629af4215fe
+  LICENSE-MIT: text SHA-256 6efb0476a1cc085077ed49357026d8c173bf33017278ef440f222fb9cbcb66e6
+
+toml_datetime-0.7.5+spec-1.1.0
+  Declared terms: MIT OR Apache-2.0
+  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Locked source: https://static.crates.io/crates/toml_datetime/toml_datetime-0.7.5+spec-1.1.0.crate
+  Archive SHA-256: 92e1cfed4a3038bc5a127e35a2d360f145e1f4b971b551a2ba5fd7aedf7e1347
+  LICENSE-APACHE: text SHA-256 c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08
   LICENSE-MIT: text SHA-256 6efb0476a1cc085077ed49357026d8c173bf33017278ef440f222fb9cbcb66e6
 
 toml_datetime-1.1.3+spec-1.1.0
@@ -2211,7 +2649,7 @@ try-lock-0.2.5
 
 tungstenite-0.29.0
   Declared terms: MIT OR Apache-2.0
-  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Selections: x86_64-unknown-linux-gnu (providers), x86_64-unknown-linux-gnu (web-fixtures), aarch64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (web-fixtures), x86_64-apple-darwin (providers), x86_64-apple-darwin (web-fixtures), aarch64-apple-darwin (providers), aarch64-apple-darwin (web-fixtures)
   Locked source: https://static.crates.io/crates/tungstenite/tungstenite-0.29.0.crate
   Archive SHA-256: 6c01152af293afb9c7c2a57e4b559c5620b421f6d133261c60dd2d0cdb38e6b8
   LICENSE-APACHE: text SHA-256 a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2
@@ -2275,6 +2713,22 @@ untrusted-0.9.0
   Archive SHA-256: 8ecb6da28b8a351d773b68d5825ac39017e680750f980f3a1a85cd8dd28a47c1
   LICENSE.txt: text SHA-256 7abd9b6960dcf7d4d0a48606a5b71bfe37d472db68d70637f3a58a56785f1621
 
+ureq-3.6.0
+  Declared terms: MIT OR Apache-2.0
+  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Locked source: https://static.crates.io/crates/ureq/ureq-3.6.0.crate
+  Archive SHA-256: d14ef2a0a9a4a8ae4425f87bf7e33a29dcbb7ccfa382d5becaae62dca7e588a4
+  LICENSE-APACHE: text SHA-256 c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4
+  LICENSE-MIT: text SHA-256 7e5886959f67f8c75063a9d55cd3cb08c5a8cbea9a944fa1df2d4ae038f53721
+
+ureq-proto-0.7.3
+  Declared terms: MIT OR Apache-2.0
+  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Locked source: https://static.crates.io/crates/ureq-proto/ureq-proto-0.7.3.crate
+  Archive SHA-256: c52bf72dd94070b2931265ffa590a5a6db92a6878e1795ce0c5591196edb0704
+  LICENSE-APACHE.txt: text SHA-256 cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
+  LICENSE-MIT.txt: text SHA-256 5b460f37be48ac4cf2181596181cc6cae432fc2caae05944873f380730829a4b
+
 url-2.5.9
   Declared terms: MIT OR Apache-2.0
   Selections: x86_64-unknown-linux-gnu (providers), x86_64-unknown-linux-gnu (web-fixtures), aarch64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (web-fixtures), x86_64-apple-darwin (providers), x86_64-apple-darwin (web-fixtures), aarch64-apple-darwin (providers), aarch64-apple-darwin (web-fixtures)
@@ -2282,6 +2736,14 @@ url-2.5.9
   Archive SHA-256: f00cd2407bb42c0ef17be88d4cf020f5cceffd121665bac9b8b9493a369b3b1a
   LICENSE-APACHE: text SHA-256 a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2
   LICENSE-MIT: text SHA-256 b38f11f6096706e6de553dabe2a7ed142d59b6fa8c97e290c67496154745cdd5
+
+utf8-zero-0.8.1
+  Declared terms: MIT OR Apache-2.0
+  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Locked source: https://static.crates.io/crates/utf8-zero/utf8-zero-0.8.1.crate
+  Archive SHA-256: b8c0a043c9540bae7c578c88f91dda8bd82e59ae27c21baca69c8b191aaf5a6e
+  LICENSE-APACHE: text SHA-256 62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a
+  LICENSE-MIT: text SHA-256 23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3
 
 utf8_iter-1.1.0
   Declared terms: Apache-2.0 OR MIT
@@ -2332,12 +2794,61 @@ vodozemac-0.11.2
   Archive SHA-256: cafdb6875115a436251b280d741286a9cec7fc4daab0588ea26481dd8e2bab2f
   LICENSE: text SHA-256 0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594
 
+wacore-0.7.0
+  Declared terms: MIT
+  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Locked source: https://static.crates.io/crates/wacore/wacore-0.7.0.crate
+  Archive SHA-256: 6139a98fece24956f1d6bf164c82c5daefb43834813d96a879b41e010707c2c2
+  LICENSE: text SHA-256 6613c7e94b361fdd87fbfe7f03e0344f926066f51f37936ec09a55dd4328dc23 (verified upstream: https://github.com/jlucaso1/whatsapp-rust/blob/f8165f282008935732e0b26d6f5cca5038ecd222/LICENSE)
+
+wacore-appstate-0.7.0
+  Declared terms: MIT
+  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Locked source: https://static.crates.io/crates/wacore-appstate/wacore-appstate-0.7.0.crate
+  Archive SHA-256: 5afb5372c68d1cda49b7e86a81a01302b7c71b78e8555178c7cf3be01f09ecc3
+  LICENSE: text SHA-256 6613c7e94b361fdd87fbfe7f03e0344f926066f51f37936ec09a55dd4328dc23 (verified upstream: https://github.com/jlucaso1/whatsapp-rust/blob/f8165f282008935732e0b26d6f5cca5038ecd222/LICENSE)
+
+wacore-binary-0.7.0
+  Declared terms: MIT
+  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Locked source: https://static.crates.io/crates/wacore-binary/wacore-binary-0.7.0.crate
+  Archive SHA-256: 9e56452f93ac1e6167a6ebafec23971fe1ca9332b27cc887520f4a6753956fde
+  LICENSE: text SHA-256 6613c7e94b361fdd87fbfe7f03e0344f926066f51f37936ec09a55dd4328dc23 (verified upstream: https://github.com/jlucaso1/whatsapp-rust/blob/f8165f282008935732e0b26d6f5cca5038ecd222/LICENSE)
+
+wacore-derive-0.7.0
+  Declared terms: MIT
+  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Locked source: https://static.crates.io/crates/wacore-derive/wacore-derive-0.7.0.crate
+  Archive SHA-256: 53cba66b01df4bef777c3d131af434dea0f3c8a7da2e42d7fb74e11fd65fb094
+  LICENSE: text SHA-256 6613c7e94b361fdd87fbfe7f03e0344f926066f51f37936ec09a55dd4328dc23 (verified upstream: https://github.com/jlucaso1/whatsapp-rust/blob/f8165f282008935732e0b26d6f5cca5038ecd222/LICENSE)
+
+wacore-libsignal-0.7.0
+  Declared terms: MIT
+  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Locked source: https://static.crates.io/crates/wacore-libsignal/wacore-libsignal-0.7.0.crate
+  Archive SHA-256: dbf8e90eebdf77703305089c1dfe672dddf203e0238e8f47163f76e7f9d5c713
+  LICENSE: text SHA-256 6613c7e94b361fdd87fbfe7f03e0344f926066f51f37936ec09a55dd4328dc23 (verified upstream: https://github.com/jlucaso1/whatsapp-rust/blob/f8165f282008935732e0b26d6f5cca5038ecd222/LICENSE)
+
+wacore-noise-0.7.0
+  Declared terms: MIT
+  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Locked source: https://static.crates.io/crates/wacore-noise/wacore-noise-0.7.0.crate
+  Archive SHA-256: a15b03c1e5e4bbf20d2d875c96649aaff82d149f025ae3a1421a1b6a9c426114
+  LICENSE: text SHA-256 6613c7e94b361fdd87fbfe7f03e0344f926066f51f37936ec09a55dd4328dc23 (verified upstream: https://github.com/jlucaso1/whatsapp-rust/blob/f8165f282008935732e0b26d6f5cca5038ecd222/LICENSE)
+
 want-0.3.2
   Declared terms: MIT
   Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
   Locked source: https://static.crates.io/crates/want/want-0.3.2.crate
   Archive SHA-256: ec4cdd0dd910afe868b7ef477227d8d538b46b3075031afee8a9f2acb0a2ed0b
   LICENSE: text SHA-256 a65f5d0a945d267751344c95665945b90c030ea107faf5c85d518929886187da
+
+waproto-0.7.0
+  Declared terms: MIT
+  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Locked source: https://static.crates.io/crates/waproto/waproto-0.7.0.crate
+  Archive SHA-256: fd19a927d4781e92382a478d234f74baeacb4822ceeb45c665bb9cb321622c35
+  LICENSE: text SHA-256 6613c7e94b361fdd87fbfe7f03e0344f926066f51f37936ec09a55dd4328dc23 (verified upstream: https://github.com/jlucaso1/whatsapp-rust/blob/f8165f282008935732e0b26d6f5cca5038ecd222/LICENSE)
 
 web-time-1.1.0
   Declared terms: MIT OR Apache-2.0
@@ -2361,6 +2872,34 @@ webpki-roots-1.0.12
   Archive SHA-256: 7265c9301c16a8711c992c2d8da90ee77ef54b1ed51482d6dfeb00dc756b1297
   LICENSE: text SHA-256 e271993808fec50ab29350b39539cdec611a9103f827e0aa26d61da70e2d33f8
 
+whatsapp-rust-0.7.0
+  Declared terms: MIT
+  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Locked source: https://static.crates.io/crates/whatsapp-rust/whatsapp-rust-0.7.0.crate
+  Archive SHA-256: 3cb354c32641cfe832bf5c5767a016762234c5efd1b4ce979e2b3e32175d96bc
+  LICENSE: text SHA-256 6613c7e94b361fdd87fbfe7f03e0344f926066f51f37936ec09a55dd4328dc23
+
+whatsapp-rust-sqlite-storage-0.7.0
+  Declared terms: MIT
+  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Locked source: https://static.crates.io/crates/whatsapp-rust-sqlite-storage/whatsapp-rust-sqlite-storage-0.7.0.crate
+  Archive SHA-256: ee70216db150b33c1c7cb01dc81e37f70b3edf8c24cebcd75a7ade5c011720d1
+  LICENSE: text SHA-256 6613c7e94b361fdd87fbfe7f03e0344f926066f51f37936ec09a55dd4328dc23 (verified upstream: https://github.com/jlucaso1/whatsapp-rust/blob/f8165f282008935732e0b26d6f5cca5038ecd222/LICENSE)
+
+whatsapp-rust-tokio-transport-0.7.0
+  Declared terms: MIT
+  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Locked source: https://static.crates.io/crates/whatsapp-rust-tokio-transport/whatsapp-rust-tokio-transport-0.7.0.crate
+  Archive SHA-256: 02ae442f8a6e747c777225ce1808f2ce5311963cf2dccb17a1f304c749f01832
+  LICENSE: text SHA-256 6613c7e94b361fdd87fbfe7f03e0344f926066f51f37936ec09a55dd4328dc23 (verified upstream: https://github.com/jlucaso1/whatsapp-rust/blob/f8165f282008935732e0b26d6f5cca5038ecd222/LICENSE)
+
+whatsapp-rust-ureq-http-client-0.7.0
+  Declared terms: MIT
+  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Locked source: https://static.crates.io/crates/whatsapp-rust-ureq-http-client/whatsapp-rust-ureq-http-client-0.7.0.crate
+  Archive SHA-256: 1ebb64db9f84faa5eddb851ba7f44566363523bbdb88d5772fcc7d168e177797
+  LICENSE: text SHA-256 6613c7e94b361fdd87fbfe7f03e0344f926066f51f37936ec09a55dd4328dc23 (verified upstream: https://github.com/jlucaso1/whatsapp-rust/blob/f8165f282008935732e0b26d6f5cca5038ecd222/LICENSE)
+
 wide-0.7.33
   Declared terms: Zlib OR Apache-2.0 OR MIT
   Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
@@ -2374,6 +2913,13 @@ wildmatch-2.7.0
   Locked source: https://static.crates.io/crates/wildmatch/wildmatch-2.7.0.crate
   Archive SHA-256: f18219fbd41a807dec044965d4106bb4fdb1d3a4b70aac4e5510aacc80a9f140
   LICENSE: text SHA-256 965116a3d1e412221d5ff2e58edfab30a62fe112f0f6bf13136a946907869da9
+
+winnow-0.7.15
+  Declared terms: MIT
+  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Locked source: https://static.crates.io/crates/winnow/winnow-0.7.15.crate
+  Archive SHA-256: df79d97927682d2fd8adb29682d1140b343be4ac0f08fd68b7765d9c059d3945
+  LICENSE-MIT: text SHA-256 cb5aedb296c5246d1f22e9099f925a65146f9f0d6b4eebba97fd27a6cdbbab2d
 
 winnow-1.0.5
   Declared terms: MIT
@@ -2419,7 +2965,7 @@ yoke-derive-0.8.4
 
 zerocopy-0.8.66
   Declared terms: BSD-2-Clause OR Apache-2.0 OR MIT
-  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Selections: x86_64-unknown-linux-gnu (providers), x86_64-unknown-linux-gnu (web-fixtures), aarch64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (web-fixtures), x86_64-apple-darwin (providers), x86_64-apple-darwin (web-fixtures), aarch64-apple-darwin (providers), aarch64-apple-darwin (web-fixtures)
   Locked source: https://static.crates.io/crates/zerocopy/zerocopy-0.8.66.crate
   Archive SHA-256: cba8a86aee14fc8cc6c208af60854b3d4ab7185a9a369a12c648faa2716ff42a
   LICENSE-APACHE: text SHA-256 9d185ac6703c4b0453974c0d85e9eee43e6941009296bb1f5eb0b54e2329e9f3
@@ -2476,6 +3022,13 @@ zerovec-derive-0.11.7
   Locked source: https://static.crates.io/crates/zerovec-derive/zerovec-derive-0.11.7.crate
   Archive SHA-256: c3743ddbf47738d929cd1ae2e199d40d0162979dfe31aef8ae646d2bf00bf97a
   LICENSE: text SHA-256 f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2
+
+zlib-rs-0.6.10
+  Declared terms: Zlib
+  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Locked source: https://static.crates.io/crates/zlib-rs/zlib-rs-0.6.10.crate
+  Archive SHA-256: 7e4ed0bf7436019eef56a2c8f4a7a7b420b63852ef94040b93a82877682feb14
+  LICENSE: text SHA-256 e72111c52b7d96ebe25348dee19f0744f444d3c95ae6b1ecb6ccaecc5bce05ba
 
 zmij-1.0.23
   Declared terms: MIT
@@ -3299,6 +3852,31 @@ DEALINGS IN THE SOFTWARE.
 
 ----- END NOTICE sha256:025436edff4cfcdde17a5811fdea78892d8482efd1abdec5a17872d07a4f2112 -----
 
+----- BEGIN NOTICE sha256:05f6aab1f9adf1e248e11a2734f9554d1220fa18f31773eb60e61cc7a283d99a bytes:1098 -----
+The MIT License (MIT)
+
+2015-2021 Sean Griffin, 2018-2021 Diesel Core Team
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+----- END NOTICE sha256:05f6aab1f9adf1e248e11a2734f9554d1220fa18f31773eb60e61cc7a283d99a -----
+
 ----- BEGIN NOTICE sha256:070dbc7dda03a29296f2d58bdb9b7331af90f2abc9f31df22875d1eabaf29852 bytes:1062 -----
 Copyright (c) 2023 Jacob Pratt et al.
 
@@ -3681,6 +4259,31 @@ SOFTWARE.
    END OF TERMS AND CONDITIONS
 
 ----- END NOTICE sha256:0cec06e0e55fbc3dc5cee4fca9b607f66cb8f4e4dbcf3b3c013594dd156732e9 -----
+
+----- BEGIN NOTICE sha256:0d52feec79589df30138dad3800323fe5686b764b73347330a2dfef8ac83efe8 bytes:1073 -----
+MIT License
+
+Copyright (c) 2021 Parker Timmerman
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+----- END NOTICE sha256:0d52feec79589df30138dad3800323fe5686b764b73347330a2dfef8ac83efe8 -----
 
 ----- BEGIN NOTICE sha256:0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594 bytes:10174 -----
 
@@ -4364,6 +4967,86 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ----- END NOTICE sha256:1c7cf76689c837a68ed8d704994e52a0f2940c087958f860d17f3186afbdcc0c -----
+
+----- BEGIN NOTICE sha256:1e697ce8d21401fbf1bddd9b5c3fd4c4c79ae1e3bdf51f81761c85e11d5a89cd bytes:1166 -----
+The MIT License (MIT)
+
+Copyright (c) 2015 Danny Guo
+Copyright (c) 2016 Titus Wormer <tituswormer@gmail.com>
+Copyright (c) 2018 Akash Kurdekar
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+----- END NOTICE sha256:1e697ce8d21401fbf1bddd9b5c3fd4c4c79ae1e3bdf51f81761c85e11d5a89cd -----
+
+----- BEGIN NOTICE sha256:2096783a9b939ae2a3a4789d9696740cec1a72ac04ccf8a7972d436fd0e7b240 bytes:2033 -----
+# License
+
+The project is dual licensed under the terms of the Apache License, Version 2.0,
+and the MIT License. You may obtain copies of the two licenses at
+
+* https://www.apache.org/licenses/LICENSE-2.0 and
+* https://opensource.org/licenses/MIT, respectively.
+
+The following two notices apply to every file of the project.
+
+## The Apache License
+
+```
+Copyright 2015–2026 The md5 Developers
+
+Licensed under the Apache License, Version 2.0 (the “License”); you may not use
+this file except in compliance with the License. You may obtain a copy of the
+License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software distributed
+under the License is distributed on an “AS IS” BASIS, WITHOUT WARRANTIES OR
+CONDITIONS OF ANY KIND, either express or implied. See the License for the
+specific language governing permissions and limitations under the License.
+```
+
+## The MIT License
+
+```
+Copyright 2015–2026 The md5 Developers
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the “Software”), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software is furnished to do so,
+subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
+IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
+
+----- END NOTICE sha256:2096783a9b939ae2a3a4789d9696740cec1a72ac04ccf8a7972d436fd0e7b240 -----
 
 ----- BEGIN NOTICE sha256:209fbbe0ad52d9235e37badf9cadfe4dbdc87203179c0899e738b39ade42177b bytes:1117 -----
 Copyright 2018 Developers of the Rand project
@@ -6570,6 +7253,31 @@ SOFTWARE.
 
 ----- END NOTICE sha256:42a35170233e83e18856792e748de4c1ce4a63b2afce9a370c89ef3fe23f9f2d -----
 
+----- BEGIN NOTICE sha256:42f47aca13ea949271e5fc396966e95509a3380d51dcada709aa605b901f23d2 bytes:1066 -----
+The MIT License (MIT)
+
+Copyright (c) 2018
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+----- END NOTICE sha256:42f47aca13ea949271e5fc396966e95509a3380d51dcada709aa605b901f23d2 -----
+
 ----- BEGIN NOTICE sha256:42fa16951ce7f24b5a467a40e5b449a1d41e662f97ca779864f053f39e097737 bytes:1130 -----
 Copyright (c) 2018-2024 The rust-random Project Developers
 Copyright (c) 2014 The Rust Project Developers
@@ -7266,6 +7974,29 @@ DEALINGS IN THE SOFTWARE.
 
 ----- END NOTICE sha256:5049cf464977eff4b4fcfa7988d84e74116956a3eb9d5f1d451b3f828f945233 -----
 
+----- BEGIN NOTICE sha256:508a77d2e7b51d98adeed32648ad124b7b30241a8e70b2e72c99f92d8e5874d1 bytes:1036 -----
+MIT License
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+----- END NOTICE sha256:508a77d2e7b51d98adeed32648ad124b7b30241a8e70b2e72c99f92d8e5874d1 -----
+
 ----- BEGIN NOTICE sha256:516b24e051bf5630880ebbd55c40a25ce9552ebaf8970a53e8976eb70e522406 bytes:10835 -----
                               Apache License
                         Version 2.0, January 2004
@@ -7753,6 +8484,37 @@ limitations under the License.
 
 ----- END NOTICE sha256:553fffcd9b1cb158bc3e9edc35da85ca5c3b3d7d2e61c883ebcfa8a65814b583 -----
 
+----- BEGIN NOTICE sha256:5734ed989dfca1f625b40281ee9f4530f91b2411ec01cb748223e7eb87e201ab bytes:1099 -----
+The MIT License (MIT)
+
+Copyright (c) 2019 The Crossbeam Project Developers
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+----- END NOTICE sha256:5734ed989dfca1f625b40281ee9f4530f91b2411ec01cb748223e7eb87e201ab -----
+
 ----- BEGIN NOTICE sha256:573e362dc50a6d9eb444cea38ef61587e16a0645cb8098ba13a2c42fdde72acd bytes:855 -----
 Copyright (c) 2021 Matias Rodriguez.
 
@@ -8004,6 +8766,17 @@ limitations under the License.
 
 ----- END NOTICE sha256:59013a5c8d3a19c26a457579105915a5d51bb0c09d579f8cdedf12e4203c3018 -----
 
+----- BEGIN NOTICE sha256:5b460f37be48ac4cf2181596181cc6cae432fc2caae05944873f380730829a4b bytes:1055 -----
+Copyright 2022 Martin Algesten
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+----- END NOTICE sha256:5b460f37be48ac4cf2181596181cc6cae432fc2caae05944873f380730829a4b -----
+
 ----- BEGIN NOTICE sha256:5b698ca13897be3afdb7174256fa1574f8c6892b8bea1a66dd6469d3fe27885a bytes:916 -----
 Except as otherwise noted, this project is licensed under the following
 (ISC-style) terms:
@@ -8055,6 +8828,23 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ----- END NOTICE sha256:5e05b024f653a5ce199e77cbbbd42fb5553562ec714b819421ed0c3e552a75d7 -----
+
+----- BEGIN NOTICE sha256:5e8bb0726d139ddfaa7dec0b9c65183825ba02b77b1a2016af9ce9839db8511d bytes:540 -----
+Copyright 2018
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+----- END NOTICE sha256:5e8bb0726d139ddfaa7dec0b9c65183825ba02b77b1a2016af9ce9839db8511d -----
 
 ----- BEGIN NOTICE sha256:60c93a31f490375aadf64098b75f10715010379541021e00261045d7800611d3 bytes:11050 -----
                               Apache License
@@ -8632,6 +9422,31 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ----- END NOTICE sha256:65fdb6c76cd61612070c066eec9ecdb30ee74fb27859d0d9af58b9f499fd0c3e -----
+
+----- BEGIN NOTICE sha256:6613c7e94b361fdd87fbfe7f03e0344f926066f51f37936ec09a55dd4328dc23 bytes:1086 -----
+MIT License
+
+Copyright (c) 2025 João Lucas de Oliveira Lopes
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+----- END NOTICE sha256:6613c7e94b361fdd87fbfe7f03e0344f926066f51f37936ec09a55dd4328dc23 -----
 
 ----- BEGIN NOTICE sha256:6652c868f35dfe5e8ef636810a4e576b9d663f3a17fb0f5613ad73583e1b88fd bytes:1094 -----
 Copyright (c) 2016 Alex Crichton
@@ -10878,6 +11693,54 @@ For more information, please refer to <http://unlicense.org/>
 
 ----- END NOTICE sha256:7e12e5df4bae12cb21581ba157ced20e1986a0508dd10d0e8a4ab9a4cf94e85c -----
 
+----- BEGIN NOTICE sha256:7e5886959f67f8c75063a9d55cd3cb08c5a8cbea9a944fa1df2d4ae038f53721 bytes:1072 -----
+MIT License
+
+Copyright (c) 2019 Martin Algesten
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+----- END NOTICE sha256:7e5886959f67f8c75063a9d55cd3cb08c5a8cbea9a944fa1df2d4ae038f53721 -----
+
+----- BEGIN NOTICE sha256:7f865e72ab3644ea5887aa1f352aa435b36d139c35a964f47091e7dc02722e9a bytes:1052 -----
+Copyright (c) 2016 kennytm
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software is furnished to do so,
+subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
+IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+
+----- END NOTICE sha256:7f865e72ab3644ea5887aa1f352aa435b36d139c35a964f47091e7dc02722e9a -----
+
 ----- BEGIN NOTICE sha256:7fea0ee51a4ca5d5cea7464135fd55e8b09caf3a61da3d451ac8a22af95c033f bytes:1092 -----
 Copyright (c) 2017 Alexey Galakhov
 Copyright (c) 2016 Jason Housley
@@ -10927,6 +11790,211 @@ SOFTWARE.
 
 
 ----- END NOTICE sha256:816000f9c28f7005d931c77636eb79fa7020071eb0f6e6a995515dfccd3559cb -----
+
+----- BEGIN NOTICE sha256:8173d5c29b4f956d532781d2b86e4e30f83e6b7878dce18c919451d6ba707c90 bytes:10850 -----
+                              Apache License
+                        Version 2.0, January 2004
+                     http://www.apache.org/licenses/
+
+TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+
+1. Definitions.
+
+   "License" shall mean the terms and conditions for use, reproduction,
+   and distribution as defined by Sections 1 through 9 of this document.
+
+   "Licensor" shall mean the copyright owner or entity authorized by
+   the copyright owner that is granting the License.
+
+   "Legal Entity" shall mean the union of the acting entity and all
+   other entities that control, are controlled by, or are under common
+   control with that entity. For the purposes of this definition,
+   "control" means (i) the power, direct or indirect, to cause the
+   direction or management of such entity, whether by contract or
+   otherwise, or (ii) ownership of fifty percent (50%) or more of the
+   outstanding shares, or (iii) beneficial ownership of such entity.
+
+   "You" (or "Your") shall mean an individual or Legal Entity
+   exercising permissions granted by this License.
+
+   "Source" form shall mean the preferred form for making modifications,
+   including but not limited to software source code, documentation
+   source, and configuration files.
+
+   "Object" form shall mean any form resulting from mechanical
+   transformation or translation of a Source form, including but
+   not limited to compiled object code, generated documentation,
+   and conversions to other media types.
+
+   "Work" shall mean the work of authorship, whether in Source or
+   Object form, made available under the License, as indicated by a
+   copyright notice that is included in or attached to the work
+   (an example is provided in the Appendix below).
+
+   "Derivative Works" shall mean any work, whether in Source or Object
+   form, that is based on (or derived from) the Work and for which the
+   editorial revisions, annotations, elaborations, or other modifications
+   represent, as a whole, an original work of authorship. For the purposes
+   of this License, Derivative Works shall not include works that remain
+   separable from, or merely link (or bind by name) to the interfaces of,
+   the Work and Derivative Works thereof.
+
+   "Contribution" shall mean any work of authorship, including
+   the original version of the Work and any modifications or additions
+   to that Work or Derivative Works thereof, that is intentionally
+   submitted to Licensor for inclusion in the Work by the copyright owner
+   or by an individual or Legal Entity authorized to submit on behalf of
+   the copyright owner. For the purposes of this definition, "submitted"
+   means any form of electronic, verbal, or written communication sent
+   to the Licensor or its representatives, including but not limited to
+   communication on electronic mailing lists, source code control systems,
+   and issue tracking systems that are managed by, or on behalf of, the
+   Licensor for the purpose of discussing and improving the Work, but
+   excluding communication that is conspicuously marked or otherwise
+   designated in writing by the copyright owner as "Not a Contribution."
+
+   "Contributor" shall mean Licensor and any individual or Legal Entity
+   on behalf of whom a Contribution has been received by Licensor and
+   subsequently incorporated within the Work.
+
+2. Grant of Copyright License. Subject to the terms and conditions of
+   this License, each Contributor hereby grants to You a perpetual,
+   worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+   copyright license to reproduce, prepare Derivative Works of,
+   publicly display, publicly perform, sublicense, and distribute the
+   Work and such Derivative Works in Source or Object form.
+
+3. Grant of Patent License. Subject to the terms and conditions of
+   this License, each Contributor hereby grants to You a perpetual,
+   worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+   (except as stated in this section) patent license to make, have made,
+   use, offer to sell, sell, import, and otherwise transfer the Work,
+   where such license applies only to those patent claims licensable
+   by such Contributor that are necessarily infringed by their
+   Contribution(s) alone or by combination of their Contribution(s)
+   with the Work to which such Contribution(s) was submitted. If You
+   institute patent litigation against any entity (including a
+   cross-claim or counterclaim in a lawsuit) alleging that the Work
+   or a Contribution incorporated within the Work constitutes direct
+   or contributory patent infringement, then any patent licenses
+   granted to You under this License for that Work shall terminate
+   as of the date such litigation is filed.
+
+4. Redistribution. You may reproduce and distribute copies of the
+   Work or Derivative Works thereof in any medium, with or without
+   modifications, and in Source or Object form, provided that You
+   meet the following conditions:
+
+   (a) You must give any other recipients of the Work or
+       Derivative Works a copy of this License; and
+
+   (b) You must cause any modified files to carry prominent notices
+       stating that You changed the files; and
+
+   (c) You must retain, in the Source form of any Derivative Works
+       that You distribute, all copyright, patent, trademark, and
+       attribution notices from the Source form of the Work,
+       excluding those notices that do not pertain to any part of
+       the Derivative Works; and
+
+   (d) If the Work includes a "NOTICE" text file as part of its
+       distribution, then any Derivative Works that You distribute must
+       include a readable copy of the attribution notices contained
+       within such NOTICE file, excluding those notices that do not
+       pertain to any part of the Derivative Works, in at least one
+       of the following places: within a NOTICE text file distributed
+       as part of the Derivative Works; within the Source form or
+       documentation, if provided along with the Derivative Works; or,
+       within a display generated by the Derivative Works, if and
+       wherever such third-party notices normally appear. The contents
+       of the NOTICE file are for informational purposes only and
+       do not modify the License. You may add Your own attribution
+       notices within Derivative Works that You distribute, alongside
+       or as an addendum to the NOTICE text from the Work, provided
+       that such additional attribution notices cannot be construed
+       as modifying the License.
+
+   You may add Your own copyright statement to Your modifications and
+   may provide additional or different license terms and conditions
+   for use, reproduction, or distribution of Your modifications, or
+   for any such Derivative Works as a whole, provided Your use,
+   reproduction, and distribution of the Work otherwise complies with
+   the conditions stated in this License.
+
+5. Submission of Contributions. Unless You explicitly state otherwise,
+   any Contribution intentionally submitted for inclusion in the Work
+   by You to the Licensor shall be under the terms and conditions of
+   this License, without any additional terms or conditions.
+   Notwithstanding the above, nothing herein shall supersede or modify
+   the terms of any separate license agreement you may have executed
+   with Licensor regarding such Contributions.
+
+6. Trademarks. This License does not grant permission to use the trade
+   names, trademarks, service marks, or product names of the Licensor,
+   except as required for reasonable and customary use in describing the
+   origin of the Work and reproducing the content of the NOTICE file.
+
+7. Disclaimer of Warranty. Unless required by applicable law or
+   agreed to in writing, Licensor provides the Work (and each
+   Contributor provides its Contributions) on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+   implied, including, without limitation, any warranties or conditions
+   of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
+   PARTICULAR PURPOSE. You are solely responsible for determining the
+   appropriateness of using or redistributing the Work and assume any
+   risks associated with Your exercise of permissions under this License.
+
+8. Limitation of Liability. In no event and under no legal theory,
+   whether in tort (including negligence), contract, or otherwise,
+   unless required by applicable law (such as deliberate and grossly
+   negligent acts) or agreed to in writing, shall any Contributor be
+   liable to You for damages, including any direct, indirect, special,
+   incidental, or consequential damages of any character arising as a
+   result of this License or out of the use or inability to use the
+   Work (including but not limited to damages for loss of goodwill,
+   work stoppage, computer failure or malfunction, or any and all
+   other commercial damages or losses), even if such Contributor
+   has been advised of the possibility of such damages.
+
+9. Accepting Warranty or Additional Liability. While redistributing
+   the Work or Derivative Works thereof, You may choose to offer,
+   and charge a fee for, acceptance of support, warranty, indemnity,
+   or other liability obligations and/or rights consistent with this
+   License. However, in accepting such obligations, You may act only
+   on Your own behalf and on Your sole responsibility, not on behalf
+   of any other Contributor, and only if You agree to indemnify,
+   defend, and hold each Contributor harmless for any liability
+   incurred by, or claims asserted against, such Contributor by reason
+   of your accepting any such warranty or additional liability.
+
+END OF TERMS AND CONDITIONS
+
+APPENDIX: How to apply the Apache License to your work.
+
+   To apply the Apache License to your work, attach the following
+   boilerplate notice, with the fields enclosed by brackets "[]"
+   replaced with your own identifying information. (Don't include
+   the brackets!)  The text should be enclosed in the appropriate
+   comment syntax for the file format. We also recommend that a
+   file or class name and description of purpose be included on the
+   same "printed page" as the copyright notice for easier
+   identification within third-party archives.
+
+Copyright [yyyy] [name of copyright owner]
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+----- END NOTICE sha256:8173d5c29b4f956d532781d2b86e4e30f83e6b7878dce18c919451d6ba707c90 -----
 
 ----- BEGIN NOTICE sha256:831e0f43ad0bf014c1c4fec5767aae470434c1d66d6e671be2d823e729063e25 bytes:1196 -----
 Copyright (c) 2016-2026 The RustCrypto Project Developers
@@ -11077,6 +12145,29 @@ AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT
 OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
 ----- END NOTICE sha256:861399f8c21c042b110517e76dc6b63a2b334276c8cf17412fc3c8908ca8dc17 -----
+
+----- BEGIN NOTICE sha256:86b056a8bec91d091d37990ffd767b3df48a5060374c52eda159045c245479b7 bytes:1055 -----
+Copyright (c) 2021 Jens Reidel
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+----- END NOTICE sha256:86b056a8bec91d091d37990ffd767b3df48a5060374c52eda159045c245479b7 -----
 
 ----- BEGIN NOTICE sha256:8764a597675778ddfd4e25f81b08a05dbcf089ac05662df7613fe67f150e3aa2 bytes:1054 -----
 Copyright (c) 2014 Chris Wong
@@ -12042,6 +13133,62 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ----- END NOTICE sha256:8ea5cea8ddecc46a64a004406414d25529fca7eb71cfd8c0cfe49c343bff79c5 -----
+
+----- BEGIN NOTICE sha256:8ea93490d74a5a1b1af3ff71d786271b3f1e5f0bea79ac16e02ec533cef040d6 bytes:1067 -----
+MIT License
+
+Copyright (c) 2017 Ted Driggs
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+----- END NOTICE sha256:8ea93490d74a5a1b1af3ff71d786271b3f1e5f0bea79ac16e02ec533cef040d6 -----
+
+----- BEGIN NOTICE sha256:8f8dbb74f833dc8a2619fd1e86be60b06791c706e1be9e1b559ae715bbbc4551 bytes:1087 -----
+The MIT License (MIT)
+
+Copyright (c) 2024 Elastio Software Inc
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+----- END NOTICE sha256:8f8dbb74f833dc8a2619fd1e86be60b06791c706e1be9e1b559ae715bbbc4551 -----
 
 ----- BEGIN NOTICE sha256:90eb64f0279b0d9432accfa6023ff803bc4965212383697eee27a0f426d5f8d5 bytes:569 -----
 Copyrights in the Rand project are retained by their contributors. No
@@ -14959,6 +16106,31 @@ SOFTWARE.
 
 ----- END NOTICE sha256:b68ad1a3367b825447089e1f8d6829b97f47a89eb78d2f4ebaef4672f5606186 -----
 
+----- BEGIN NOTICE sha256:b6d30c35fafab576a27221d46aeba09f92fe2b221ef1fbe76a0139ed3e6d73f0 bytes:1086 -----
+The MIT License (MIT)
+
+Copyright (c) 2014-2017 Steven Fackler
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+----- END NOTICE sha256:b6d30c35fafab576a27221d46aeba09f92fe2b221ef1fbe76a0139ed3e6d73f0 -----
+
 ----- BEGIN NOTICE sha256:b7e650f3fce5c53249d1cdc608b54df156a97edd636cf9d23498d0cfe7aec63e bytes:1085 -----
 The MIT License (MIT)
 Copyright (c) 2017-2018 Sergio Benitez
@@ -16499,6 +17671,211 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ----- END NOTICE sha256:d1fc1bc0d155df60b2e7705b6b2ae02a05c96f948e1cec6e2fb86360b09f346b -----
 
+----- BEGIN NOTICE sha256:d26019450146540a2533be03cc37a481c15cde78510be722604720de86e105a4 bytes:11352 -----
+                                 Apache License
+                           Version 2.0, January 2004
+                        http://www.apache.org/licenses/
+
+   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+
+   1. Definitions.
+
+      "License" shall mean the terms and conditions for use, reproduction,
+      and distribution as defined by Sections 1 through 9 of this document.
+
+      "Licensor" shall mean the copyright owner or entity authorized by
+      the copyright owner that is granting the License.
+
+      "Legal Entity" shall mean the union of the acting entity and all
+      other entities that control, are controlled by, or are under common
+      control with that entity. For the purposes of this definition,
+      "control" means (i) the power, direct or indirect, to cause the
+      direction or management of such entity, whether by contract or
+      otherwise, or (ii) ownership of fifty percent (50%) or more of the
+      outstanding shares, or (iii) beneficial ownership of such entity.
+
+      "You" (or "Your") shall mean an individual or Legal Entity
+      exercising permissions granted by this License.
+
+      "Source" form shall mean the preferred form for making modifications,
+      including but not limited to software source code, documentation
+      source, and configuration files.
+
+      "Object" form shall mean any form resulting from mechanical
+      transformation or translation of a Source form, including but
+      not limited to compiled object code, generated documentation,
+      and conversions to other media types.
+
+      "Work" shall mean the work of authorship, whether in Source or
+      Object form, made available under the License, as indicated by a
+      copyright notice that is included in or attached to the work
+      (an example is provided in the Appendix below).
+
+      "Derivative Works" shall mean any work, whether in Source or Object
+      form, that is based on (or derived from) the Work and for which the
+      editorial revisions, annotations, elaborations, or other modifications
+      represent, as a whole, an original work of authorship. For the purposes
+      of this License, Derivative Works shall not include works that remain
+      separable from, or merely link (or bind by name) to the interfaces of,
+      the Work and Derivative Works thereof.
+
+      "Contribution" shall mean any work of authorship, including
+      the original version of the Work and any modifications or additions
+      to that Work or Derivative Works thereof, that is intentionally
+      submitted to Licensor for inclusion in the Work by the copyright owner
+      or by an individual or Legal Entity authorized to submit on behalf of
+      the copyright owner. For the purposes of this definition, "submitted"
+      means any form of electronic, verbal, or written communication sent
+      to the Licensor or its representatives, including but not limited to
+      communication on electronic mailing lists, source code control systems,
+      and issue tracking systems that are managed by, or on behalf of, the
+      Licensor for the purpose of discussing and improving the Work, but
+      excluding communication that is conspicuously marked or otherwise
+      designated in writing by the copyright owner as "Not a Contribution."
+
+      "Contributor" shall mean Licensor and any individual or Legal Entity
+      on behalf of whom a Contribution has been received by Licensor and
+      subsequently incorporated within the Work.
+
+   2. Grant of Copyright License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      copyright license to reproduce, prepare Derivative Works of,
+      publicly display, publicly perform, sublicense, and distribute the
+      Work and such Derivative Works in Source or Object form.
+
+   3. Grant of Patent License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      (except as stated in this section) patent license to make, have made,
+      use, offer to sell, sell, import, and otherwise transfer the Work,
+      where such license applies only to those patent claims licensable
+      by such Contributor that are necessarily infringed by their
+      Contribution(s) alone or by combination of their Contribution(s)
+      with the Work to which such Contribution(s) was submitted. If You
+      institute patent litigation against any entity (including a
+      cross-claim or counterclaim in a lawsuit) alleging that the Work
+      or a Contribution incorporated within the Work constitutes direct
+      or contributory patent infringement, then any patent licenses
+      granted to You under this License for that Work shall terminate
+      as of the date such litigation is filed.
+
+   4. Redistribution. You may reproduce and distribute copies of the
+      Work or Derivative Works thereof in any medium, with or without
+      modifications, and in Source or Object form, provided that You
+      meet the following conditions:
+
+      (a) You must give any other recipients of the Work or
+          Derivative Works a copy of this License; and
+
+      (b) You must cause any modified files to carry prominent notices
+          stating that You changed the files; and
+
+      (c) You must retain, in the Source form of any Derivative Works
+          that You distribute, all copyright, patent, trademark, and
+          attribution notices from the Source form of the Work,
+          excluding those notices that do not pertain to any part of
+          the Derivative Works; and
+
+      (d) If the Work includes a "NOTICE" text file as part of its
+          distribution, then any Derivative Works that You distribute must
+          include a readable copy of the attribution notices contained
+          within such NOTICE file, excluding those notices that do not
+          pertain to any part of the Derivative Works, in at least one
+          of the following places: within a NOTICE text file distributed
+          as part of the Derivative Works; within the Source form or
+          documentation, if provided along with the Derivative Works; or,
+          within a display generated by the Derivative Works, if and
+          wherever such third-party notices normally appear. The contents
+          of the NOTICE file are for informational purposes only and
+          do not modify the License. You may add Your own attribution
+          notices within Derivative Works that You distribute, alongside
+          or as an addendum to the NOTICE text from the Work, provided
+          that such additional attribution notices cannot be construed
+          as modifying the License.
+
+      You may add Your own copyright statement to Your modifications and
+      may provide additional or different license terms and conditions
+      for use, reproduction, or distribution of Your modifications, or
+      for any such Derivative Works as a whole, provided Your use,
+      reproduction, and distribution of the Work otherwise complies with
+      the conditions stated in this License.
+
+   5. Submission of Contributions. Unless You explicitly state otherwise,
+      any Contribution intentionally submitted for inclusion in the Work
+      by You to the Licensor shall be under the terms and conditions of
+      this License, without any additional terms or conditions.
+      Notwithstanding the above, nothing herein shall supersede or modify
+      the terms of any separate license agreement you may have executed
+      with Licensor regarding such Contributions.
+
+   6. Trademarks. This License does not grant permission to use the trade
+      names, trademarks, service marks, or product names of the Licensor,
+      except as required for reasonable and customary use in describing the
+      origin of the Work and reproducing the content of the NOTICE file.
+
+   7. Disclaimer of Warranty. Unless required by applicable law or
+      agreed to in writing, Licensor provides the Work (and each
+      Contributor provides its Contributions) on an "AS IS" BASIS,
+      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+      implied, including, without limitation, any warranties or conditions
+      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
+      PARTICULAR PURPOSE. You are solely responsible for determining the
+      appropriateness of using or redistributing the Work and assume any
+      risks associated with Your exercise of permissions under this License.
+
+   8. Limitation of Liability. In no event and under no legal theory,
+      whether in tort (including negligence), contract, or otherwise,
+      unless required by applicable law (such as deliberate and grossly
+      negligent acts) or agreed to in writing, shall any Contributor be
+      liable to You for damages, including any direct, indirect, special,
+      incidental, or consequential damages of any character arising as a
+      result of this License or out of the use or inability to use the
+      Work (including but not limited to damages for loss of goodwill,
+      work stoppage, computer failure or malfunction, or any and all
+      other commercial damages or losses), even if such Contributor
+      has been advised of the possibility of such damages.
+
+   9. Accepting Warranty or Additional Liability. While redistributing
+      the Work or Derivative Works thereof, You may choose to offer,
+      and charge a fee for, acceptance of support, warranty, indemnity,
+      or other liability obligations and/or rights consistent with this
+      License. However, in accepting such obligations, You may act only
+      on Your own behalf and on Your sole responsibility, not on behalf
+      of any other Contributor, and only if You agree to indemnify,
+      defend, and hold each Contributor harmless for any liability
+      incurred by, or claims asserted against, such Contributor by reason
+      of your accepting any such warranty or additional liability.
+
+   END OF TERMS AND CONDITIONS
+
+   APPENDIX: How to apply the Apache License to your work.
+
+      To apply the Apache License to your work, attach the following
+      boilerplate notice, with the fields enclosed by brackets "[]"
+      replaced with your own identifying information. (Don't include
+      the brackets!)  The text should be enclosed in the appropriate
+      comment syntax for the file format. We also recommend that a
+      file or class name and description of purpose be included on the
+      same "printed page" as the copyright notice for easier
+      identification within third-party archives.
+
+   Copyright 2025 Buf Technologies, Inc.
+
+   Licensed under the Apache License, Version 2.0 (the "License");
+   you may not use this file except in compliance with the License.
+   You may obtain a copy of the License at
+
+       http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+
+----- END NOTICE sha256:d26019450146540a2533be03cc37a481c15cde78510be722604720de86e105a4 -----
+
 ----- BEGIN NOTICE sha256:d288f9c9b4590446ec18c22ead8f8b5a12a3d4025b68f62dc9015063eb9cca69 bytes:1108 -----
 Copyright (c) 2015-2018 Vlad Filippov
 Copyright (c) 2018-2021 RustCrypto Developers
@@ -16581,6 +17958,200 @@ DEALINGS IN THE SOFTWARE.
 Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 
 ----- END NOTICE sha256:d4290ed64c2edd0fce1d84e3f9dfb2881240fe534def76b8cd29ed6af683e287 -----
+
+----- BEGIN NOTICE sha256:d548bb26eee0834237e749540368a9cbbd19174fd59b0b119f1daaecb912057d bytes:10790 -----
+                                 Apache License
+                           Version 2.0, January 2004
+                        http://www.apache.org/licenses/
+
+   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+
+   1. Definitions.
+
+      "License" shall mean the terms and conditions for use, reproduction,
+      and distribution as defined by Sections 1 through 9 of this document.
+
+      "Licensor" shall mean the copyright owner or entity authorized by
+      the copyright owner that is granting the License.
+
+      "Legal Entity" shall mean the union of the acting entity and all
+      other entities that control, are controlled by, or are under common
+      control with that entity. For the purposes of this definition,
+      "control" means (i) the power, direct or indirect, to cause the
+      direction or management of such entity, whether by contract or
+      otherwise, or (ii) ownership of fifty percent (50%) or more of the
+      outstanding shares, or (iii) beneficial ownership of such entity.
+
+      "You" (or "Your") shall mean an individual or Legal Entity
+      exercising permissions granted by this License.
+
+      "Source" form shall mean the preferred form for making modifications,
+      including but not limited to software source code, documentation
+      source, and configuration files.
+
+      "Object" form shall mean any form resulting from mechanical
+      transformation or translation of a Source form, including but
+      not limited to compiled object code, generated documentation,
+      and conversions to other media types.
+
+      "Work" shall mean the work of authorship, whether in Source or
+      Object form, made available under the License, as indicated by a
+      copyright notice that is included in or attached to the work
+      (an example is provided in the Appendix below).
+
+      "Derivative Works" shall mean any work, whether in Source or Object
+      form, that is based on (or derived from) the Work and for which the
+      editorial revisions, annotations, elaborations, or other modifications
+      represent, as a whole, an original work of authorship. For the purposes
+      of this License, Derivative Works shall not include works that remain
+      separable from, or merely link (or bind by name) to the interfaces of,
+      the Work and Derivative Works thereof.
+
+      "Contribution" shall mean any work of authorship, including
+      the original version of the Work and any modifications or additions
+      to that Work or Derivative Works thereof, that is intentionally
+      submitted to Licensor for inclusion in the Work by the copyright owner
+      or by an individual or Legal Entity authorized to submit on behalf of
+      the copyright owner. For the purposes of this definition, "submitted"
+      means any form of electronic, verbal, or written communication sent
+      to the Licensor or its representatives, including but not limited to
+      communication on electronic mailing lists, source code control systems,
+      and issue tracking systems that are managed by, or on behalf of, the
+      Licensor for the purpose of discussing and improving the Work, but
+      excluding communication that is conspicuously marked or otherwise
+      designated in writing by the copyright owner as "Not a Contribution."
+
+      "Contributor" shall mean Licensor and any individual or Legal Entity
+      on behalf of whom a Contribution has been received by Licensor and
+      subsequently incorporated within the Work.
+
+   2. Grant of Copyright License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      copyright license to reproduce, prepare Derivative Works of,
+      publicly display, publicly perform, sublicense, and distribute the
+      Work and such Derivative Works in Source or Object form.
+
+   3. Grant of Patent License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      (except as stated in this section) patent license to make, have made,
+      use, offer to sell, sell, import, and otherwise transfer the Work,
+      where such license applies only to those patent claims licensable
+      by such Contributor that are necessarily infringed by their
+      Contribution(s) alone or by combination of their Contribution(s)
+      with the Work to which such Contribution(s) was submitted. If You
+      institute patent litigation against any entity (including a
+      cross-claim or counterclaim in a lawsuit) alleging that the Work
+      or a Contribution incorporated within the Work constitutes direct
+      or contributory patent infringement, then any patent licenses
+      granted to You under this License for that Work shall terminate
+      as of the date such litigation is filed.
+
+   4. Redistribution. You may reproduce and distribute copies of the
+      Work or Derivative Works thereof in any medium, with or without
+      modifications, and in Source or Object form, provided that You
+      meet the following conditions:
+
+      (a) You must give any other recipients of the Work or
+          Derivative Works a copy of this License; and
+
+      (b) You must cause any modified files to carry prominent notices
+          stating that You changed the files; and
+
+      (c) You must retain, in the Source form of any Derivative Works
+          that You distribute, all copyright, patent, trademark, and
+          attribution notices from the Source form of the Work,
+          excluding those notices that do not pertain to any part of
+          the Derivative Works; and
+
+      (d) If the Work includes a "NOTICE" text file as part of its
+          distribution, then any Derivative Works that You distribute must
+          include a readable copy of the attribution notices contained
+          within such NOTICE file, excluding those notices that do not
+          pertain to any part of the Derivative Works, in at least one
+          of the following places: within a NOTICE text file distributed
+          as part of the Derivative Works; within the Source form or
+          documentation, if provided along with the Derivative Works; or,
+          within a display generated by the Derivative Works, if and
+          wherever such third-party notices normally appear. The contents
+          of the NOTICE file are for informational purposes only and
+          do not modify the License. You may add Your own attribution
+          notices within Derivative Works that You distribute, alongside
+          or as an addendum to the NOTICE text from the Work, provided
+          that such additional attribution notices cannot be construed
+          as modifying the License.
+
+      You may add Your own copyright statement to Your modifications and
+      may provide additional or different license terms and conditions
+      for use, reproduction, or distribution of Your modifications, or
+      for any such Derivative Works as a whole, provided Your use,
+      reproduction, and distribution of the Work otherwise complies with
+      the conditions stated in this License.
+
+   5. Submission of Contributions. Unless You explicitly state otherwise,
+      any Contribution intentionally submitted for inclusion in the Work
+      by You to the Licensor shall be under the terms and conditions of
+      this License, without any additional terms or conditions.
+      Notwithstanding the above, nothing herein shall supersede or modify
+      the terms of any separate license agreement you may have executed
+      with Licensor regarding such Contributions.
+
+   6. Trademarks. This License does not grant permission to use the trade
+      names, trademarks, service marks, or product names of the Licensor,
+      except as required for reasonable and customary use in describing the
+      origin of the Work and reproducing the content of the NOTICE file.
+
+   7. Disclaimer of Warranty. Unless required by applicable law or
+      agreed to in writing, Licensor provides the Work (and each
+      Contributor provides its Contributions) on an "AS IS" BASIS,
+      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+      implied, including, without limitation, any warranties or conditions
+      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
+      PARTICULAR PURPOSE. You are solely responsible for determining the
+      appropriateness of using or redistributing the Work and assume any
+      risks associated with Your exercise of permissions under this License.
+
+   8. Limitation of Liability. In no event and under no legal theory,
+      whether in tort (including negligence), contract, or otherwise,
+      unless required by applicable law (such as deliberate and grossly
+      negligent acts) or agreed to in writing, shall any Contributor be
+      liable to You for damages, including any direct, indirect, special,
+      incidental, or consequential damages of any character arising as a
+      result of this License or out of the use or inability to use the
+      Work (including but not limited to damages for loss of goodwill,
+      work stoppage, computer failure or malfunction, or any and all
+      other commercial damages or losses), even if such Contributor
+      has been advised of the possibility of such damages.
+
+   9. Accepting Warranty or Additional Liability. While redistributing
+      the Work or Derivative Works thereof, You may choose to offer,
+      and charge a fee for, acceptance of support, warranty, indemnity,
+      or other liability obligations and/or rights consistent with this
+      License. However, in accepting such obligations, You may act only
+      on Your own behalf and on Your sole responsibility, not on behalf
+      of any other Contributor, and only if You agree to indemnify,
+      defend, and hold each Contributor harmless for any liability
+      incurred by, or claims asserted against, such Contributor by reason
+      of your accepting any such warranty or additional liability.
+
+   END OF TERMS AND CONDITIONS
+
+   Copyright 2015-2021 Sean Griffin, 2018-2021 Diesel Core Team
+
+   Licensed under the Apache License, Version 2.0 (the "License");
+   you may not use this file except in compliance with the License.
+   You may obtain a copy of the License at
+
+       http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+
+----- END NOTICE sha256:d548bb26eee0834237e749540368a9cbbd19174fd59b0b119f1daaecb912057d -----
 
 ----- BEGIN NOTICE sha256:d57a4bdab7495e7cb66f4aeeaec582f8adfa568286ee8fbb6ae8dc63ecf7fffe bytes:1068 -----
 MIT License
@@ -16838,6 +18409,201 @@ DEALINGS IN THE SOFTWARE.
 
 ----- END NOTICE sha256:e20fa2b8e0a2565f24a792b94b4bf4b6c2b9d36f781d8a9516e218a036e6677a -----
 
+----- BEGIN NOTICE sha256:e26ae9475108d3b118fe27915d36e8c5ab72732a8bbba24787eb4f45492c3300 bytes:10760 -----
+
+                                 Apache License
+                           Version 2.0, January 2004
+                        http://www.apache.org/licenses/
+
+   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+
+   1. Definitions.
+
+      "License" shall mean the terms and conditions for use, reproduction,
+      and distribution as defined by Sections 1 through 9 of this document.
+
+      "Licensor" shall mean the copyright owner or entity authorized by
+      the copyright owner that is granting the License.
+
+      "Legal Entity" shall mean the union of the acting entity and all
+      other entities that control, are controlled by, or are under common
+      control with that entity. For the purposes of this definition,
+      "control" means (i) the power, direct or indirect, to cause the
+      direction or management of such entity, whether by contract or
+      otherwise, or (ii) ownership of fifty percent (50%) or more of the
+      outstanding shares, or (iii) beneficial ownership of such entity.
+
+      "You" (or "Your") shall mean an individual or Legal Entity
+      exercising permissions granted by this License.
+
+      "Source" form shall mean the preferred form for making modifications,
+      including but not limited to software source code, documentation
+      source, and configuration files.
+
+      "Object" form shall mean any form resulting from mechanical
+      transformation or translation of a Source form, including but
+      not limited to compiled object code, generated documentation,
+      and conversions to other media types.
+
+      "Work" shall mean the work of authorship, whether in Source or
+      Object form, made available under the License, as indicated by a
+      copyright notice that is included in or attached to the work
+      (an example is provided in the Appendix below).
+
+      "Derivative Works" shall mean any work, whether in Source or Object
+      form, that is based on (or derived from) the Work and for which the
+      editorial revisions, annotations, elaborations, or other modifications
+      represent, as a whole, an original work of authorship. For the purposes
+      of this License, Derivative Works shall not include works that remain
+      separable from, or merely link (or bind by name) to the interfaces of,
+      the Work and Derivative Works thereof.
+
+      "Contribution" shall mean any work of authorship, including
+      the original version of the Work and any modifications or additions
+      to that Work or Derivative Works thereof, that is intentionally
+      submitted to Licensor for inclusion in the Work by the copyright owner
+      or by an individual or Legal Entity authorized to submit on behalf of
+      the copyright owner. For the purposes of this definition, "submitted"
+      means any form of electronic, verbal, or written communication sent
+      to the Licensor or its representatives, including but not limited to
+      communication on electronic mailing lists, source code control systems,
+      and issue tracking systems that are managed by, or on behalf of, the
+      Licensor for the purpose of discussing and improving the Work, but
+      excluding communication that is conspicuously marked or otherwise
+      designated in writing by the copyright owner as "Not a Contribution."
+
+      "Contributor" shall mean Licensor and any individual or Legal Entity
+      on behalf of whom a Contribution has been received by Licensor and
+      subsequently incorporated within the Work.
+
+   2. Grant of Copyright License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      copyright license to reproduce, prepare Derivative Works of,
+      publicly display, publicly perform, sublicense, and distribute the
+      Work and such Derivative Works in Source or Object form.
+
+   3. Grant of Patent License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      (except as stated in this section) patent license to make, have made,
+      use, offer to sell, sell, import, and otherwise transfer the Work,
+      where such license applies only to those patent claims licensable
+      by such Contributor that are necessarily infringed by their
+      Contribution(s) alone or by combination of their Contribution(s)
+      with the Work to which such Contribution(s) was submitted. If You
+      institute patent litigation against any entity (including a
+      cross-claim or counterclaim in a lawsuit) alleging that the Work
+      or a Contribution incorporated within the Work constitutes direct
+      or contributory patent infringement, then any patent licenses
+      granted to You under this License for that Work shall terminate
+      as of the date such litigation is filed.
+
+   4. Redistribution. You may reproduce and distribute copies of the
+      Work or Derivative Works thereof in any medium, with or without
+      modifications, and in Source or Object form, provided that You
+      meet the following conditions:
+
+      (a) You must give any other recipients of the Work or
+          Derivative Works a copy of this License; and
+
+      (b) You must cause any modified files to carry prominent notices
+          stating that You changed the files; and
+
+      (c) You must retain, in the Source form of any Derivative Works
+          that You distribute, all copyright, patent, trademark, and
+          attribution notices from the Source form of the Work,
+          excluding those notices that do not pertain to any part of
+          the Derivative Works; and
+
+      (d) If the Work includes a "NOTICE" text file as part of its
+          distribution, then any Derivative Works that You distribute must
+          include a readable copy of the attribution notices contained
+          within such NOTICE file, excluding those notices that do not
+          pertain to any part of the Derivative Works, in at least one
+          of the following places: within a NOTICE text file distributed
+          as part of the Derivative Works; within the Source form or
+          documentation, if provided along with the Derivative Works; or,
+          within a display generated by the Derivative Works, if and
+          wherever such third-party notices normally appear. The contents
+          of the NOTICE file are for informational purposes only and
+          do not modify the License. You may add Your own attribution
+          notices within Derivative Works that You distribute, alongside
+          or as an addendum to the NOTICE text from the Work, provided
+          that such additional attribution notices cannot be construed
+          as modifying the License.
+
+      You may add Your own copyright statement to Your modifications and
+      may provide additional or different license terms and conditions
+      for use, reproduction, or distribution of Your modifications, or
+      for any such Derivative Works as a whole, provided Your use,
+      reproduction, and distribution of the Work otherwise complies with
+      the conditions stated in this License.
+
+   5. Submission of Contributions. Unless You explicitly state otherwise,
+      any Contribution intentionally submitted for inclusion in the Work
+      by You to the Licensor shall be under the terms and conditions of
+      this License, without any additional terms or conditions.
+      Notwithstanding the above, nothing herein shall supersede or modify
+      the terms of any separate license agreement you may have executed
+      with Licensor regarding such Contributions.
+
+   6. Trademarks. This License does not grant permission to use the trade
+      names, trademarks, service marks, or product names of the Licensor,
+      except as required for reasonable and customary use in describing the
+      origin of the Work and reproducing the content of the NOTICE file.
+
+   7. Disclaimer of Warranty. Unless required by applicable law or
+      agreed to in writing, Licensor provides the Work (and each
+      Contributor provides its Contributions) on an "AS IS" BASIS,
+      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+      implied, including, without limitation, any warranties or conditions
+      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
+      PARTICULAR PURPOSE. You are solely responsible for determining the
+      appropriateness of using or redistributing the Work and assume any
+      risks associated with Your exercise of permissions under this License.
+
+   8. Limitation of Liability. In no event and under no legal theory,
+      whether in tort (including negligence), contract, or otherwise,
+      unless required by applicable law (such as deliberate and grossly
+      negligent acts) or agreed to in writing, shall any Contributor be
+      liable to You for damages, including any direct, indirect, special,
+      incidental, or consequential damages of any character arising as a
+      result of this License or out of the use or inability to use the
+      Work (including but not limited to damages for loss of goodwill,
+      work stoppage, computer failure or malfunction, or any and all
+      other commercial damages or losses), even if such Contributor
+      has been advised of the possibility of such damages.
+
+   9. Accepting Warranty or Additional Liability. While redistributing
+      the Work or Derivative Works thereof, You may choose to offer,
+      and charge a fee for, acceptance of support, warranty, indemnity,
+      or other liability obligations and/or rights consistent with this
+      License. However, in accepting such obligations, You may act only
+      on Your own behalf and on Your sole responsibility, not on behalf
+      of any other Contributor, and only if You agree to indemnify,
+      defend, and hold each Contributor harmless for any liability
+      incurred by, or claims asserted against, such Contributor by reason
+      of your accepting any such warranty or additional liability.
+
+   END OF TERMS AND CONDITIONS
+
+   Copyright 2026 Anthropic, PBC
+
+   Licensed under the Apache License, Version 2.0 (the "License");
+   you may not use this file except in compliance with the License.
+   You may obtain a copy of the License at
+
+       http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+
+----- END NOTICE sha256:e26ae9475108d3b118fe27915d36e8c5ab72732a8bbba24787eb4f45492c3300 -----
+
 ----- BEGIN NOTICE sha256:e271993808fec50ab29350b39539cdec611a9103f827e0aa26d61da70e2d33f8 bytes:2371 -----
 # Community Data License Agreement - Permissive - Version 2.0
 
@@ -17015,6 +18781,31 @@ See the License for the specific language governing permissions and
 limitations under the License.
 
 ----- END NOTICE sha256:e3ba223bb1423f0aad8c3dfce0fe3148db48926d41e6fbc3afbbf5ff9e1c89cb -----
+
+----- BEGIN NOTICE sha256:e3fdaa2fdee203f530ea1b386472a83f7efdbc8d662f3f4feebc1d9acfc5c2b2 bytes:1086 -----
+The MIT License (MIT)
+
+Copyright (c) 2014-2016 Steven Fackler
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+----- END NOTICE sha256:e3fdaa2fdee203f530ea1b386472a83f7efdbc8d662f3f4feebc1d9acfc5c2b2 -----
 
 ----- BEGIN NOTICE sha256:e57011537d230b14e790f6666dc00816f7b371ebbd7da8a12491e51086fec278 bytes:1110 -----
 MIT License
@@ -17388,6 +19179,29 @@ You may add additional accurate notices of copyright ownership.
 
 ----- END NOTICE sha256:e6b6566f085df5746515c6d7e2edcaec0d2b77d527ac40d91409d783fb6c8508 -----
 
+----- BEGIN NOTICE sha256:e72111c52b7d96ebe25348dee19f0744f444d3c95ae6b1ecb6ccaecc5bce05ba bytes:856 -----
+(C) 2024 Trifecta Tech Foundation 
+
+This software is provided 'as-is', without any express or implied
+warranty. In no event will the authors be held liable for any damages
+arising from the use of this software.
+
+Permission is granted to anyone to use this software for any purpose,
+including commercial applications, and to alter it and redistribute it
+freely, subject to the following restrictions:
+
+1. The origin of this software must not be misrepresented; you must not
+   claim that you wrote the original software. If you use this software
+   in a product, an acknowledgment in the product documentation would be
+   appreciated but is not required.
+
+2. Altered source versions must be plainly marked as such, and must not be
+   misrepresented as being the original software.
+
+3. This notice may not be removed or altered from any source distribution.
+
+----- END NOTICE sha256:e72111c52b7d96ebe25348dee19f0744f444d3c95ae6b1ecb6ccaecc5bce05ba -----
+
 ----- BEGIN NOTICE sha256:e915669a595b11a200873df8286561881b0e04932f6412a585db6297ba0bc97c bytes:1133 -----
 This work is derived in part from the `linked-hash-map` crate, Copyright (c)
 2015 The Rust Project Developers
@@ -17417,6 +19231,31 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ----- END NOTICE sha256:e915669a595b11a200873df8286561881b0e04932f6412a585db6297ba0bc97c -----
+
+----- BEGIN NOTICE sha256:ea084a2373ebc1f0902c09266e7bf25a05ab3814c1805bb017ffa7308f90c061 bytes:1072 -----
+MIT License
+
+Copyright (c) 2017 Nikolai Vazquez
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+----- END NOTICE sha256:ea084a2373ebc1f0902c09266e7bf25a05ab3814c1805bb017ffa7308f90c061 -----
 
 ----- BEGIN NOTICE sha256:ea4fcb309f14a22065e1ea45362d494d320012249ed865fe9c7c0946db754131 bytes:1467 -----
 Copyright (c) 2008-2020 Zetetic LLC
@@ -17917,6 +19756,60 @@ AWS-LC
 Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved. 
 
 ----- END NOTICE sha256:f97c469fa666b51b3dae2e1530504a5ee73bbf47b980aa76746d26c271dd591d -----
+
+----- BEGIN NOTICE sha256:f98e09091d5ae02b2f2ec1ead4f7f28c4c44d1cb98b078739ba67091637e170c bytes:1075 -----
+MIT License
+
+Copyright (c) 2021 Stephen M. Coakley
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+----- END NOTICE sha256:f98e09091d5ae02b2f2ec1ead4f7f28c4c44d1cb98b078739ba67091637e170c -----
+
+----- BEGIN NOTICE sha256:fb252fecf98d9af8f1d9201c5860319a514f5a8a24700dc84fc6ea287a7a4958 bytes:1073 -----
+Copyright (c) 2020 Ashish Myles and contributors
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+----- END NOTICE sha256:fb252fecf98d9af8f1d9201c5860319a514f5a8a24700dc84fc6ea287a7a4958 -----
 
 ----- BEGIN NOTICE sha256:fb77f0a9c53e473abe5103c8632ef9f0f2874d4fb3f17cb2d8c661aab9cee9d7 bytes:1097 -----
 Copyright (c) 2016-2019 Ulrik Sverdrup "bluss" and scopeguard developers

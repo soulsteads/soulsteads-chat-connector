@@ -61,6 +61,8 @@ mod test_support;
 pub mod web;
 #[cfg(feature = "whatsapp")]
 pub mod whatsapp;
+#[cfg(all(feature = "whatsapp-linked-device", unix))]
+pub mod whatsapp_linked_device;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
