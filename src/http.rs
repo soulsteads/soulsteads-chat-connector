@@ -84,7 +84,16 @@ pub(crate) async fn checked(request: RequestBuilder) -> Result<reqwest::Response
 
 #[cfg(any(feature = "slack", feature = "telegram"))]
 pub(crate) async fn json(request: RequestBuilder) -> Result<Value, Error> {
-    let value = body_json(request).await?;
+    acknowledged(body_json(request).await?)
+}
+
+#[cfg(feature = "telegram")]
+pub(crate) async fn json_with_limit(request: RequestBuilder, limit: usize) -> Result<Value, Error> {
+    acknowledged(read_json(checked(request).await?, limit).await?)
+}
+
+#[cfg(any(feature = "slack", feature = "telegram"))]
+fn acknowledged(value: Value) -> Result<Value, Error> {
     match value["ok"].as_bool() {
         Some(true) => Ok(value),
         Some(false) if value["error_code"] == 429 || value["error"] == "ratelimited" => {

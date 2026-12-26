@@ -2,7 +2,9 @@
 use crate::{Destination, Error, Message, Provider, Receipt, Reply, check_text, http};
 use reqwest::Client;
 use serde_json::{Value, json};
-use std::time::Duration;
+use std::time::{Duration, Instant};
+
+const MAX_READINESS_RESPONSE: usize = 32 * 1024;
 
 mod choices;
 mod commands;
@@ -76,13 +78,15 @@ impl Telegram {
     /// Check the configured bot identity and whether a webhook prevents polling.
     ///
     /// Explicitly calls only `getMe` and, after verifying the bot identity,
-    /// `getWebhookInfo`. Each request is limited to five seconds, including
-    /// reading its bounded response body. This never polls, changes the
+    /// `getWebhookInfo`. Each request is limited to eight seconds and a
+    /// 32 KiB response body, with ten seconds total for both requests.
+    /// This never polls, changes the
     /// webhook, sends a message, or returns credentials or account details.
     /// A ready result does not reserve the poller: the host still owns
     /// exclusive polling, authorization and any connection handoff.
     pub async fn check_readiness(&self) -> Result<TelegramReadiness, Error> {
-        let identity = self.readiness_request("getMe").await?;
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let identity = self.readiness_request("getMe", deadline).await?;
         let id = identity["id"]
             .as_u64()
             .filter(|id| *id > 0)
@@ -93,7 +97,7 @@ impl Telegram {
         if self.bot_id.parse::<u64>() != Ok(id) {
             return Err(Error::Authentication);
         }
-        let webhook = self.readiness_request("getWebhookInfo").await?;
+        let webhook = self.readiness_request("getWebhookInfo", deadline).await?;
         let url = webhook["url"].as_str().ok_or(Error::Payload)?;
         if url.is_empty() {
             Ok(TelegramReadiness::PollingReady)
@@ -102,15 +106,23 @@ impl Telegram {
         }
     }
 
-    async fn readiness_request(&self, method: &str) -> Result<Value, Error> {
-        let response = http::json(
+    async fn readiness_request(&self, method: &str, deadline: Instant) -> Result<Value, Error> {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            return Err(Error::Transport);
+        }
+        let mut response = http::json_with_limit(
             self.client
                 .post(self.url(method))
-                .timeout(Duration::from_secs(5))
+                .timeout(remaining.min(Duration::from_secs(8)))
                 .json(&json!({})),
+            MAX_READINESS_RESPONSE,
         )
         .await?;
-        Ok(response["result"].clone())
+        if Instant::now() >= deadline {
+            return Err(Error::Transport);
+        }
+        Ok(response["result"].take())
     }
 
     /// Long-poll for ordinary messages. Do not run multiple pollers for the

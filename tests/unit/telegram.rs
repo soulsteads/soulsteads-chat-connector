@@ -149,10 +149,78 @@ async fn readiness_times_out_without_polling_or_retrying() {
         // Keep the connection open without a response.
         tokio::time::sleep(Duration::from_secs(10)).await;
     });
-    let result = tokio::time::timeout(Duration::from_secs(8), bot.check_readiness())
+    let result = tokio::time::timeout(Duration::from_secs(10), bot.check_readiness())
         .await
         .expect("readiness must time out before the poller's usual timeout");
     assert_eq!(result, Err(Error::Transport));
+    server.abort();
+}
+
+#[tokio::test]
+async fn readiness_response_body_is_bounded_for_both_requests() {
+    let mut identity = json!({"ok":true,"result":{"id":10,"is_bot":true}}).to_string();
+    let mut webhook = json!({"ok":true,"result":{"url":""}}).to_string();
+    identity.push_str(&" ".repeat(MAX_READINESS_RESPONSE - identity.len()));
+    webhook.push_str(&" ".repeat(MAX_READINESS_RESPONSE - webhook.len()));
+    for (identity_extra, webhook_extra, expected) in [
+        ("", "", Ok(TelegramReadiness::PollingReady)),
+        (" ", "", Err(Error::Payload)),
+        ("", " ", Err(Error::Payload)),
+    ] {
+        let mut responses = vec![(200, "", format!("{identity}{identity_extra}"))];
+        if identity_extra.is_empty() {
+            responses.push((200, "", format!("{webhook}{webhook_extra}")));
+        }
+        let (origin, calls) = server(responses);
+        let mut bot = Telegram::new("10:fixture").unwrap();
+        bot.origin = origin;
+        assert_eq!(bot.check_readiness().await, expected);
+        let calls: Vec<_> = calls.iter().collect();
+        assert_eq!(calls.len(), if identity_extra.is_empty() { 2 } else { 1 });
+        assert!(calls[0].request.starts_with("POST /bot10:fixture/getMe "));
+        if identity_extra.is_empty() {
+            assert!(
+                calls[1]
+                    .request
+                    .starts_with("POST /bot10:fixture/getWebhookInfo ")
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn readiness_second_request_cannot_exceed_the_total_deadline() {
+    use axum::{Json, Router, routing::post};
+    use std::sync::{Arc, Mutex};
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let identity_calls = calls.clone();
+    let webhook_calls = calls.clone();
+    let app = Router::new()
+        .route(
+            "/bot10:fixture/getMe",
+            post(move || async move {
+                identity_calls.lock().unwrap().push("getMe");
+                tokio::time::sleep(Duration::from_secs(4)).await;
+                Json(json!({"ok":true,"result":{"id":10,"is_bot":true}}))
+            }),
+        )
+        .route(
+            "/bot10:fixture/getWebhookInfo",
+            post(move || async move {
+                webhook_calls.lock().unwrap().push("getWebhookInfo");
+                tokio::time::sleep(Duration::from_secs(15)).await;
+                Json(json!({"ok":true,"result":{"url":""}}))
+            }),
+        );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let mut bot = Telegram::new("10:fixture").unwrap();
+    bot.origin = format!("http://{}", listener.local_addr().unwrap());
+    let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let result = tokio::time::timeout(Duration::from_secs(11), bot.check_readiness())
+        .await
+        .expect("the second request must not get the full eight-second timeout");
+    assert_eq!(result, Err(Error::Transport));
+    assert_eq!(*calls.lock().unwrap(), vec!["getMe", "getWebhookInfo"]);
     server.abort();
 }
 

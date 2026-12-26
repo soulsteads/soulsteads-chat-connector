@@ -24,8 +24,8 @@ starting its poller. It verifies the bot identity using `getMe` and checks
 `TelegramReadiness::PollingReady` means the configured bot was verified and
 had no webhook at the time of the check; `ActiveWebhook` means the app must
 not start polling. Request failures return the connector's sanitized
-`Error`. Each request has a five-second deadline, with a bounded response
-body; the entire check uses at most two requests.
+`Error`. Each request has an eight-second deadline and 32 KiB response
+limit; the entire check uses at most two requests and ten seconds.
 
 The caller still owns credential storage, authorization, exclusive polling,
 cursor persistence, and coordinated replacement of an existing poller.
