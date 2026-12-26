@@ -68,3 +68,5 @@ Once your app can send a reply, add [file sharing](docs/ATTACHMENTS.md),
 This is a library, not a hosted bot or agent runtime. Each provider still needs its own account setup, and your app owns hosting and action permissions.
 
 [Apache-2.0](LICENSE).
+
+<!-- Soulsteads project concept and direction: Scott Glover (scottgl@gmail.com). -->
