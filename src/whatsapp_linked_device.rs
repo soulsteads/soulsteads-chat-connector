@@ -133,9 +133,12 @@ impl Drop for ActivePairing {
 
 impl LinkedDevice {
     /// Prepare one local state database in an existing host-approved directory.
-    /// No account is enrolled by this constructor. The callback receives
-    /// secret QR material only if the host subsequently starts the session.
-    /// The caller must keep the directory exclusively assigned to one instance.
+    /// All physical ancestors must be owned by root or the current UID and
+    /// protected from unrelated writers; root-owned sticky temporary
+    /// ancestors are accepted. No account is enrolled by this constructor.
+    /// The callback receives secret QR material only if the host subsequently
+    /// starts the session. The caller must keep the directory exclusively
+    /// assigned to one instance, and must trust root and same-UID processes.
     #[cfg(unix)]
     pub async fn prepare<F, Fut>(directory: &Path, pairing: F) -> Result<Self, Error>
     where
@@ -239,6 +242,17 @@ impl LinkedDevice {
     }
 }
 
+// The SDK opens SQLite by pathname rather than an already opened directory
+// descriptor. Every ancestor must therefore be controlled by the operator
+// or root and resist replacement by unrelated accounts. A root-owned sticky
+// temporary directory (such as /tmp) is the exception: sticky-bit entry
+// ownership prevents another unprivileged account replacing the next
+// checked, trusted entry. This is not isolation from root or the same UID.
+#[cfg(unix)]
+fn trusted_ancestor(uid: u32, mode: u32, owner: u32) -> bool {
+    (uid == 0 || uid == owner) && (mode & 0o022 == 0 || (uid == 0 && mode & 0o1000 != 0))
+}
+
 #[cfg(unix)]
 fn private_database(directory: &Path) -> Result<PathBuf, Error> {
     use std::{
@@ -257,6 +271,7 @@ fn private_database(directory: &Path) -> Result<PathBuf, Error> {
             .map_err(|_| Error::InvalidState)?
             .join(directory)
     };
+    let owner = rustix::process::geteuid().as_raw();
     let mut current = PathBuf::new();
     for part in directory.components() {
         if part == Component::ParentDir {
@@ -264,11 +279,13 @@ fn private_database(directory: &Path) -> Result<PathBuf, Error> {
         }
         current.push(part.as_os_str());
         let metadata = fs::symlink_metadata(&current).map_err(|_| Error::InvalidState)?;
-        if !metadata.is_dir() || metadata.file_type().is_symlink() {
+        if !metadata.is_dir()
+            || metadata.file_type().is_symlink()
+            || !trusted_ancestor(metadata.uid(), metadata.mode(), owner)
+        {
             return Err(Error::InvalidState);
         }
     }
-    let owner = rustix::process::geteuid().as_raw();
     let metadata = fs::symlink_metadata(&directory).map_err(|_| Error::InvalidState)?;
     if metadata.uid() != owner || metadata.mode() & 0o777 != 0o700 {
         return Err(Error::InvalidState);
@@ -442,6 +459,67 @@ mod tests {
         );
         assert_eq!(fs::read(&sentinel).unwrap(), b"untouched");
         assert!(!directory.join("whatsapp.db").exists());
+    }
+
+    #[test]
+    fn ancestor_policy_accepts_only_trusted_owners_and_safe_modes() {
+        // Synthetic UID/mode cases: no chown, sudo or foreign directory access.
+        let owner = 12001;
+        assert!(trusted_ancestor(0, 0o755, owner));
+        assert!(trusted_ancestor(owner, 0o700, owner));
+        assert!(trusted_ancestor(0, 0o1777, owner));
+        assert!(!trusted_ancestor(0, 0o777, owner));
+        assert!(!trusted_ancestor(owner, 0o770, owner));
+        assert!(!trusted_ancestor(owner, 0o1777, owner));
+        assert!(!trusted_ancestor(owner + 1, 0o755, owner));
+        assert!(!trusted_ancestor(owner + 1, 0o1777, owner));
+    }
+
+    #[tokio::test]
+    async fn storage_refuses_replaceable_ancestor_before_sdk_preparation() {
+        let (_root, directory) = directory();
+        let parent = directory.join("owner-controlled-fixture-parent");
+        fs::create_dir(&parent).unwrap();
+        let auth = parent.join("private-auth");
+        fs::create_dir(&auth).unwrap();
+        fs::set_permissions(&auth, fs::Permissions::from_mode(0o700)).unwrap();
+        let sentinel = auth.join("fixture-sentinel");
+        fs::write(&sentinel, b"unchanged").unwrap();
+
+        for unsafe_mode in [0o777, 0o770] {
+            fs::set_permissions(&parent, fs::Permissions::from_mode(unsafe_mode)).unwrap();
+            let denied = LinkedDevice::prepare(&auth, |_| async {
+                panic!("untrusted parent must not admit QR callback")
+            })
+            .await;
+            assert!(matches!(denied, Err(Error::InvalidState)));
+            assert!(!auth.join("whatsapp.db").exists());
+            assert_eq!(fs::read(&sentinel).unwrap(), b"unchanged");
+        }
+        if rustix::process::geteuid().as_raw() != 0 {
+            // Sticky protection is not an exception for an ordinary user's
+            // writable ancestor, because that owner is not a trusted root.
+            fs::set_permissions(&parent, fs::Permissions::from_mode(0o1777)).unwrap();
+            assert!(matches!(
+                LinkedDevice::prepare(&auth, |_| async {
+                    panic!("user-owned sticky parent must not admit pairing")
+                })
+                .await,
+                Err(Error::InvalidState)
+            ));
+            assert!(!auth.join("whatsapp.db").exists());
+        }
+
+        // Positive control: the exact same private directory becomes
+        // admissible once its physical ancestor is owner-only.
+        fs::set_permissions(&parent, fs::Permissions::from_mode(0o700)).unwrap();
+        let device =
+            LinkedDevice::prepare(&auth, |_| async { panic!("preparation must not pair") })
+                .await
+                .unwrap();
+        drop(device);
+        assert!(fs::metadata(auth.join("whatsapp.db")).unwrap().len() > 0);
+        assert_eq!(fs::read(&sentinel).unwrap(), b"unchanged");
     }
 
     #[tokio::test]
