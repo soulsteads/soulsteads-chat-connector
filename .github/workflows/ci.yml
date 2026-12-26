@@ -33,6 +33,7 @@ jobs:
           CACHE_HIT: ${{ steps.rust-cache.outputs.cache-hit }}
         run: |
           printf 'Rust cache exact hit: %s\n' "${CACHE_HIT:-false}" | tee -a "$GITHUB_STEP_SUMMARY"
+      - run: python3 -B tests/registry_publish_policy.py
       - run: cargo fmt --all -- --check
       - run: cargo clippy --locked --all-features --all-targets -- -D warnings
       - run: cargo test --locked --all-features --all-targets
