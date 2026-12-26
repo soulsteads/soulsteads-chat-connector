@@ -16,6 +16,24 @@ a separate webhook receiver or poller for the same bot.
 
 See the [Telegram Bot API](https://core.telegram.org/bots/api).
 
+## Check polling readiness before startup
+
+An app can explicitly call `Telegram::check_readiness().await` before
+starting its poller. It verifies the bot identity using `getMe` and checks
+`getWebhookInfo` without consuming updates or changing provider settings.
+`TelegramReadiness::PollingReady` means the configured bot was verified and
+had no webhook at the time of the check; `ActiveWebhook` means the app must
+not start polling. Request failures return the connector's sanitized
+`Error`. Each request has a five-second deadline, with a bounded response
+body; the entire check uses at most two requests.
+
+The caller still owns credential storage, authorization, exclusive polling,
+cursor persistence, and coordinated replacement of an existing poller.
+A readiness result is not proof of live delivery or permission to change a
+webhook. Use the existing token constructor; it accepts a positive numeric
+bot identifier up to 20 digits and an ASCII secret up to 128 characters.
+The check never changes the default behavior of the constructor or polling.
+
 ## Native in-message choices
 
 Once your app has admitted a registered command, call

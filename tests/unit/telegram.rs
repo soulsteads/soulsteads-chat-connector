@@ -2,6 +2,161 @@ use super::*;
 use crate::test_support::server;
 
 #[tokio::test]
+async fn readiness_only_reads_identity_then_webhook() {
+    for (url, expected) in [
+        ("", TelegramReadiness::PollingReady),
+        (
+            "https://example.invalid/private-webhook-fixture",
+            TelegramReadiness::ActiveWebhook,
+        ),
+    ] {
+        let (origin, calls) = server(vec![
+            (
+                200,
+                "",
+                json!({"ok":true,"result":{"id":10,"is_bot":true,"username":"fixture_bot"}})
+                    .to_string(),
+            ),
+            (200, "", json!({"ok":true,"result":{"url":url}}).to_string()),
+        ]);
+        let mut bot = Telegram::new("10:fixture").unwrap();
+        bot.origin = origin;
+        assert_eq!(bot.check_readiness().await, Ok(expected));
+        let calls: Vec<_> = calls.iter().collect();
+        assert_eq!(calls.len(), 2);
+        assert!(calls[0].request.starts_with("POST /bot10:fixture/getMe "));
+        assert!(
+            calls[1]
+                .request
+                .starts_with("POST /bot10:fixture/getWebhookInfo ")
+        );
+        assert_eq!(calls[0].body, json!({}));
+        assert_eq!(calls[1].body, json!({}));
+    }
+}
+
+#[tokio::test]
+async fn readiness_stops_before_webhook_on_bad_identity_or_rejection() {
+    let cases = [
+        (
+            200,
+            "",
+            json!({"ok":true,"result":{"id":11,"is_bot":true}}),
+            Error::Authentication,
+        ),
+        (
+            200,
+            "",
+            json!({"ok":true,"result":{"id":0,"is_bot":true}}),
+            Error::Payload,
+        ),
+        (
+            200,
+            "",
+            json!({"ok":true,"result":{"id":"10","is_bot":true}}),
+            Error::Payload,
+        ),
+        (
+            200,
+            "",
+            json!({"ok":true,"result":{"id":10,"is_bot":false}}),
+            Error::Payload,
+        ),
+        (
+            200,
+            "",
+            json!({"result":{"id":10,"is_bot":true}}),
+            Error::Payload,
+        ),
+        (
+            200,
+            "",
+            json!({"ok":false,"description":"fixture private account detail"}),
+            Error::ProviderRejected,
+        ),
+        (401, "", json!({}), Error::Rejected(401)),
+        (
+            429,
+            "Retry-After: 7\r\n",
+            json!({}),
+            Error::RateLimited {
+                retry_after_seconds: Some(7),
+            },
+        ),
+        (
+            302,
+            "Location: /redirect-fixture\r\n",
+            json!({}),
+            Error::Rejected(302),
+        ),
+    ];
+    for (status, headers, body, expected) in cases {
+        let (origin, calls) = server(vec![(status, headers, body.to_string())]);
+        let mut bot = Telegram::new("10:fixture").unwrap();
+        bot.origin = origin;
+        assert_eq!(bot.check_readiness().await, Err(expected));
+        let calls: Vec<_> = calls.iter().collect();
+        assert_eq!(calls.len(), 1);
+        assert!(calls[0].request.starts_with("POST /bot10:fixture/getMe "));
+    }
+}
+
+#[tokio::test]
+async fn readiness_refuses_missing_or_unacknowledged_webhook_information() {
+    for (webhook, expected) in [
+        (json!({"ok":true,"result":{}}), Error::Payload),
+        (json!({"ok":true,"result":{"url":null}}), Error::Payload),
+        (
+            json!({"ok":false,"result":{"url":""}}),
+            Error::ProviderRejected,
+        ),
+        (
+            json!({"ok":false,"error_code":429,"parameters":{"retry_after":3}}),
+            Error::RateLimited {
+                retry_after_seconds: Some(3),
+            },
+        ),
+    ] {
+        let (origin, calls) = server(vec![
+            (
+                200,
+                "",
+                json!({"ok":true,"result":{"id":10,"is_bot":true}}).to_string(),
+            ),
+            (200, "", webhook.to_string()),
+        ]);
+        let mut bot = Telegram::new("10:fixture").unwrap();
+        bot.origin = origin;
+        assert_eq!(bot.check_readiness().await, Err(expected));
+        let calls: Vec<_> = calls.iter().collect();
+        assert_eq!(calls.len(), 2);
+        assert!(calls[0].request.starts_with("POST /bot10:fixture/getMe "));
+        assert!(
+            calls[1]
+                .request
+                .starts_with("POST /bot10:fixture/getWebhookInfo ")
+        );
+    }
+}
+
+#[tokio::test]
+async fn readiness_times_out_without_polling_or_retrying() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let mut bot = Telegram::new("10:fixture").unwrap();
+    bot.origin = format!("http://{}", listener.local_addr().unwrap());
+    let server = tokio::spawn(async move {
+        let (_socket, _) = listener.accept().await.unwrap();
+        // Keep the connection open without a response.
+        tokio::time::sleep(Duration::from_secs(10)).await;
+    });
+    let result = tokio::time::timeout(Duration::from_secs(8), bot.check_readiness())
+        .await
+        .expect("readiness must time out before the poller's usual timeout");
+    assert_eq!(result, Err(Error::Transport));
+    server.abort();
+}
+
+#[tokio::test]
 async fn poll_and_reply_keep_topic_and_message_and_advance_ignored_updates() {
     use crate::{access::ContextScope, commands::connector_fixture::*};
     let updates = json!({"ok":true,"result":[

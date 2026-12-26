@@ -27,6 +27,16 @@ pub struct Telegram {
     bot_id: String,
 }
 
+/// Point-in-time Bot API evidence for a possible polling connection.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
+pub enum TelegramReadiness {
+    /// The configured bot identity was verified and no webhook was installed.
+    PollingReady,
+    /// The configured bot identity was verified, but a webhook is installed.
+    ActiveWebhook,
+}
+
 #[derive(Debug)]
 pub struct Batch {
     pub messages: Vec<Message>,
@@ -61,6 +71,46 @@ impl Telegram {
 
     fn url(&self, method: &str) -> String {
         format!("{}/bot{}/{}", self.origin, self.token, method)
+    }
+
+    /// Check the configured bot identity and whether a webhook prevents polling.
+    ///
+    /// Explicitly calls only `getMe` and, after verifying the bot identity,
+    /// `getWebhookInfo`. Each request is limited to five seconds, including
+    /// reading its bounded response body. This never polls, changes the
+    /// webhook, sends a message, or returns credentials or account details.
+    /// A ready result does not reserve the poller: the host still owns
+    /// exclusive polling, authorization and any connection handoff.
+    pub async fn check_readiness(&self) -> Result<TelegramReadiness, Error> {
+        let identity = self.readiness_request("getMe").await?;
+        let id = identity["id"]
+            .as_u64()
+            .filter(|id| *id > 0)
+            .ok_or(Error::Payload)?;
+        if identity["is_bot"] != true {
+            return Err(Error::Payload);
+        }
+        if self.bot_id.parse::<u64>() != Ok(id) {
+            return Err(Error::Authentication);
+        }
+        let webhook = self.readiness_request("getWebhookInfo").await?;
+        let url = webhook["url"].as_str().ok_or(Error::Payload)?;
+        if url.is_empty() {
+            Ok(TelegramReadiness::PollingReady)
+        } else {
+            Ok(TelegramReadiness::ActiveWebhook)
+        }
+    }
+
+    async fn readiness_request(&self, method: &str) -> Result<Value, Error> {
+        let response = http::json(
+            self.client
+                .post(self.url(method))
+                .timeout(Duration::from_secs(5))
+                .json(&json!({})),
+        )
+        .await?;
+        Ok(response["result"].clone())
     }
 
     /// Long-poll for ordinary messages. Do not run multiple pollers for the
