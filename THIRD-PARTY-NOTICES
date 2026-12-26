@@ -1,12 +1,12 @@
-Soulsteads Chat Connector 0.2.0 - third-party notices
+Soulsteads Chat Connector 0.2.1 - third-party notices
 
 These notices cover the locked default and all-provider library
 closures, and the web developer examples with their build dependencies
 on Linux and macOS x86-64 and ARM64. The provider SDK and the local web
 examples use separate dependency selections as listed below.
 
-Cargo.toml SHA-256: 6e71c8ba379ec28c0712d5606d1f0646a855fc5bbe0789425388d19409ab932d
-Cargo.lock SHA-256: 48b61c02c397dcaa46bf5982ac9c9fc9489902f2458714275bb56a17aa9eb12b
+Cargo.toml SHA-256: 829a998d7e294f04fb0d3a53ecdf8b960b3d7cd5afdb78ea27dce676d4994fe0
+Cargo.lock SHA-256: 6a75fd4bce730d7177e6c65556704b477a991953ead2e18265b0e54180727549
 Distinct crates across the selected builds: 134
 
 DEPENDENCY INDEX

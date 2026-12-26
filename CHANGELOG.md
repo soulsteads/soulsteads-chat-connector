@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.1
+
+- Add an explicit, read-only Telegram polling readiness check that verifies the
+  configured bot identity and detects an active webhook without consuming updates.
+  Limit each probe response to 32 KiB, with eight-second request and ten-second
+  total deadlines. Existing constructors and polling behavior stay unchanged.
+- Document the existing Slack attachment delivery contract and verify failed,
+  ambiguous and context-scoped uploads with local wire fixtures.
+- Prepare the SDK for versioned crates.io distribution while retaining the
+  standalone source crate and native developer fixture release workflow.
+
 ## 0.2.0
 
 - Package the existing loopback WebChat and approval developer fixtures on
