@@ -16,7 +16,7 @@ use std::{
 };
 
 const BODY_LIMIT: usize = 128 * 1024;
-const TEXT_LIMIT: usize = 16 * 1024;
+pub(crate) const TEXT_LIMIT: usize = 16 * 1024;
 
 pub struct Teams {
     client: Client,

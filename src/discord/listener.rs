@@ -192,4 +192,5 @@ impl<'a> Listener<'a> {
 }
 
 #[cfg(test)]
+#[path = "../../tests/unit/discord/listener.rs"]
 mod tests;

@@ -7,7 +7,7 @@ if [[ $# != 1 || ! "$1" =~ ^[0-9a-f]{40}$ ]]; then
     exit 2
 fi
 rev=$1
-repo=https://github.com/soulsteads/soulsteads-chat
+repo=https://github.com/soulsteads/soulsteads-chat-connector
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 mkdir -p "$scratch/src"
@@ -22,7 +22,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
-soulsteads-chat = { git = "$repo", rev = "$rev", default-features = false, features = ["telegram"] }
+soulsteads-chat-connector = { git = "$repo", rev = "$rev", default-features = false, features = ["telegram"] }
 tokio = { version = "1", features = ["macros", "rt"] }
 TOML
 

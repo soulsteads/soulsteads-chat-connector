@@ -3,7 +3,7 @@
 //! These cases run without a model, live credentials or Agent Messaging.
 #![cfg(feature = "formatting")]
 
-use soulsteads_chat::{
+use soulsteads_chat_connector::{
     Provider,
     format::{Syntax, ToolKind, ToolPreview, ToolStatus, tool_notice},
 };

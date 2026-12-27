@@ -16,9 +16,20 @@ use tokio_tungstenite::{
 };
 
 mod attachments;
+mod choices;
+mod commands;
+pub use choices::{
+    ChoiceIntent, ComponentInteraction, DiscordChoice, DiscordChoiceMenu, DiscordChoiceStyle,
+    DiscordMenuSpec,
+};
+pub use commands::{ApplicationCommand, GatewayEvent};
 mod listener;
+mod reactions;
 pub(crate) use attachments::DiscordAttachment;
 pub use listener::{GapReason, Listener, ListenerError, ListenerEvent};
+pub use reactions::{
+    DiscordApprovalDecision, DiscordApprovalReaction, DiscordPendingReactionApproval,
+};
 
 const GATEWAY: &str = "wss://gateway.discord.gg/?v=10&encoding=json";
 const API: &str = "https://discord.com/api/v10";
@@ -27,6 +38,7 @@ const IO_TIMEOUT: Duration = Duration::from_secs(15);
 const QUEUE_CAPACITY: usize = 64;
 const DIRECT_MESSAGES: u64 = 1 << 12;
 const GUILD_MESSAGES: u64 = 1 << 9;
+const GUILD_MESSAGE_REACTIONS: u64 = 1 << 10;
 const MESSAGE_CONTENT: u64 = 1 << 15;
 
 type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
@@ -145,12 +157,81 @@ impl Discord {
     }
 
     async fn connect_to(&self, endpoint: &str, scope: Scope) -> Result<Gateway, Error> {
+        self.connect_with_commands_to(endpoint, scope, None).await
+    }
+
+    /// Open a Gateway that additionally exposes application commands from one
+    /// explicitly configured guild. This also exposes message component clicks.
+    /// Consume it with Gateway::next_event.
+    pub async fn connect_with_guild_commands(
+        &self,
+        scope: Scope,
+        guild_id: &str,
+    ) -> Result<Gateway, Error> {
+        if !valid_id(guild_id) {
+            return Err(Error::Configuration);
+        }
+        self.connect_with_commands_to(GATEWAY, scope, Some(guild_id))
+            .await
+    }
+
+    async fn connect_with_commands_to(
+        &self,
+        endpoint: &str,
+        scope: Scope,
+        command_guild: Option<&str>,
+    ) -> Result<Gateway, Error> {
+        self.connect_controls_to(endpoint, scope, command_guild, None)
+            .await
+    }
+
+    /// Opt into commands/components and/or approval reactions in one guild.
+    /// Consume with next_event; reactions never enter next_message.
+    pub async fn connect_with_guild_controls(
+        &self,
+        scope: Scope,
+        guild_id: &str,
+        commands: bool,
+        approval_reactions: bool,
+    ) -> Result<Gateway, Error> {
+        if !valid_id(guild_id) || !(commands || approval_reactions) {
+            return Err(Error::Configuration);
+        }
+        self.connect_controls_to(
+            GATEWAY,
+            scope,
+            commands.then_some(guild_id),
+            approval_reactions.then_some(guild_id),
+        )
+        .await
+    }
+
+    async fn connect_controls_to(
+        &self,
+        endpoint: &str,
+        scope: Scope,
+        command_guild: Option<&str>,
+        reaction_guild: Option<&str>,
+    ) -> Result<Gateway, Error> {
         let (mut socket, interval) = open(endpoint).await?;
+        let intents = scope.intents()
+            | if reaction_guild.is_some() {
+                GUILD_MESSAGE_REACTIONS
+            } else {
+                0
+            };
         transmit(&mut socket, json!({
-            "op": 2, "d": {"token": self.token, "intents": scope.intents(),
+            "op": 2, "d": {"token": self.token, "intents": intents,
             "properties": {"os": std::env::consts::OS, "browser": "soulsteads-chat", "device": "soulsteads-chat"}}
         })).await?;
-        Ok(self.start_driver(socket, scope, interval, None))
+        Ok(self.start_driver(
+            socket,
+            scope,
+            interval,
+            None,
+            command_guild.map(str::to_owned),
+            reaction_guild.map(str::to_owned),
+        ))
     }
 
     /// Try to resume with a ticket obtained after draining a disconnected
@@ -179,7 +260,14 @@ impl Discord {
             }}),
         )
         .await?;
-        Ok(self.start_driver(socket, ticket.scope, interval, ticket.checkpoint.take()))
+        Ok(self.start_driver(
+            socket,
+            ticket.scope,
+            interval,
+            ticket.checkpoint.take(),
+            ticket.command_guild.clone(),
+            ticket.reaction_guild.clone(),
+        ))
     }
 
     fn start_driver(
@@ -188,12 +276,17 @@ impl Discord {
         scope: Scope,
         interval: u64,
         checkpoint: Option<Checkpoint>,
+        command_guild: Option<String>,
+        reaction_guild: Option<String>,
     ) -> Gateway {
         let (events, inbox) = mpsc::channel(QUEUE_CAPACITY);
         let attempted_resume = checkpoint.is_some();
         let resumed = Arc::new(AtomicBool::new(false));
         let driver_resumed = resumed.clone();
         let bot_id = self.bot_id.clone();
+        let identity = self.connection_identity.clone();
+        let driver_guild = command_guild.clone();
+        let driver_reaction_guild = reaction_guild.clone();
         let driver = tokio::spawn(async move {
             let mut checkpoint = checkpoint;
             let error = drive(
@@ -201,7 +294,12 @@ impl Discord {
                 &bot_id,
                 scope,
                 interval,
-                events,
+                EventSink {
+                    events,
+                    command_guild: driver_guild,
+                    reaction_guild: driver_reaction_guild,
+                    identity,
+                },
                 &mut checkpoint,
                 &driver_resumed,
             )
@@ -218,6 +316,8 @@ impl Discord {
             connection_identity: self.connection_identity.clone(),
             attempted_resume,
             resumed,
+            command_guild,
+            reaction_guild,
         }
     }
 }
@@ -258,6 +358,8 @@ pub struct ResumeTicket {
     checkpoint: Option<Checkpoint>,
     connection_identity: Arc<()>,
     scope: Scope,
+    command_guild: Option<String>,
+    reaction_guild: Option<String>,
 }
 
 /// Recommended action once a Gateway has yielded its terminal error.
@@ -284,13 +386,15 @@ type Driver = JoinHandle<(Error, Option<Checkpoint>)>;
 /// A bounded stream of authenticated Discord messages, ordered by receipt.
 /// Retain and process `Message` to reply; treat all its text as untrusted.
 pub struct Gateway {
-    inbox: mpsc::Receiver<Message>,
+    inbox: mpsc::Receiver<GatewayEvent>,
     driver: Option<Driver>,
     recovery: Option<Recovery>,
     connection_identity: Arc<()>,
     scope: Scope,
     attempted_resume: bool,
     resumed: Arc<AtomicBool>,
+    command_guild: Option<String>,
+    reaction_guild: Option<String>,
 }
 
 impl Gateway {
@@ -298,8 +402,21 @@ impl Gateway {
     /// before dropping this connection. Cancelling the wait does not cancel
     /// the heartbeat driver.
     pub async fn next_message(&mut self) -> Result<Message, Error> {
-        if let Some(message) = self.inbox.recv().await {
-            return Ok(message);
+        loop {
+            match self.next_event().await? {
+                GatewayEvent::Message(message) => return Ok(message),
+                GatewayEvent::ApplicationCommand(_)
+                | GatewayEvent::ApprovalReaction(_)
+                | GatewayEvent::ComponentInteraction(_) => continue,
+            }
+        }
+    }
+
+    /// Wait for a typed gateway event. Opt-in command clients must use this
+    /// rather than next_message, which discards command and reaction interactions.
+    pub async fn next_event(&mut self) -> Result<GatewayEvent, Error> {
+        if let Some(event) = self.inbox.recv().await {
+            return Ok(event);
         }
         if let Some(driver) = &mut self.driver {
             let result = driver.await;
@@ -322,6 +439,8 @@ impl Gateway {
                         checkpoint: Some(checkpoint),
                         connection_identity: self.connection_identity.clone(),
                         scope: self.scope,
+                        command_guild: self.command_guild.clone(),
+                        reaction_guild: self.reaction_guild.clone(),
                     }),
                     None => Recovery::Gap,
                 },
@@ -598,12 +717,28 @@ fn ready_checkpoint(data: &Value, sequence: u64) -> Option<Checkpoint> {
     })
 }
 
+struct EventSink {
+    events: mpsc::Sender<GatewayEvent>,
+    command_guild: Option<String>,
+    reaction_guild: Option<String>,
+    identity: Arc<()>,
+}
+
+impl EventSink {
+    fn send(&self, event: GatewayEvent) -> Result<(), Error> {
+        self.events.try_send(event).map_err(|error| match error {
+            mpsc::error::TrySendError::Full(_) => Error::GatewayBackpressure,
+            mpsc::error::TrySendError::Closed(_) => Error::GatewayClosed(None),
+        })
+    }
+}
+
 async fn drive(
     mut socket: Socket,
     bot_id: &str,
     scope: Scope,
     interval_ms: u64,
-    events: mpsc::Sender<Message>,
+    sink: EventSink,
     checkpoint: &mut Option<Checkpoint>,
     resumed: &AtomicBool,
 ) -> Result<(), Error> {
@@ -621,7 +756,7 @@ async fn drive(
     let (mut ready, mut waiting_for_ack) = (false, false);
     loop {
         tokio::select! {
-            _ = events.closed() => return Ok(()),
+            _ = sink.events.closed() => return Ok(()),
             _ = tokio::time::sleep_until(ready_deadline), if !ready => return Err(Error::GatewayTimeout),
             _ = heartbeats.tick() => {
                 if waiting_for_ack {
@@ -640,7 +775,10 @@ async fn drive(
                         }
                         match packet["t"].as_str() {
                             Some("READY") if !ready && !replaying => {
-                                if id(&packet["d"]["user"]["id"]) != Some(bot_id) {
+                                if id(&packet["d"]["user"]["id"]) != Some(bot_id)
+                                    || (sink.reaction_guild.is_some()
+                                        && id(&packet["d"]["application"]["id"]) != Some(bot_id))
+                                {
                                     return Err(Error::Authentication);
                                 }
                                 *checkpoint = ready_checkpoint(&packet["d"], next);
@@ -657,10 +795,29 @@ async fn drive(
                             }
                             Some("MESSAGE_CREATE") if ready || replaying => {
                                 if let Some(event) = message(&packet["d"], bot_id, scope) {
-                                    events.try_send(event).map_err(|error| match error {
-                                        mpsc::error::TrySendError::Full(_) => Error::GatewayBackpressure,
-                                        mpsc::error::TrySendError::Closed(_) => Error::GatewayClosed(None),
-                                    })?;
+                                    sink.send(GatewayEvent::Message(event))?;
+                                }
+                            }
+                            // Replayed commands may already have exceeded Discord's
+                            // deadline or run before a disconnect. Never deliver them.
+                            Some("INTERACTION_CREATE") if ready => {
+                                if let Some(event) = sink.command_guild.as_deref().and_then(|guild| {
+                                    commands::parse(&packet["d"], bot_id, guild, &sink.identity)
+                                }) {
+                                    sink.send(GatewayEvent::ApplicationCommand(event))?;
+                                } else if let Some(event) = sink.command_guild.as_deref().and_then(|guild| {
+                                    choices::parse(&packet["d"], bot_id, guild, &sink.identity)
+                                }) {
+                                    sink.send(GatewayEvent::ComponentInteraction(event))?;
+                                }
+                            }
+                            // Historical reactions can have been removed, or the
+                            // prompt may have settled. Do not dispatch before resume.
+                            Some("MESSAGE_REACTION_ADD") if ready => {
+                                if let Some(event) = sink.reaction_guild.as_deref().and_then(|guild| {
+                                    reactions::parse(&packet["d"], bot_id, guild, &sink.identity)
+                                }) {
+                                    sink.send(GatewayEvent::ApprovalReaction(event))?;
                                 }
                             }
                             _ => {}
@@ -701,4 +858,5 @@ async fn drive(
 }
 
 #[cfg(test)]
+#[path = "../tests/unit/discord.rs"]
 mod tests;

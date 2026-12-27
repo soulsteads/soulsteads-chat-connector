@@ -72,3 +72,25 @@ pub(crate) fn server(responses: Vec<(u16, &'static str, String)>) -> (String, Re
     });
     (format!("http://{addr}"), rx)
 }
+#[tokio::test]
+async fn http_throttle_rounds_provider_delays_up_to_whole_seconds() {
+    use crate::{Error, http};
+    let (url, calls) = server(vec![
+        (429, "", r#"{"retry_after":1.25}"#.into()),
+        (429, "", r#"{"parameters":{"retry_after":1.25}}"#.into()),
+        (429, "", r#"{"parameters":{"retry_after":-1}}"#.into()),
+        (429, "", r#"{"retry_after_ms":2100}"#.into()),
+        (429, "", r#"{"retry_after":-1}"#.into()),
+        (429, "", r#"{"retry_after_ms":0}"#.into()),
+    ]);
+    let client = http::client(Duration::from_secs(2)).unwrap();
+    for delay in [Some(2), Some(2), None, Some(3), None, Some(0)] {
+        assert_eq!(
+            http::checked(client.get(&url)).await.unwrap_err(),
+            Error::RateLimited {
+                retry_after_seconds: delay
+            }
+        );
+    }
+    assert_eq!(calls.iter().count(), 6);
+}

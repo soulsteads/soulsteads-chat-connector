@@ -1,0 +1,208 @@
+name: Native SDK release
+
+on:
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: Exact current main commit to package
+        type: string
+        required: true
+  release:
+    types: [published]
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - Cargo.toml
+      - Cargo.lock
+      - LICENSE
+      - NOTICE
+      - THIRD-PARTY-NOTICES*
+      - scripts/package-deb.py
+      - scripts/release-manifest.py
+      - scripts/smoke-release.py
+      - scripts/check-default-sdk.sh
+      - examples/**
+      - src/**
+      - docs/RELEASES.md
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    if: github.event_name != 'release'
+    name: Native Chat Connector package (${{ matrix.platform }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: ubuntu-24.04, platform: linux-x86_64, kernel: Linux, target: x86_64-unknown-linux-gnu, machine: x86_64, deb: amd64}
+          - {runner: ubuntu-24.04-arm, platform: linux-aarch64, kernel: Linux, target: aarch64-unknown-linux-gnu, machine: aarch64, deb: arm64}
+          - {runner: macos-15-intel, platform: macos-x86_64, kernel: Darwin, target: x86_64-apple-darwin, machine: x86_64}
+          - {runner: macos-15, platform: macos-arm64, kernel: Darwin, target: aarch64-apple-darwin, machine: arm64}
+    defaults:
+      run:
+        shell: bash
+    env:
+      RUSTUP_TOOLCHAIN: '1.100.0'
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target
+      CARGO_BUILD_JOBS: '2'
+      CARGO_PROFILE_RELEASE_STRIP: debuginfo
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      PLATFORM: ${{ matrix.platform }}
+      KERNEL: ${{ matrix.kernel }}
+      MACHINE: ${{ matrix.machine }}
+      TARGET: ${{ matrix.target }}
+      DEB_ARCH: ${{ matrix.deb }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.12'
+      - name: Validate native runner and exact input
+        env:
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+        run: |
+          set -euo pipefail
+          actual=$(git rev-parse HEAD)
+          printf 'Checked out %s tree %s on %s %s\n' "$actual" "$(git rev-parse 'HEAD^{tree}')" "$(uname -s)" "$(uname -m)"
+          [[ "$actual" == "$GITHUB_SHA" && "$(uname -s)" == "$KERNEL" && "$(uname -m)" == "$MACHINE" ]]
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            [[ "$GITHUB_REF" == refs/heads/main && "$EXPECTED_SHA" == "$actual" ]]
+            public_main=$(git ls-remote "https://github.com/$GITHUB_REPOSITORY.git" refs/heads/main | cut -f1)
+            [[ "$public_main" == "$actual" ]]
+          fi
+          shasum -a 256 -c THIRD-PARTY-NOTICES.sha256
+          for file in Cargo.toml Cargo.lock; do
+            digest=$(shasum -a 256 "$file" | cut -d ' ' -f1)
+            grep -Fx "$file SHA-256: $digest" THIRD-PARTY-NOTICES
+          done
+      - name: Prepare Linux release tools
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential binutils dpkg
+          test "$(dpkg --print-architecture)" = "$DEB_ARCH"
+      - name: Install pinned native Rust
+        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target "$TARGET"
+      - name: Cache native network dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        continue-on-error: true
+        with:
+          prefix-key: chat-connector-web-dev-release-v1
+          key: ${{ matrix.target }}
+          env-vars: CARGO CC CFLAGS CXX CMAKE RUST ImageOS
+          workspaces: . -> target
+          cache-bin: 'false'
+          cache-workspace-crates: 'false'
+          save-if: ${{ github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' }}
+      - name: Package and exercise the local developer examples
+        id: packages
+        run: |
+          set -euo pipefail
+          export SOURCE_DATE_EPOCH
+          SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["package"]["version"])')
+          cargo build --release --locked --target "$TARGET" --features web --example web_provider_fixture --example web_approval_fixture
+          name="soulsteads-chat-connector-$PLATFORM"
+          scratch=$(mktemp -d "$RUNNER_TEMP/chat-connector-release.XXXXXXXX")
+          bundle="$scratch/$name"
+          dist="$scratch/dist"
+          mkdir "$dist" "$bundle" "$scratch/extracted"
+          examples="$CARGO_TARGET_DIR/$TARGET/release/examples"
+          install -m 0755 "$examples/web_provider_fixture" "$bundle/soulsteads-chat-web-fixture"
+          install -m 0755 "$examples/web_approval_fixture" "$bundle/soulsteads-chat-approval-fixture"
+          install -m 0644 LICENSE NOTICE THIRD-PARTY-NOTICES THIRD-PARTY-NOTICES.sha256 "$bundle/"
+          if [[ "$KERNEL" == Darwin ]]; then
+            for binary in "$bundle/"soulsteads-chat-*-fixture; do lipo "$binary" -verify_arch "$MACHINE"; done
+          fi
+          archive="$dist/soulsteads-chat-connector-v$version-$PLATFORM.tar.gz"
+          python3 -B scripts/release-manifest.py archive "$bundle" "$archive" "$SOURCE_DATE_EPOCH"
+          tar -xzf "$archive" -C "$scratch/extracted"
+          python3 -B scripts/smoke-release.py "$scratch/extracted/$name" "$version"
+          if [[ "$KERNEL" == Linux ]]; then
+            deb=$(python3 -B scripts/package-deb.py "$bundle" "$dist")
+            [[ "$(dpkg-deb -f "$deb" Architecture)" == "$DEB_ARCH" ]]
+            upstream=${version%%+*}
+            [[ "$(dpkg-deb -f "$deb" Version)" == "${upstream/-/~}${version#"$upstream"}-1" ]]
+            sudo apt-get install -y --no-install-recommends "$deb"
+            for binary in "$bundle/"soulsteads-chat-*-fixture; do cmp "$binary" "/usr/bin/${binary##*/}"; done
+            python3 -B scripts/smoke-release.py /usr/bin "$version"
+            docs=/usr/share/doc/soulsteads-chat-connector
+            cmp "$bundle/LICENSE" "$docs/copyright"
+            for notice in NOTICE THIRD-PARTY-NOTICES THIRD-PARTY-NOTICES.sha256; do
+              cmp "$bundle/$notice" "$docs/$notice"
+            done
+          fi
+          if [[ "$PLATFORM" == linux-x86_64 ]]; then
+            cargo fetch --locked
+            cargo package --locked --offline --no-verify
+            crate="$CARGO_TARGET_DIR/package/soulsteads-chat-connector-$version.crate"
+            bash scripts/check-default-sdk.sh "$crate"
+            cp "$crate" "$dist/"
+          fi
+          python3 -B scripts/release-manifest.py checksums "v$version" "$dist" --platform "$PLATFORM"
+          (cd "$dist"; shasum -a 256 -c SHA256SUMS)
+          printf 'directory=%s\n' "$dist" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: connector-${{ github.run_attempt }}-${{ matrix.platform }}
+          path: ${{ steps.packages.outputs.directory }}
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  collect:
+    if: github.event_name != 'release'
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: connector-${{ github.run_attempt }}-*
+          path: matrix
+      - name: Validate seven payloads and assemble release assets
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          tag="v$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["package"]["version"])')"
+          python3 -B scripts/release-manifest.py collect "$tag" matrix release-assets --attempt "$GITHUB_RUN_ATTEMPT"
+          (cd release-assets; sha256sum --strict -c SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: connector-verified-${{ github.sha }}-attempt-${{ github.run_attempt }}
+          path: release-assets/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  verify-published:
+    if: github.event_name == 'release' && github.event.action == 'published'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify the existing release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          RELEASE_ID: ${{ github.event.release.id }}
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["package"]["version"])')
+          [[ "$RELEASE_TAG" == "v$version" ]]
+          python3 -B scripts/release-manifest.py verify-published "$RELEASE_TAG" "$GITHUB_REPOSITORY" "$RELEASE_ID" "$GITHUB_SHA"

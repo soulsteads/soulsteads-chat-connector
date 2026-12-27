@@ -1,4 +1,4 @@
-use soulsteads_chat::{Reply, mattermost::Mattermost};
+use soulsteads_chat_connector::{Reply, mattermost::Mattermost};
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {

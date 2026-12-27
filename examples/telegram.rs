@@ -1,4 +1,4 @@
-use soulsteads_chat::{Reply, telegram::Telegram};
+use soulsteads_chat_connector::{Reply, telegram::Telegram};
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {

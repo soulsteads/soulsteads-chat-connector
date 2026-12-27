@@ -7,7 +7,7 @@ fn main() {
 
 #[cfg(unix)]
 mod unix {
-    use soulsteads_chat::telegram::Telegram;
+    use soulsteads_chat_connector::telegram::Telegram;
     use std::{
         error::Error,
         fs::{self, File, OpenOptions},
