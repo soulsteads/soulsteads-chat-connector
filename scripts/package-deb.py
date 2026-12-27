@@ -4,6 +4,7 @@ import argparse
 import os
 from pathlib import Path
 import re
+import runpy
 import shutil
 import subprocess
 import tempfile
@@ -14,6 +15,11 @@ BINARIES = ('soulsteads-chat-web-fixture', 'soulsteads-chat-approval-fixture')
 EXTRA = ['THIRD-PARTY-NOTICES', 'THIRD-PARTY-NOTICES.sha256']
 DESCRIPTION = 'Loopback developer fixtures for the Soulsteads Chat Connector SDK'
 ROOT = Path(__file__).resolve().parents[1]
+
+# Verify the reviewed vendored component before use. Product keeps tool
+# invocation, class/architecture checks and all packaging policy.
+_PLATFORM_ELF = runpy.run_path(str(Path(__file__).resolve().with_name("platform_components.py")))["load_component"]("python-elf-projection")
+READELF_TEXT_LIMIT = 16 * 1024 * 1024
 
 # Debian 13/Ubuntu 24.04 package names for the native GNU/Linux ABI. Stop
 # rather than guessing if the release binary gains a new library dependency.
@@ -46,18 +52,12 @@ def elf_dependencies(binary):
     arch = architectures.get(machine[1].strip()) if machine else None
     if arch is None or not re.search(r'^\s*Class:[ \t]+ELF64[ \t]*$', elf, re.M):
         raise SystemExit('Expected an amd64 or arm64 GNU/Linux release executable')
-    needed = set(re.findall(r'\(NEEDED\).*?\[(.*?)\]', elf))
-    if unknown := needed - SONAMES.keys():
-        raise SystemExit('Unknown ELF dependencies: ' + ', '.join(sorted(unknown)))
-    packages = {SONAMES[soname] for soname in needed}
-    for prefix, package in [('GLIBC', 'libc6'), ('OPENSSL', 'libssl3t64')]:
-        versions = re.findall(rf'\b{prefix}_([0-9]+(?:\.[0-9]+)+)\b', elf)
-        if prefix == 'GLIBC' and 'GLIBC_ABI_DT_RELR' in elf:
-            versions.append('2.36')
-        if versions and package in packages:
-            floor = max(versions, key=lambda v: tuple(map(int, v.split('.'))))
-            packages.remove(package)
-            packages.add(f'{package} (>= {floor})')
+    packages = _PLATFORM_ELF["project_needed_packages"](
+        elf, sonames=SONAMES,
+        version_rules=(("GLIBC", "libc6"), ("OPENSSL", "libssl3t64")),
+        abi_floor_markers=(("GLIBC", "GLIBC_ABI_DT_RELR", "2.36"),),
+        max_text_chars=READELF_TEXT_LIMIT,
+    )
     return arch, packages
 
 
