@@ -3,8 +3,8 @@ mod auth;
 mod choices;
 mod controls;
 use crate::{
-    ChatContext, Destination, Error, Message, Provider, Receipt, Reply, Typing, TypingOutcome,
-    check_text, format::FormattedText, http,
+    ChatContext, Destination, Error, Message, Provider, Receipt, Reply,
+    TEAMS_TEXT_LIMIT as TEXT_LIMIT, Typing, TypingOutcome, check_text, format::FormattedText, http,
 };
 pub use auth::TeamsSigningKeys;
 pub use choices::{TeamsChoice, TeamsMenu, TeamsPendingControl, TeamsSelection};
@@ -16,7 +16,6 @@ use std::{
 };
 
 const BODY_LIMIT: usize = 128 * 1024;
-pub(crate) const TEXT_LIMIT: usize = 16 * 1024;
 
 pub struct Teams {
     client: Client,

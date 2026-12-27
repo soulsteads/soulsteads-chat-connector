@@ -22,6 +22,8 @@ pub use turn::AcpToolPreview;
 pub use turn::{AgentEvent, PostedReply, ToolDisplay, ToolUpdate, Turn, TurnDelivery};
 #[cfg(feature = "formatting")]
 pub mod format;
+#[cfg(feature = "formatting")]
+const TEAMS_TEXT_LIMIT: usize = 16 * 1024;
 
 #[cfg(feature = "discord")]
 pub mod discord;

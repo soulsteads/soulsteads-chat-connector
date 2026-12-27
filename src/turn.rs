@@ -585,8 +585,7 @@ fn plan_parts(provider: crate::Provider, source: &str) -> Result<Vec<&str>, Erro
         Provider::Matrix => (4000, 32768),
         Provider::Telegram => (4096, 32768),
         Provider::WhatsApp => (usize::MAX, 4096),
-        #[cfg(feature = "teams")]
-        Provider::Teams => (usize::MAX, crate::teams::TEXT_LIMIT),
+        Provider::Teams => (usize::MAX, crate::TEAMS_TEXT_LIMIT),
         Provider::Web => return Err(Error::Unsupported),
     };
     if source.trim().is_empty() || source.encode_utf16().count() > MAX_BUFFERED_REPLY {

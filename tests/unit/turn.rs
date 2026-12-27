@@ -119,7 +119,6 @@ fn incoming() -> Message {
     }
 }
 
-#[cfg(feature = "teams")]
 #[test]
 fn multipart_teams_preserves_wire_text_and_respects_the_turn_buffer() {
     let text = "x".repeat(super::MAX_BUFFERED_REPLY);
