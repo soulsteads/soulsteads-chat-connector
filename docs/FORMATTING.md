@@ -2,9 +2,19 @@
 
 **[Chat Connector](../README.md)**  /  [All guides](README.md)
 
-Soulsteads Chat Connector's normal `Reply::reply` uses the existing plain-text path.
-Call `Chat::respond(&message, agent_text)` to translate Markdown automatically.
-For a preview without sending, use `format::render(message.provider(), agent_text)`.
+Keep agent replies readable on each chat app, without sending raw Markdown to
+clients that use a different syntax.
+
+## Pick the output you want
+
+| API | Result |
+| --- | --- |
+| `Reply::reply` | Existing plain-text reply path |
+| `Chat::respond(&message, agent_text)` | Translate Markdown and use provider-default routing |
+| `Chat::respond_in_context(&message, agent_text)` | Translate Markdown and keep the original main chat or thread |
+| `format::render(message.provider(), agent_text)` | Preview the formatted text without sending anything |
+
+## What is formatted
 
 The formatter handles emphasis, code, headings, lists and HTTP(S) links. It
 keeps raw HTML and native mention tokens literal, filters unsafe link schemes, and applies
@@ -13,6 +23,8 @@ layouts are simplified on narrow chat clients; this is not an arbitrary HTML
 renderer. Formatting does not change provider length limits, add automatic
 splitting, or grant the sender permission to invoke tools. Preserve the
 connector's own mention and link-preview settings.
+
+## Show tool progress without exposing logs
 
 Use `format::ToolKind::from_name` and `format::tool_activity` for bounded,
 human-readable tool status with the same semantic icons as Agent Messaging

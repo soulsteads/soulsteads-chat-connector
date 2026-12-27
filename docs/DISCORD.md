@@ -2,17 +2,28 @@
 
 **[Chat Connector](../README.md)**  /  [All guides](README.md)
 
-Use a dedicated test bot and allow messages from one user:
+Start a bot that replies only to one person's direct messages. It uses Discord's
+outbound Gateway connection, so there is no public webhook to host.
 
-```sh
-cargo run --locked --features discord --example discord
-```
+## Get your first reply
 
-Set `DISCORD_BOT_TOKEN`, `DISCORD_BOT_USER_ID` (the bot's own Discord ID),
-and `DISCORD_ALLOWED_USER_ID` privately. Send the bot a direct `ping`; the
-example replies `pong` only to that user. It uses Discord's outbound Gateway
-connection and needs no public webhook. If a session can't be recovered, the
-example reports the gap and stops. See the [Discord Gateway guide](https://docs.discord.com/developers/events/gateway).
+1. Create a dedicated test bot. Set these values privately:
+
+   | Setting | Value |
+   | --- | --- |
+   | `DISCORD_BOT_TOKEN` | The test bot's token |
+   | `DISCORD_BOT_USER_ID` | The bot's own Discord ID |
+   | `DISCORD_ALLOWED_USER_ID` | The allowed human's Discord ID |
+
+2. From the checkout, run:
+
+   ```sh
+   cargo run --locked --features discord --example discord
+   ```
+
+3. Send the bot a direct `ping`. Expect a `pong` reply only to the allowed user.
+
+If a session can't be recovered, the example reports the gap and stops. See the [Discord Gateway guide](https://docs.discord.com/developers/events/gateway).
 
 For messages in servers, explicitly choose `discord::Scope::DirectAndGuildMessages`,
 enable the Message Content intent in the Discord Developer Portal, and grant
@@ -73,9 +84,19 @@ an application restart.
 
 ## Native slash commands
 
-Register an explicitly configured, no-options catalog command in a single guild with `register_guild_command`. This does not register global commands or remove other commands. Store the returned Discord command ID beside the catalog entry.
+1. Call `register_guild_command` for one explicitly configured, no-options
+   catalog command in a single guild. Store Discord's returned command ID beside
+   the catalog entry. This does not register global commands or remove other commands.
+2. Use `connect_with_guild_commands` and read `Gateway::next_event()`. Native
+   `ApplicationCommand` events remain separate from ordinary messages.
+3. Check the exact registered command ID, guild, actor, and physical channel.
+   Discord threads have their own channel IDs.
+4. Call `acknowledge_guild_command` promptly. It sends one ephemeral response
+   without mentions and does not retry.
 
-Use `connect_with_guild_commands` and read `Gateway::next_event()`. Native `ApplicationCommand` events remain separate from ordinary messages. Before acting, check the exact registered command ID, guild, actor, and physical channel (threads have their own channel IDs). Acknowledge promptly with `acknowledge_guild_command`; it sends one ephemeral response without mentions and does not retry. This v1 adapter does not implement deferred responses, command options, buttons, or list callbacks.
+Native slash invocation does not implement deferred responses or command
+options. Buttons and static selects are supported separately as
+[in-message choices](#in-message-choices), not slash-command options.
 
 ### Guild approval reactions
 
@@ -101,15 +122,14 @@ No approval decision is executed by the library.
 
 ## In-message choices
 
-Use the opt-in guild command Gateway and read `Gateway::next_event` for
-native `ComponentInteraction` events. Authorize and post a
-`DiscordMenuSpec` with up to five buttons or 25 static single-select
-options. Menus stay in the exact channel or thread; a command grant does
-not authorize an approval menu.
-
-Keep the returned `DiscordChoiceMenu` as pending host state. Its
-`authorized_choice` matches the originating actor, guild, physical
-channel, exact bot post and offered value, then rechecks the distinct
-command or approval policy. Call `acknowledge_choice` promptly for a
-private reply before slow work. The host owns expiry, event deduplication
-and an atomic one-time claim; acknowledging a click never executes it.
+1. Use the opt-in guild command Gateway and read `Gateway::next_event` for
+   native `ComponentInteraction` events.
+2. Authorize and post a `DiscordMenuSpec` with up to five buttons or 25 static
+   single-select options. The menu stays in the exact channel or thread.
+   A command grant does not authorize an approval menu.
+3. Retain the returned `DiscordChoiceMenu` as pending host state. Its
+   `authorized_choice` matches the original actor, guild, physical channel,
+   exact bot post and offered value, then rechecks command or approval policy.
+4. Call `acknowledge_choice` promptly for a private reply before slow work.
+   The host checks expiry, deduplicates events, and atomically claims the
+   pending selection once. Acknowledgment does not execute a choice.

@@ -2,14 +2,25 @@
 
 **[Chat Connector](../README.md)**  /  [All guides](README.md)
 
-Choose just the Cargo feature for your chat provider. This crate does not
-start an agent, register a bot, install other Soulsteads products, or require
-them at runtime. Your app decides which people and conversations may invoke it.
+The connector handles provider-specific incoming events and replies. Your app
+owns the lifecycle around them: authentication, allowed actions, job persistence,
+and delivery recovery. Enable only the Cargo features you need; the crate does
+not start an agent, register a bot, install other Soulsteads products, or require
+them at runtime.
+
+## What you need before going live
+
+- A dedicated test bot or disposable chat and an explicit allowlist.
+- Credentials held by the host, outside source control and shell history.
+- A durable inbox and an installation-scoped event ID or cursor, if accepted
+  work must survive a restart.
+- A trusted HTTPS endpoint where a provider requires a webhook.
 
 ## From incoming event to reply
 
-1. Admit only the people and rooms you expect. Check provider, sender ID, and
-   conversation ID in your app. Use IDs, not names or words in the message.
+1. Admit only the people and rooms you expect. Check provider, sender ID,
+   conversation ID, inbound context and requested interaction in your app.
+   Use IDs, not names or words in the message.
    Authentication of a webhook or a bot connection does not authorize its
    sender to run tools.
 2. Persist each accepted event before acknowledging it or advancing the
@@ -43,22 +54,34 @@ them at runtime. Your app decides which people and conversations may invoke it.
    }
    ```
 
-4. Keep receipts with your job state. A receipt means the provider accepted a
-   message, not that it was displayed or read. If a request times out after
-   transmission, reconcile the result before retrying. Never retry by posting
-   to a different conversation. On HTTP 429, `Error::RateLimited` carries a
-   numeric `Retry-After` header when present, otherwise a bounded JSON delay
-   hint (Telegram, Discord, or Matrix). Fractional delays round up to seconds.
-   `None` means no usable hint, not permission to retry immediately. Apply
-   backoff in the host; the connector never resends the request for you.
+4. Record the result with the original job. Keep both the receipt and any
+   error classification. If transmission may have occurred, reconcile before
+   attempting delivery again; never post to another conversation as a fallback.
+
+## Decide what a reply result means
+
+For a single built-in connector **text reply**, `ReplyOutcome::classify(&result)`
+helps distinguish known refusal from uncertain delivery. It is not a
+classification for an attachment upload, multi-step turn, or gateway event.
+
+| Outcome | Meaning and next step |
+| --- | --- |
+| `Accepted` | Provider returned a receipt; this is not a read or display receipt. |
+| `NotSent` / `Rejected` | Inspect the refusal; correct the caller's configuration or request before another attempt. |
+| `RateLimited` | Honor a usable delay hint and manage backoff in the host. |
+| `Unknown` | Reconcile the delivery before another attempt; timeout, cancellation or malformed confirmation may not mean rejection. |
+
+On HTTP 429, `Error::RateLimited` carries a numeric `Retry-After` header when
+present, otherwise a bounded JSON delay hint (Telegram, Discord, or Matrix).
+Fractional delays round up to seconds. `None` means no usable hint, not permission
+to retry immediately. The connector never resends the request for you.
 
 ## Setup and limits
 
-Use a dedicated test bot and the least privileges needed for your scenario.
-Keep tokens outside source control and shell history. Terminate HTTPS in your
-app or a trusted proxy for webhook connectors, and preserve the exact request
-body when verifying signatures. The included examples are deliberately narrow
-and use an allowlisted sender; they aren't production queue implementations.
+Grant only the privileges your scenario needs. Terminate HTTPS in your app or
+a trusted proxy for webhook connectors, and preserve the exact request body
+when verifying signatures. The included examples are deliberately narrow and
+use an allowlisted sender; they aren't production queue implementations.
 
 Discord reports a disconnect, lost heartbeat, or full event queue. Reconnect
 with application-controlled backoff. A still-valid session can

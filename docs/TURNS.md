@@ -2,8 +2,14 @@
 
 **[Chat Connector](../README.md)**  /  [All guides](README.md)
 
-After your app admits a message, bind its connector and the original event
-to a single turn. Give it updates from your agent, not platform API calls:
+Show a user what their agent is doing, then deliver its final result in the
+same conversation. After your app admits a message, bind that connector and
+original event to one `Turn`; feed it agent events rather than platform API calls.
+
+## Present one agent turn
+
+This example shows a running and completed tool notice, then a final answer.
+The caller decides which tool previews may appear in the chat.
 
 ```rust
 use soulsteads_chat_connector::{AgentEvent, Chat, Error, Message, ToolDisplay, ToolUpdate, Turn};
@@ -26,10 +32,17 @@ async fn present(chat: &dyn Chat, event: &Message, answer: &str) -> Result<(), E
 }
 ```
 
-Reuse a call ID for updates. Give different calls the same `repeat_group`
-only when they should be counted together. A nonzero terminal exit code
-marks that completed call failed. Use `Interrupted` when a turn ends without
-a reply; running or pending activity becomes incomplete, not successful.
+## Track tool status and delivery
+
+| Agent event | Expected presentation |
+| --- | --- |
+| A tool update with the same call ID | Updates that call rather than creating a new one |
+| Different call IDs with the same explicit `repeat_group` | Grouped only when intended |
+| A completed terminal call with a nonzero exit code | Failed, not completed successfully |
+| `Interrupted` without a reply | Running or pending work becomes incomplete, not successful |
+
+Reuse call IDs for updates. Only group different calls when the host chooses to
+count them together.
 
 Tool activity and final text stay in the source context: main chat stays
 top-level and an existing thread keeps its original root. This differs from
@@ -46,6 +59,8 @@ previews show a bounded first line. Arbitrary tool input and output are off
 by default and separately configurable; nothing is inferred from an adapter's
 title or printed output. Only pass previews authorized for the conversation.
 
+## Keep responsibilities separate
+
 The crate owns delivery, rendering, and grouping. The host owns agent-protocol
 event translation, permissions, user approval, work scheduling, and durable
 turn state. The [connector test migration notes](testing/connector-migration.md)
@@ -55,7 +70,6 @@ Agent Messaging.
 With the optional [web transport](WEB.md), feed raw `TextDelta` chunks to
 update a single browser reply. Other connectors buffer the chunks and wait
 for `Final`; an empty final body uses the buffered output.
-
 
 ### Long final answers
 

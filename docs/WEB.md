@@ -2,10 +2,14 @@
 
 **[Chat Connector](../README.md)**  /  [All guides](README.md)
 
-Enable the `web` feature to use `soulsteads_chat_connector::web::WebChat` inside an
-existing application such as Agent Messaging. The crate provides a bounded,
-in-memory chat transport and transcript projection. It does not serve HTTP,
-ship a frontend, or create a workspace.
+Embed a chat transcript and reply pipeline in your existing web application
+with the `web` feature and `soulsteads_chat_connector::web::WebChat`. This is a
+bounded, in-memory chat transport and transcript projection, not a web server,
+frontend, or workspace manager.
+
+Your host owns authentication, routing, storage and agent scheduling. The
+provider supplies normalized messages, replies and ready-to-render transcript
+rows inside the route your host has authorized.
 
 ## Wire it into your host
 
@@ -29,17 +33,27 @@ ship a frontend, or create a workspace.
    keep their message ID. Fetch files with `retained_attachment(row_id)`
    only after authorizing access to the same host-selected route.
 
-Typing is tracked per inbound event in the selected route and expires after
-five seconds unless renewed. A delivered reply clears only its own event.
+## Update the transcript and respect limits
+
+Typing is tracked per inbound event in its selected route. It expires after
+five seconds unless renewed, and a delivered reply clears only its own event.
 Call `stop_typing(&origin)` when work is cancelled, fails, or finishes by editing
 a previously posted row rather than delivering a new reply. A snapshot reports
-typing while any retained event in that route is active. Streamed deltas and
-the final answer share one row; update rows by ID rather than adding one per delta.
-The provider retains up to 64 transcript rows, 32 pending incoming messages,
-and 16 MiB of transcript attachments. It can evict rows sooner to fit the
-attachment budget. Files are limited to one per message and 2 MiB each; snapshots
-carry metadata, not file bytes. These are per-instance limits, not global host
-quotas. Retained state disappears when the provider instance is dropped.
+typing while any retained event in that route is active.
+
+Streamed deltas and the final answer share one row. Update rows by ID instead
+of adding one per delta.
+
+| Per-instance limit | Value |
+| --- | --- |
+| Retained transcript rows | 64 |
+| Pending incoming messages | 32 |
+| Retained attachment bytes | 16 MiB |
+| Attachments per message | One, up to 2 MiB |
+
+Rows may be evicted earlier to fit the attachment budget. Snapshots expose
+file metadata, not bytes. These are not global host quotas, and all retained
+state disappears when the provider instance is dropped.
 
 Use your own routes, session checks, and durable history. The host also owns
 backpressure handling, deduplication, storage, agent scheduling, approval
@@ -79,12 +93,18 @@ as authentication credentials. Do not let a provider queue acknowledge a
 turn that Workspace failed to persist. Keep the browser-facing routes and
 approval/cancellation handlers in the host. The separate-app test
 `tests/web_host_provider.rs` verifies the library boundary; it does not
-claim that the public Messaging workspace already consumes this private
-crate.
+claim that the released Messaging Workspace already consumes this provider.
 
 ## Approval controls
 
-Use `post_approval_prompt` to create the exact pending row after checking the actor's Approval policy. Render approved buttons beside `prompt_id()` in your host UI; the library does not ship a production HTTP server. Route each click through your authenticated session and pass its actor to `admit_approval_click`. The adapter checks actor, instance, row, policy and expiry, and consumes the in-memory handle once. The host owns durable approval state and any execution.
+1. Check the actor's Approval policy and call `post_approval_prompt` to create
+   the exact pending row.
+2. Render approved controls beside `prompt_id()` in your host UI.
+3. Derive each click's actor from the authenticated host session and pass it
+   to `admit_approval_click`. The adapter checks actor, instance, row, policy
+   and expiry, and consumes the in-memory handle once.
+
+The host owns the HTTP routes, durable approval state and any execution.
 
 For an account-free browser check, build the loopback-only example and run Playwright:
 

@@ -2,8 +2,12 @@
 
 **[Chat Connector](../README.md)**  /  [All guides](README.md)
 
-Use Soulsteads Chat Connector to receive and reply across chat providers. You don't need
-an agent framework, a provider SDK in your app, or any other Soulsteads service.
+Receive a message, authorize it, and send a reply without writing a separate
+provider-specific reply path for every chat platform. You don't need an agent
+framework, a direct provider SDK dependency, or another Soulsteads service.
+
+The first exercise runs entirely in process. All you need is a Rust toolchain
+with Cargo and a new or existing Rust application.
 
 ## 1. Add the crate
 
@@ -17,10 +21,11 @@ soulsteads-chat-connector = { git = "https://github.com/soulsteads/soulsteads-ch
 tokio = { version = "1", features = ["macros", "rt"] }
 ```
 
-The Git repository is private. If Git can access it but Cargo can't, run
-`CARGO_NET_GIT_FETCH_WITH_CLI=true cargo build` to use your normal Git
-authentication. For reproducible builds, add `rev` with a reviewed commit SHA.
-Don't put Git or chat credentials in `Cargo.toml`.
+The source repository is public. This example uses the Git dependency, not a
+crates.io release. For reproducible builds, add `rev` with a reviewed commit SHA.
+If your environment's Git configuration works but Cargo's Git fetch fails,
+`CARGO_NET_GIT_FETCH_WITH_CLI=true cargo build` can use the normal Git client.
+Never put Git or chat credentials in `Cargo.toml`.
 
 ## 2. Try a complete reply flow
 
@@ -56,11 +61,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     for row in chat.snapshot_after(0)?.messages {
-        println!("{row:?}");
+        println!("{:?}: {}", row.role, row.text);
     }
     Ok(())
 }
 ```
+
+**Expected result:** a reply receipt and two transcript rows: the user's
+`ping` and the assistant's `Pong!`. Nothing is posted to an external service.
+A receipt confirms that this provider accepted the reply; it does not prove
+that someone read it.
 
 `WebChat` is a provider, not a web server. Your app owns login, HTTP, and
 browser rendering. See the [Web provider API](WEB.md) before exposing it to browsers.
@@ -68,9 +78,19 @@ browser rendering. See the [Web provider API](WEB.md) before exposing it to brow
 ## 3. Connect a real provider
 
 Look up the provider's intake method in its [setup guide](README.md#provider-setup).
-The inbound side varies: Telegram polls, Slack and WhatsApp receive signed
-webhooks, Discord and Mattermost listen on WebSockets, and Matrix syncs.
-Once you have a `Message`, the reply code stays the same.
+The inbound side varies, but once you have a `Message` the shared reply code
+stays the same.
+
+| Transport | Provider |
+| --- | --- |
+| Poll updates | Telegram |
+| Signed HTTPS webhook | Slack, WhatsApp Business |
+| WebSocket | Discord, Mattermost, opt-in Slack Socket Mode |
+| Incremental sync | Matrix (unencrypted rooms) |
+| Host-owned in-process provider | Web chat |
+
+Enable the feature matching the transport you choose. In particular, Slack
+Socket Mode uses `slack-socket-mode`, rather than a public webhook.
 
 **Pass credentials at construction.** Resolve secrets in your app and supply
 their values to the provider constructor. For example, with `telegram` enabled:

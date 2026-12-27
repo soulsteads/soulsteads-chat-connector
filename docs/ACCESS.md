@@ -2,10 +2,16 @@
 
 **[Chat Connector](../README.md)**  /  [All guides](README.md)
 
-By default, grant no access. After authenticating the connector event, let the
-host decide whether the sender may run the requested action. Keep an
-`AccessPolicy` per configured installation, not one policy shared across
-unrelated bots or workspaces. The rules match provider IDs, not display names.
+Give someone permission to do one thing, in one conversation, on one configured
+connector. An authenticated event is evidence of who sent it, not permission to
+run the app.
+
+## Build a policy
+
+1. Start with no access. An empty `AccessPolicy` denies everything.
+2. Keep a separate policy for each installed bot or workspace.
+3. Add positive grants using provider IDs, not names or words in a message.
+4. Check the requested interaction after authenticating the actual inbound event.
 
 ```rust
 use soulsteads_chat_connector::{
@@ -33,22 +39,35 @@ let policy = AccessPolicy::new(&operations);
 // For an authenticated message: policy.allows(&message, requested_interaction)
 ```
 
-Choose `Main`, one exact `Thread`, or explicitly allow `MainAndThreads`
-within the same conversation. Thread checks use the inbound context, not the
-provider's reply-target identifier or a route typed into chat. On WhatsApp
-Business, a quoted reply is not a native thread. Use the one-to-one
-conversation's main context. An unknown context never matches, including on
-Discord when an event alone does not establish the channel type. A grant for
-a parent channel does not implicitly authorize a different conversation ID.
+In this example, anyone in the exact main channel may send text, but only the
+named user in the named thread may issue a command. Neither grant admits an
+attachment or approval.
 
-Treat an action and its input separately: a text grant does not grant
-attachment downloads, commands, or approval. For example, check
-`Interaction::Attachment` before fetching a file included in an allowed
-message. Commands and approvals require an exact sender; wildcard sender
-grants work only for text and attachments. The host still decides which
-commands are available and must independently tie an approval to the actor,
-conversation, and outstanding request. Never treat ordinary text as a
-verified approval callback.
+## Choose the scope and operation
+
+| Scope | Grants access to |
+| --- | --- |
+| `Main` | The top-level conversation only |
+| `Thread(id)` | One exact native thread |
+| `MainAndThreads` | The main chat and every thread in that same conversation |
+
+The check uses the authenticated inbound context, not a reply-target identifier
+or a route typed into chat. Unknown context never matches, including a Discord
+event that does not establish the channel type. A parent channel grant does not
+authorize a different conversation ID. WhatsApp Business quotes are not
+threads; use the one-to-one conversation's main context.
+
+| Interaction | What to authorize |
+| --- | --- |
+| `Text` | Ordinary text |
+| `Attachment` | Fetching a file; check separately, even for an allowed text message |
+| `Command` | A registered command, with an exact sender |
+| `Approval` | The original actor and pending request, with an exact sender |
+
+`AnyInConversation` matches only text and attachment grants. It never matches a
+command or approval. The host chooses which commands exist and binds each
+approval to its specific actor, conversation, and outstanding request. Never
+treat ordinary text as a verified approval callback.
 
 ## Delivery in the inbound context
 
