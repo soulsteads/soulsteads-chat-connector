@@ -21,6 +21,7 @@ use whatsapp_rust::{
 
 const MAX_TEXT: usize = 4096;
 const EVENT_CAPACITY: usize = 64;
+const STORE_RELEASE_TIMEOUT: Duration = Duration::from_secs(2);
 
 /// A private linked-device event. A pairing QR payload is credential material;
 /// display it to the account owner only, and don't print it to logs.
@@ -260,7 +261,9 @@ impl PersonalWhatsApp {
         .map_err(|_| Error::Transport)
     }
 
-    /// Gracefully stop the transport before releasing the local store lock.
+    /// Gracefully stop the transport and wait briefly for its store to close.
+    /// A store-release timeout returns a transport error; the background store
+    /// owner retains the session lock until the SDK actually releases it.
     pub async fn close(self) -> Result<(), Error> {
         let Self {
             runner,
@@ -275,7 +278,12 @@ impl PersonalWhatsApp {
             client.shutdown().await.is_clean()
         };
         drop(client);
-        store_guard.await.map_err(|_| Error::Transport)?;
+        // Dropping the join handle on timeout detaches the guard; it must not
+        // abort the task and release the lock while the SDK still owns the store.
+        tokio::time::timeout(STORE_RELEASE_TIMEOUT, store_guard)
+            .await
+            .map_err(|_| Error::Transport)?
+            .map_err(|_| Error::Transport)?;
         drop(files);
         if !clean {
             return Err(Error::Transport);
@@ -522,6 +530,63 @@ mod tests {
         symlink(directory.join("link.lock"), directory.join("device.sqlite")).unwrap();
         assert!(SessionFiles::open(&directory).is_err());
         fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[tokio::test]
+    async fn close_is_bounded_without_unlocking_a_store_still_owned_by_the_worker() {
+        use std::os::unix::fs::DirBuilderExt;
+        let directory = std::env::temp_dir().canonicalize().unwrap().join(format!(
+            "soulsteads-wa-close-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::DirBuilder::new()
+            .mode(0o700)
+            .create(&directory)
+            .unwrap();
+        let files = SessionFiles::open(&directory).unwrap();
+        let store = SqliteStore::open(files.db.to_str().unwrap()).await.unwrap();
+        // A real SDK client with no started transport or account link.
+        let bot = Bot::builder().with_backend(store).build().await.unwrap();
+        let client = bot.client();
+        drop(bot);
+        let exclusive = files.exclusive.clone();
+        let (release, wait) = tokio::sync::oneshot::channel();
+        let (released, done) = tokio::sync::oneshot::channel();
+        let store_guard = tokio::spawn(async move {
+            let _ = wait.await;
+            drop(exclusive);
+            let _ = released.send(());
+        });
+        let connector = PersonalWhatsApp {
+            runner: None,
+            client,
+            session: Arc::new(()),
+            inbox: mpsc::channel(1).1,
+            overflow: Arc::new(AtomicBool::new(false)),
+            _files: files,
+            store_guard,
+        };
+
+        let result = tokio::time::timeout(Duration::from_secs(5), connector.close()).await;
+        let blocked_while_owned = SessionFiles::open(&directory).is_err();
+        release.send(()).unwrap();
+        tokio::time::timeout(Duration::from_secs(1), done)
+            .await
+            .unwrap()
+            .unwrap();
+        let reopened = SessionFiles::open(&directory).is_ok();
+        fs::remove_dir_all(&directory).unwrap();
+
+        assert_eq!(
+            result.expect("close must settle before the caller deadline"),
+            Err(Error::Transport)
+        );
+        assert!(blocked_while_owned);
+        assert!(reopened);
     }
 
     #[test]
