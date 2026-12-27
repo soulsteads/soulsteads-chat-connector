@@ -7,6 +7,7 @@ authors = ["Scott Glover"]
 repository = "https://github.com/soulsteads/soulsteads-chat-connector"
 description = "Typed incoming messages and thread-safe replies for chat platforms"
 readme = "README.md"
+exclude = ["platform/", ".gitmodules"]
 
 [features]
 default = []

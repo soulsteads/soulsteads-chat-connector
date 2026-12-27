@@ -12,8 +12,8 @@ import runpy
 import stat
 
 BUNDLE = Path(__file__).resolve().parents[1] / "vendor/soulsteads-platform"
-SOURCE_COMMIT = "d036642ebb17d26dd33fc299cff35f9639c768e2"
-MANIFEST_SHA256 = "237795bf563d06e1c787cdd9a6d8b2e620911f166f35718df9fffaa6f52561d7"
+SOURCE_COMMIT = "ea2e08ec4a86508fa34d7a32b639c0ee8504b59a"
+MANIFEST_SHA256 = "1772100048a0da75c0a3257b41cf505bb62a2e31a5c0b190460bb51e3805b078"
 REPOSITORY = "https://github.com/soulsteads/soulsteads-platform"
 SOURCES = {
     "python-release": "tooling/platform_release.py",

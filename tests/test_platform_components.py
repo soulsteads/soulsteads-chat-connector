@@ -21,9 +21,9 @@ class PlatformComponents(unittest.TestCase):
     def test_exact_reviewed_manifest_and_component_bytes(self):
         # Independent immutable review pins, not read from components.json.
         self.assertEqual(sha256((BUNDLE / "components.json").read_bytes()).hexdigest(),
-                         "237795bf563d06e1c787cdd9a6d8b2e620911f166f35718df9fffaa6f52561d7")
+                         "1772100048a0da75c0a3257b41cf505bb62a2e31a5c0b190460bb51e3805b078")
         manifest = S["verify"]()
-        self.assertEqual(manifest["source_commit"], "d036642ebb17d26dd33fc299cff35f9639c768e2")
+        self.assertEqual(manifest["source_commit"], "ea2e08ec4a86508fa34d7a32b639c0ee8504b59a")
         for file, source, digest in [
             ("platform_release.py", "tooling/platform_release.py",
              "94167973b49de7e6d383ad2b15b32dca9109d2d417ea67bbbec956c2e2a4f0f1"),

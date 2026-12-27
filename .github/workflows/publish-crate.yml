@@ -49,6 +49,10 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+          submodules: false
+      - name: Verify reviewed Platform source and generated components
+        shell: bash
+        run: bash scripts/verify-platform-source.sh
       - run: python3 -B tests/registry_publish_policy.py
       - name: Qualify the exact native release run and aggregate
         id: native
@@ -85,6 +89,10 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+          submodules: false
+      - name: Verify reviewed Platform source and generated components
+        shell: bash
+        run: bash scripts/verify-platform-source.sh
       - name: Require verified reviewer, selected branch and environment-only secret scope
         env:
           GH_TOKEN: ${{ github.token }}
@@ -101,6 +109,10 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+          submodules: false
+      - name: Verify reviewed Platform source and generated components
+        shell: bash
+        run: bash scripts/verify-platform-source.sh
       - name: Recheck protected environment and exact-main publication request
         env:
           GH_TOKEN: ${{ github.token }}
@@ -146,6 +158,10 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+          submodules: false
+      - name: Verify reviewed Platform source and generated components
+        shell: bash
+        run: bash scripts/verify-platform-source.sh
       - name: Verify the public registry archive and index independently
         run: python3 -B scripts/registry-publish-policy.py verify-registry
       - name: Build a fresh locked registry consumer without any provider calls
