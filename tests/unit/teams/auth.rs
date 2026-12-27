@@ -59,6 +59,63 @@ fn keys() -> TeamsSigningKeys {
 }
 
 #[test]
+fn signed_teams_messages_distinguish_main_from_existing_threads() {
+    use crate::{
+        ChatContext, Provider,
+        access::{AccessPolicy, AccessRule, ContextScope, Interaction, SenderScope},
+        teams::Teams,
+    };
+
+    let connector = Teams::new(URL, "bot", AUD, "tenant", "fixture.token").unwrap();
+    let keys = keys();
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    let mut claims = claims();
+    claims["exp"] = json!(now + 900);
+    claims["nbf"] = json!(now - 30);
+    let signed = token(&header(), &claims.to_string());
+    let mut activity = json!({
+        "id":"original-root","type":"message","channelId":"msteams","serviceUrl":URL,
+        "recipient":{"id":"bot"},"from":{"id":"actor","role":"user"},
+        "conversation":{"id":"wire-conversation","conversationType":"channel","tenantId":"tenant"},
+        "channelData":{"tenant":{"id":"tenant"},"channel":{"id":"source-channel"},"replyChain":{"id":"original-root"}},
+        "text":"hello"
+    });
+    let receive = |activity: &serde_json::Value| {
+        connector.ingest(&keys, &signed, &serde_json::to_vec(activity).unwrap())
+    };
+    let main = receive(&activity).unwrap().unwrap();
+    activity["id"] = json!("thread-reply");
+    let thread = receive(&activity).unwrap().unwrap();
+    assert_eq!(main.context(), ChatContext::Main);
+    assert_eq!(thread.context(), ChatContext::Thread("original-root"));
+    let select = |context| AccessRule {
+        provider: Provider::Teams,
+        conversation: "source-channel",
+        context,
+        sender: SenderScope::Exact("actor"),
+        interaction: Interaction::Text,
+    };
+    let main_rules = [select(ContextScope::Main)];
+    let thread_rules = [select(ContextScope::Thread("original-root"))];
+    let main_policy = AccessPolicy::new(&main_rules);
+    let thread_policy = AccessPolicy::new(&thread_rules);
+    assert!(main_policy.allows(&main, Interaction::Text));
+    assert!(!main_policy.allows(&thread, Interaction::Text));
+    assert!(!thread_policy.allows(&main, Interaction::Text));
+    assert!(thread_policy.allows(&thread, Interaction::Text));
+
+    activity["id"] = json!("original-root");
+    activity["replyToId"] = json!("contradictory-parent");
+    assert!(matches!(receive(&activity), Err(Error::Unsupported)));
+    activity["replyToId"] = serde_json::Value::Null;
+    activity["channelData"]["replyChain"] = json!({"id":7});
+    assert!(matches!(receive(&activity), Err(Error::Payload)));
+}
+
+#[test]
 fn verifies_signature_issuer_exact_app_window_service_url_and_channel() {
     let keys = keys();
     let accept = |authorization: &str, app, channel, service| {

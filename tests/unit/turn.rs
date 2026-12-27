@@ -119,6 +119,66 @@ fn incoming() -> Message {
     }
 }
 
+#[test]
+fn multipart_teams_preserves_wire_text_and_respects_the_turn_buffer() {
+    let text = "x".repeat(super::MAX_BUFFERED_REPLY);
+    assert_eq!(plan_parts(Provider::Teams, &text).unwrap(), [text.as_str()]);
+    assert_eq!(
+        plan_parts(Provider::Teams, &(text + "x")),
+        Err(Error::TextLimit)
+    );
+}
+
+#[test]
+fn multipart_preserves_markdown_blocks_and_accounts_for_wire_expansion() {
+    for (provider, limit) in [
+        (Provider::Telegram, 4096),
+        (Provider::WhatsApp, 4096),
+        (Provider::Discord, 2000),
+        (Provider::Slack, 4000),
+        (Provider::Matrix, 4000),
+        (Provider::Mattermost, 4000),
+    ] {
+        let prefix = "word ".repeat(limit / 5);
+        let block = "```rust\nlet x = 3;\n\nlet y = 4;\n```";
+        let answer = format!("{prefix}\n\n{block}");
+        let parts =
+            plan_parts(provider, &answer).unwrap_or_else(|err| panic!("{provider:?}: {err}"));
+        assert_eq!(parts.len(), 2, "{provider:?}");
+        assert_eq!(parts.concat(), answer);
+        assert_eq!(parts[1].trim(), block);
+        let long = "x".repeat(limit + 1);
+        assert_eq!(plan_parts(provider, &long).unwrap().concat(), long);
+    }
+    let escaped = "x& ".repeat(1000);
+    let parts = plan_parts(Provider::Slack, &escaped).unwrap();
+    assert!(parts.len() > 1);
+    assert_eq!(parts.concat(), escaped);
+    assert!(parts.iter().all(|s| {
+        format::render(Provider::Slack, s)
+            .body()
+            .encode_utf16()
+            .count()
+            <= 4000
+    }));
+    assert_eq!(plan_parts(Provider::Web, "test"), Err(Error::Unsupported));
+}
+
+#[tokio::test]
+async fn multipart_preflights_before_sending_and_allows_a_shorter_answer() {
+    let connector = Fake::new(true);
+    let message = incoming();
+    let mut turn = Turn::new(&connector, &message, ToolDisplay::default());
+    let answer = format!("intro\n\n```\n{}\n```", "x".repeat(4100));
+    assert!(matches!(
+        turn.finish_in_parts(&answer).await,
+        Err(Error::TextLimit)
+    ));
+    assert_eq!(connector.writes("reply"), 0);
+    turn.finish_in_parts("**shorter**").await.unwrap();
+    assert_eq!(connector.writes("reply"), 1);
+}
+
 #[tokio::test]
 async fn repeated_call_updates_one_page_with_literal_command_and_no_output() {
     let connector = Fake::new(true);
@@ -255,4 +315,148 @@ fn posted_reply_is_bound_to_private_installation_even_if_visible_ids_match() {
     );
     assert_eq!(posted.validate(&original), Ok(()));
     assert_eq!(posted.validate(&other), Err(Error::WrongDestination));
+}
+
+#[cfg(feature = "acp")]
+#[tokio::test]
+async fn acp_tool_updates_use_the_provider_dialect_and_keep_raw_data_private() {
+    use serde_json::json;
+    for provider in [
+        Provider::Telegram,
+        Provider::Slack,
+        Provider::Discord,
+        Provider::Mattermost,
+        Provider::Matrix,
+        Provider::WhatsApp,
+        Provider::Web,
+    ] {
+        let mut message = incoming();
+        message.provider = provider;
+        let editable = provider != Provider::WhatsApp;
+        let connector = Fake::new(editable);
+        let mut turn = Turn::new(&connector, &message, ToolDisplay::default());
+        let started = json!({
+            "sessionUpdate":"tool_call", "toolCallId":"one", "kind":"execute",
+            "status":"in_progress","title":"RAW_PRIVATE_TITLE @everyone",
+            "rawInput":{"command":"RAW_PRIVATE_COMMAND"},
+            "rawOutput":{"output":"RAW_PRIVATE_OUTPUT"},
+            "content":[{"type":"content","content":{"type":"text","text":"RAW_PRIVATE_CONTENT"}}]
+        });
+        assert!(matches!(
+            turn.handle_acp_tool_update(&started, AcpToolPreview::default())
+                .await
+                .unwrap(),
+            Some(TurnDelivery::Activity)
+        ));
+        let delta = json!({
+            "sessionUpdate":"tool_call_update", "toolCallId":"one",
+            "title":"STILL_RAW_PRIVATE", "rawOutput":{"exitCode":77}
+        });
+        turn.handle_acp_tool_update(
+            &delta,
+            AcpToolPreview {
+                command: Some("cargo test --locked"),
+                input: Some("APPROVED_BUT_HIDDEN_INPUT"),
+                output: Some("APPROVED_BUT_HIDDEN_OUTPUT"),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        if editable {
+            let wire = connector.wire.lock().unwrap();
+            assert_eq!(wire.len(), 2);
+            assert!(wire[1].1.contains("💻 Terminal — running"));
+        } else {
+            assert_eq!(connector.writes("post"), 0);
+        }
+        let end = json!({
+            "sessionUpdate":"tool_call_update","toolCallId":"one","status":"completed",
+            "rawOutput":{"exitCode":77}
+        });
+        turn.handle_acp_tool_update(&end, AcpToolPreview::default())
+            .await
+            .unwrap();
+        turn.handle(AgentEvent::Final("Done")).await.unwrap();
+        let wire = connector.wire.lock().unwrap();
+        assert_eq!(wire.iter().filter(|(kind, _)| *kind == "post").count(), 1);
+        let final_notice = &wire[wire.len() - 2].1;
+        assert!(
+            final_notice.contains("💻 Terminal — completed"),
+            "{provider:?}"
+        );
+        assert!(final_notice.contains("cargo test --locked"), "{provider:?}");
+        if provider == Provider::Telegram
+            || provider == Provider::Matrix
+            || provider == Provider::Web
+        {
+            assert!(
+                final_notice.contains("<code>") || final_notice.contains("<pre>"),
+                "{provider:?}"
+            );
+        } else {
+            assert!(final_notice.contains("```"), "{provider:?}");
+        }
+        for (_, rendered) in wire.iter() {
+            assert!(
+                !rendered.contains("RAW_PRIVATE") && !rendered.contains("APPROVED_BUT_HIDDEN"),
+                "{provider:?}"
+            );
+        }
+    }
+}
+
+#[cfg(feature = "acp")]
+#[tokio::test]
+async fn acp_ignores_unrouted_and_unknown_deltas_and_groups_only_explicit_ids() {
+    use serde_json::json;
+    let connector = Fake::new(true);
+    let message = incoming();
+    let mut turn = Turn::new(&connector, &message, ToolDisplay::default());
+    for update in [
+        json!({"sessionUpdate":"agent_message_chunk","content":"not a tool"}),
+        json!({"sessionUpdate":"tool_call_update","toolCallId":"missing","status":"completed"}),
+    ] {
+        assert!(
+            turn.handle_acp_tool_update(&update, AcpToolPreview::default())
+                .await
+                .unwrap()
+                .is_none()
+        );
+    }
+    assert_eq!(connector.writes("post"), 0);
+    let malformed = json!({"sessionUpdate":"tool_call","toolCallId":"a\nb","status":"failed"});
+    assert!(matches!(
+        turn.handle_acp_tool_update(&malformed, AcpToolPreview::default())
+            .await,
+        Err(Error::Payload)
+    ));
+
+    let add = |id| json!({"sessionUpdate":"tool_call","toolCallId":id,"kind":"read","status":"in_progress","title":"shell"});
+    turn.handle_acp_tool_update(
+        &add("read1"),
+        AcpToolPreview {
+            repeat_group: Some("mcp:fs:read"),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    turn.handle_acp_tool_update(
+        &add("read2"),
+        AcpToolPreview {
+            repeat_group: Some("mcp:fs:read"),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    let odd = json!({"sessionUpdate":"tool_call_update","toolCallId":"read2","kind":"unknownfuture","status":"unknownfuture"});
+    turn.handle_acp_tool_update(&odd, AcpToolPreview::default())
+        .await
+        .unwrap();
+    let wire = connector.wire.lock().unwrap();
+    assert_eq!(wire.len(), 2);
+    assert!(wire[1].1.contains("📖 Read — running (2x)"));
+    assert!(!wire[1].1.contains("Terminal"));
 }

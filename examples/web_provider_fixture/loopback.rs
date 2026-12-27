@@ -8,7 +8,7 @@ use axum::{
     routing::{get, post},
 };
 use serde::{Deserialize, Serialize};
-use soulsteads_chat::{
+use soulsteads_chat_connector::{
     Attachment, Error, MAX_ATTACHMENT_BYTES,
     web::{Snapshot, WebChat},
 };
@@ -260,7 +260,7 @@ async fn events(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use soulsteads_chat::{
+    use soulsteads_chat_connector::{
         AttachmentChat, Chat, TypingOutcome,
         format::{ToolPreview, ToolStatus},
     };

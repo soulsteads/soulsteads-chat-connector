@@ -4,8 +4,8 @@ mod choices;
 mod controls;
 mod slash;
 use crate::{
-    ChatContext, Destination, Error, Message, Provider, Receipt, Reply, Typing, TypingOutcome,
-    check_text, format::FormattedText, http,
+    ChatContext, Destination, Error, Message, Provider, Receipt, Reply,
+    TEAMS_TEXT_LIMIT as TEXT_LIMIT, Typing, TypingOutcome, check_text, format::FormattedText, http,
 };
 pub use auth::TeamsSigningKeys;
 pub use choices::{TeamsChoice, TeamsMenu, TeamsPendingControl, TeamsSelection};
@@ -18,7 +18,6 @@ use std::{
 };
 
 const BODY_LIMIT: usize = 128 * 1024;
-const TEXT_LIMIT: usize = 16 * 1024;
 
 pub struct Teams {
     client: Client,
@@ -240,7 +239,7 @@ impl Teams {
             .as_str()
             .ok_or(Error::Payload)?;
         let raw_conversation = at(&a["conversation"], "id")?;
-        let (conversation, thread, legacy_route) = if playground {
+        let (conversation, root, legacy_route) = if playground {
             // The official simulator speaks the original Connector activity API.
             // Do not infer Teams thread parity where it has no root metadata.
             if !matches!(scope, "personal" | "groupChat" | "channel") {
@@ -260,12 +259,29 @@ impl Teams {
             let root = match context["replyChain"]["id"].as_str() {
                 Some(s) if key(s) => Some(s),
                 Some(_) => return Err(Error::Payload),
+                None if !context["replyChain"].is_null() => return Err(Error::Payload),
                 None if required_thread || !a["replyToId"].is_null() => {
                     return Err(Error::Unsupported);
                 }
                 None => None,
             };
+            if root == Some(event) && !a["replyToId"].is_null() {
+                return Err(Error::Unsupported);
+            }
             (canonical, root, false)
+        };
+        // A top-level Teams activity is its own root. Policy sees Main, but
+        // outbound delivery still replies under that provider-confirmed root.
+        let thread = root.filter(|root| legacy_route || *root != event);
+        let destination = match (legacy_route, root) {
+            (false, Some(root)) => Destination::TeamsReplyChain {
+                connector: self.binding.clone(),
+                root: root.into(),
+            },
+            _ => Destination::Teams {
+                connector: self.binding.clone(),
+                legacy_route,
+            },
         };
         Ok(Some(Message {
             provider: Provider::Teams,
@@ -274,19 +290,21 @@ impl Teams {
             conversation_id: conversation.into(),
             thread_id: thread.map(str::to_owned),
             text: text.into(),
-            destination: Box::new(Destination::Teams {
-                connector: self.binding.clone(),
-                legacy_route,
-            }),
+            destination: Box::new(destination),
         }))
     }
 
-    fn route(&self, event: &Message) -> Result<bool, Error> {
+    fn route<'a>(&self, event: &'a Message) -> Result<(bool, Option<&'a str>), Error> {
         match event.destination.as_ref() {
             Destination::Teams {
                 connector,
                 legacy_route,
-            } if Arc::ptr_eq(connector, &self.binding) => Ok(*legacy_route),
+            } if Arc::ptr_eq(connector, &self.binding) => Ok((*legacy_route, None)),
+            Destination::TeamsReplyChain { connector, root }
+                if Arc::ptr_eq(connector, &self.binding) =>
+            {
+                Ok((false, Some(root)))
+            }
             _ => Err(Error::WrongDestination),
         }
     }
@@ -298,7 +316,7 @@ impl Teams {
         edit: Option<&str>,
         typing: bool,
     ) -> Result<Option<Receipt>, Error> {
-        let legacy = self.route(to)?;
+        let (legacy, reply_chain) = self.route(to)?;
         let mut url = self.service.clone();
         {
             let mut p = url.path_segments_mut().map_err(|_| Error::Configuration)?;
@@ -309,7 +327,7 @@ impl Teams {
                     return Err(Error::Payload);
                 }
                 p.extend(["activities", id]);
-            } else if !legacy && let ChatContext::Thread(root) = to.context() {
+            } else if let Some(root) = reply_chain {
                 p.extend(["replyChains", root]);
             } else {
                 p.push("activities");

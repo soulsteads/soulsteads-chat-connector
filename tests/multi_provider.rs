@@ -3,7 +3,7 @@
 use hmac::{Hmac, Mac};
 use serde_json::json;
 use sha2::Sha256;
-use soulsteads_chat::{
+use soulsteads_chat_connector::{
     Chat, Error, Message, Provider, Receipt, Reply, TypingOutcome,
     slack::{Ingress, Slack},
     whatsapp::WhatsApp,

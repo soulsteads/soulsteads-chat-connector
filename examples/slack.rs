@@ -7,7 +7,7 @@ use axum::{
     response::{IntoResponse, Response},
     routing::post,
 };
-use soulsteads_chat::{
+use soulsteads_chat_connector::{
     Message, Reply,
     slack::{Ingress, Slack},
 };
@@ -79,9 +79,10 @@ async fn event(State(state): State<App>, headers: HeaderMap, body: Bytes) -> Res
             StatusCode::OK.into_response()
         }
         Ok(_) => StatusCode::OK.into_response(),
-        Err(soulsteads_chat::Error::Authentication | soulsteads_chat::Error::WrongDestination) => {
-            StatusCode::UNAUTHORIZED.into_response()
-        }
+        Err(
+            soulsteads_chat_connector::Error::Authentication
+            | soulsteads_chat_connector::Error::WrongDestination,
+        ) => StatusCode::UNAUTHORIZED.into_response(),
         Err(_) => StatusCode::BAD_REQUEST.into_response(),
     }
 }

@@ -2,19 +2,41 @@
 use crate::{Destination, Error, Message, Provider, Receipt, Reply, check_text, http};
 use reqwest::Client;
 use serde_json::{Value, json};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
+const MAX_READINESS_RESPONSE: usize = 32 * 1024;
+
+mod choices;
 mod commands;
 mod deferred;
 mod media;
+mod reactions;
+pub use choices::{
+    TelegramChoice, TelegramChoiceCallback, TelegramInteractiveBatch, TelegramInteractiveEvent,
+    TelegramPendingMenu,
+};
 pub use commands::TelegramCommandScope;
 pub(crate) use media::TelegramAttachment;
+pub use reactions::{
+    TelegramApprovalBatch, TelegramApprovalDecision, TelegramApprovalEvent,
+    TelegramApprovalReaction, TelegramPendingReactionApproval,
+};
 
 pub struct Telegram {
     client: Client,
     origin: String,
     token: String,
     bot_id: String,
+}
+
+/// Point-in-time Bot API evidence for a possible polling connection.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
+pub enum TelegramReadiness {
+    /// The configured bot identity was verified and no webhook was installed.
+    PollingReady,
+    /// The configured bot identity was verified, but a webhook is installed.
+    ActiveWebhook,
 }
 
 #[derive(Debug)]
@@ -53,18 +75,63 @@ impl Telegram {
         format!("{}/bot{}/{}", self.origin, self.token, method)
     }
 
+    /// Check the configured bot identity and whether a webhook prevents polling.
+    ///
+    /// Explicitly calls only `getMe` and, after verifying the bot identity,
+    /// `getWebhookInfo`. Each request is limited to eight seconds and a
+    /// 32 KiB response body, with ten seconds total for both requests.
+    /// This never polls, changes the
+    /// webhook, sends a message, or returns credentials or account details.
+    /// A ready result does not reserve the poller: the host still owns
+    /// exclusive polling, authorization and any connection handoff.
+    pub async fn check_readiness(&self) -> Result<TelegramReadiness, Error> {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let identity = self.readiness_request("getMe", deadline).await?;
+        let id = identity["id"]
+            .as_u64()
+            .filter(|id| *id > 0)
+            .ok_or(Error::Payload)?;
+        if identity["is_bot"] != true {
+            return Err(Error::Payload);
+        }
+        if self.bot_id.parse::<u64>() != Ok(id) {
+            return Err(Error::Authentication);
+        }
+        let webhook = self.readiness_request("getWebhookInfo", deadline).await?;
+        let url = webhook["url"].as_str().ok_or(Error::Payload)?;
+        if url.is_empty() {
+            Ok(TelegramReadiness::PollingReady)
+        } else {
+            Ok(TelegramReadiness::ActiveWebhook)
+        }
+    }
+
+    async fn readiness_request(&self, method: &str, deadline: Instant) -> Result<Value, Error> {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            return Err(Error::Transport);
+        }
+        let mut response = http::json_with_limit(
+            self.client
+                .post(self.url(method))
+                .timeout(remaining.min(Duration::from_secs(8)))
+                .json(&json!({})),
+            MAX_READINESS_RESPONSE,
+        )
+        .await?;
+        if Instant::now() >= deadline {
+            return Err(Error::Transport);
+        }
+        Ok(response["result"].take())
+    }
+
     /// Long-poll for ordinary messages. Do not run multiple pollers for the
     /// same bot or combine polling with an active webhook.
     pub async fn poll(&self, offset: Option<i64>, wait_seconds: u8) -> Result<Batch, Error> {
-        if wait_seconds > 30 || offset.is_some_and(|offset| offset < 0) {
-            return Err(Error::Configuration);
-        }
-        let mut body = json!({"timeout":wait_seconds,"allowed_updates":["message"]});
-        if let Some(offset) = offset {
-            body["offset"] = json!(offset);
-        }
-        let response = http::json(self.client.post(self.url("getUpdates")).json(&body)).await?;
-        let events = response["result"].as_array().ok_or(Error::Payload)?;
+        let payload = self
+            .poll_updates(offset, wait_seconds, &["message"])
+            .await?;
+        let events = payload["result"].as_array().ok_or(Error::Payload)?;
         let mut batch = Batch {
             messages: vec![],
             next_offset: None,
@@ -85,6 +152,22 @@ impl Telegram {
             }
         }
         Ok(batch)
+    }
+
+    async fn poll_updates(
+        &self,
+        offset: Option<i64>,
+        wait_seconds: u8,
+        allowed_updates: &[&str],
+    ) -> Result<Value, Error> {
+        if wait_seconds > 30 || offset.is_some_and(|offset| offset < 0) {
+            return Err(Error::Configuration);
+        }
+        let mut body = json!({"timeout":wait_seconds,"allowed_updates":allowed_updates});
+        if let Some(offset) = offset {
+            body["offset"] = json!(offset);
+        }
+        http::json(self.client.post(self.url("getUpdates")).json(&body)).await
     }
 
     fn message(&self, update_id: i64, message: &Value) -> Result<Option<Message>, Error> {
@@ -281,400 +364,5 @@ impl Telegram {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::test_support::server;
-
-    #[tokio::test]
-    async fn poll_and_reply_keep_topic_and_message_and_advance_ignored_updates() {
-        let updates = json!({"ok":true,"result":[
-            {"update_id":71,"message":{"chat":{"id":-1005},"from":{"id":92,"is_bot":false},
-                "message_id":11,"is_topic_message":true,"message_thread_id":8,"text":"ping"}},
-            {"update_id":72,"message":{"chat":{"id":-1005},"from":{"id":10,"is_bot":true},
-                "message_id":12,"text":"ignore me"}}
-        ]});
-        let (url, calls) = server(vec![
-            (200, "", updates.to_string()),
-            (
-                200,
-                "",
-                json!({"ok":true,"result":{"message_id":13}}).to_string(),
-            ),
-        ]);
-        let mut bot = Telegram::new("10:fixture").unwrap();
-        bot.origin = url;
-        let batch = bot.poll(Some(71), 1).await.unwrap();
-        assert_eq!(batch.next_offset, Some(73));
-        assert_eq!(batch.messages.len(), 1);
-        let incoming = &batch.messages[0];
-        assert_eq!(incoming.thread_id(), Some("8"));
-        assert_eq!(incoming.sender_id(), "92");
-        assert_eq!(incoming.text(), "ping");
-        let another = Telegram::new("11:fixture").unwrap();
-        assert_eq!(
-            another.reply(incoming, "blocked").await,
-            Err(Error::WrongDestination)
-        );
-        assert_eq!(
-            bot.reply(incoming, &"😀".repeat(2050)).await,
-            Err(Error::TextLimit)
-        );
-        assert_eq!(
-            bot.reply(incoming, "plain <text>")
-                .await
-                .unwrap()
-                .message_id,
-            "13"
-        );
-        let poll = calls.recv().unwrap();
-        assert!(poll.request.starts_with("POST /bot10:fixture/getUpdates "));
-        assert!(
-            !poll
-                .headers
-                .iter()
-                .any(|line| line.to_ascii_lowercase().starts_with("authorization:"))
-        );
-        assert_eq!(poll.body["offset"], 71);
-        assert_eq!(poll.body["allowed_updates"], json!(["message"]));
-        let reply = calls.recv().unwrap();
-        assert!(
-            reply
-                .request
-                .starts_with("POST /bot10:fixture/sendMessage ")
-        );
-        assert_eq!(reply.body["chat_id"], -1005);
-        assert_eq!(reply.body["message_thread_id"], 8);
-        assert_eq!(reply.body["reply_parameters"]["message_id"], 11);
-        assert_eq!(
-            reply.body["reply_parameters"]["allow_sending_without_reply"],
-            false
-        );
-        assert!(reply.body.get("parse_mode").is_none());
-        assert_eq!(reply.body["text"], "plain <text>");
-    }
-
-    #[tokio::test]
-    async fn generic_response_uses_safe_html_and_keeps_the_forum_topic() {
-        use crate::Chat;
-        let (origin, calls) = server(vec![(
-            200,
-            "",
-            json!({"ok":true,"result":{"message_id":14}}).to_string(),
-        )]);
-        let mut telegram = Telegram::new("10:fixture").unwrap();
-        telegram.origin = origin;
-        let message = telegram
-            .message(
-                71,
-                &json!({"chat":{"id":-1005},"from":{"id":92,"is_bot":false},
-            "message_id":11,"is_topic_message":true,"message_thread_id":8,"text":"ping"}),
-            )
-            .unwrap()
-            .unwrap();
-        telegram
-            .respond(&message, "**Ready** `BUILD_OK` & <b>raw</b>")
-            .await
-            .unwrap();
-        let call = calls.recv().unwrap();
-        assert_eq!(call.body["chat_id"], -1005);
-        assert_eq!(call.body["message_thread_id"], 8);
-        assert_eq!(call.body["reply_parameters"]["message_id"], 11);
-        assert_eq!(call.body["parse_mode"], "HTML");
-        let text = call.body["text"].as_str().unwrap();
-        assert!(text.starts_with("<b>Ready</b> <code>BUILD_OK</code>"));
-        assert!(text.contains("&lt;b&gt;raw&lt;/b&gt;"));
-    }
-
-    const FIXTURE_KEY: [u8; 32] = [78; 32];
-
-    #[tokio::test]
-    async fn persisted_reply_survives_process_restart_and_keeps_exact_route() {
-        use std::{io::Write, process::Command, time::SystemTime};
-
-        let (url, calls) =
-            server(vec![
-            (200, "", json!({"ok":true,"result":[
-                {"update_id":71,"message":{"chat":{"id":-1005},"from":{"id":92,"is_bot":false},
-                    "message_id":11,"is_topic_message":true,"message_thread_id":8,
-                    "text":"private fixture message"}}
-            ]}).to_string()),
-            (200, "", json!({"ok":true,"result":{"message_id":14}}).to_string()),
-            (200, "", json!({"ok":true,"result":{"message_id":15}}).to_string()),
-        ]);
-        let mut bot = Telegram::new("10:fixture-token").unwrap();
-        bot.origin = url.clone();
-        let batch = bot.poll(None, 0).await.unwrap();
-        let event = &batch.messages[0];
-        let sealed = bot.seal_reply(event, &FIXTURE_KEY).unwrap();
-        // No requests are made for invalid handles, even with a real fixture
-        // listening. Only the worker’s two deliberate fixture sends go out.
-        assert!(!sealed.contains("fixture-token") && !sealed.contains(event.text()));
-        let mut other = Telegram::new("20:other-token").unwrap();
-        other.origin = url.clone();
-        assert_eq!(
-            other.seal_reply(event, &FIXTURE_KEY),
-            Err(Error::WrongDestination)
-        );
-        assert_eq!(
-            other.reply_to_sealed(&sealed, &FIXTURE_KEY, "pong").await,
-            Err(Error::WrongDestination)
-        );
-        assert_eq!(
-            bot.reply_to_sealed(&sealed, &[3; 32], "pong").await,
-            Err(Error::Authentication)
-        );
-        assert_eq!(
-            bot.reply_to_sealed(&sealed.replace("-1005", "-1006"), &FIXTURE_KEY, "pong")
-                .await,
-            Err(Error::Authentication)
-        );
-        assert_eq!(
-            bot.reply_to_sealed(&"x".repeat(1024), &FIXTURE_KEY, "pong")
-                .await,
-            Err(Error::Authentication)
-        );
-
-        drop(batch);
-        drop(bot);
-        let path = std::env::temp_dir().join(format!(
-            "soulsteads-chat-deferred-{}-{}",
-            std::process::id(),
-            SystemTime::now()
-                .duration_since(SystemTime::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
-        let mut file = std::fs::OpenOptions::new()
-            .create_new(true)
-            .write(true)
-            .open(&path)
-            .unwrap();
-        file.write_all(sealed.as_bytes()).unwrap();
-        file.sync_all().unwrap();
-        drop(file);
-        for mode in ["plain", "formatted"] {
-            let output = Command::new(std::env::current_exe().unwrap())
-                .args([
-                    "--ignored",
-                    "--exact",
-                    "telegram::tests::deferred_fixture_worker",
-                ])
-                .env("CHAT_TEST_REPLY_FILE", &path)
-                .env("CHAT_TEST_REPLY_ORIGIN", &url)
-                .env("CHAT_TEST_REPLY_MODE", mode)
-                .output()
-                .unwrap();
-            assert!(
-                output.status.success(),
-                "{}",
-                String::from_utf8_lossy(&output.stdout)
-            );
-            assert!(String::from_utf8_lossy(&output.stdout).contains("1 passed"));
-        }
-        std::fs::remove_file(&path).unwrap();
-
-        assert!(calls.recv().unwrap().request.contains("getUpdates"));
-        let sent = calls.recv().unwrap();
-        assert!(
-            sent.request
-                .starts_with("POST /bot10:rotated-token/sendMessage ")
-        );
-        assert_eq!(
-            sent.body,
-            json!({
-                "chat_id":-1005, "message_thread_id":8, "text":"pong after restart",
-                "reply_parameters":{"message_id":11,"allow_sending_without_reply":false},
-                "link_preview_options":{"is_disabled":true}
-            })
-        );
-        let rich = calls.recv().unwrap();
-        assert!(
-            rich.request
-                .starts_with("POST /bot10:rotated-token/sendMessage ")
-        );
-        assert_eq!(
-            rich.body,
-            json!({
-                "chat_id":-1005, "message_thread_id":8,
-                "text":"<b>Ready</b> <code>BUILD_OK</code> &amp; &lt;b&gt;raw&lt;/b&gt;",
-                "parse_mode":"HTML",
-                "reply_parameters":{"message_id":11,"allow_sending_without_reply":false},
-                "link_preview_options":{"is_disabled":true}
-            })
-        );
-        assert!(calls.try_recv().is_err());
-    }
-
-    #[tokio::test]
-    #[ignore = "helper run by the restart integration test"]
-    async fn deferred_fixture_worker() {
-        let path = std::env::var_os("CHAT_TEST_REPLY_FILE").expect("restart test must set file");
-        let origin = std::env::var("CHAT_TEST_REPLY_ORIGIN").expect("restart test must set origin");
-        assert!(origin.starts_with("http://127.0.0.1:"));
-        let sealed = std::fs::read_to_string(path).unwrap();
-        let mut fresh = Telegram::new("10:rotated-token").unwrap();
-        fresh.origin = origin;
-        match std::env::var("CHAT_TEST_REPLY_MODE").unwrap().as_str() {
-            "plain" => assert_eq!(
-                fresh
-                    .reply_to_sealed(&sealed, &FIXTURE_KEY, "pong after restart")
-                    .await
-                    .unwrap()
-                    .message_id,
-                "14"
-            ),
-            "formatted" => assert_eq!(
-                fresh
-                    .respond_to_sealed(&sealed, &FIXTURE_KEY, "**Ready** `BUILD_OK` & <b>raw</b>")
-                    .await
-                    .unwrap()
-                    .message_id,
-                "15"
-            ),
-            _ => panic!("unknown fixture mode"),
-        }
-    }
-
-    #[tokio::test]
-    async fn does_not_retry_or_expose_token_in_rate_limit_and_redirect_errors() {
-        let (url, calls) = server(vec![
-            (429, "Retry-After: 7\r\n", "{}".into()),
-            (
-                302,
-                "Location: https://invalid.example/credential\r\n",
-                "{}".into(),
-            ),
-        ]);
-        let mut bot = Telegram::new("10:fixture").unwrap();
-        bot.origin = url;
-        assert_eq!(
-            bot.poll(None, 1).await.unwrap_err(),
-            Error::RateLimited {
-                retry_after_seconds: Some(7)
-            }
-        );
-        let error = bot.poll(None, 1).await.unwrap_err();
-        assert_eq!(error, Error::Rejected(302));
-        assert!(!format!("{error:?} {error}").contains("fixture"));
-        assert_eq!(calls.iter().count(), 2);
-    }
-
-    #[tokio::test]
-    async fn typing_targets_original_topic_and_does_not_retry_on_throttle() {
-        use crate::{Typing, TypingOutcome};
-        let (url, calls) = server(vec![
-            (200, "", json!({"ok":true,"result":true}).to_string()),
-            (429, "Retry-After: 7\r\n", "{}".into()),
-        ]);
-        let mut bot = Telegram::new("10:fixture").unwrap();
-        bot.origin = url.clone();
-        let mut other = Telegram::new("20:fixture").unwrap();
-        other.origin = url;
-        let event = bot
-            .message(
-                1,
-                &json!({"chat":{"id":-1005},"from":{"id":92,"is_bot":false},
-            "message_id":11,"is_topic_message":true,"message_thread_id":8,"text":"ping"}),
-            )
-            .unwrap()
-            .unwrap();
-        assert_eq!(other.typing(&event).await, Err(Error::WrongDestination));
-        assert_eq!(bot.typing(&event).await, Ok(TypingOutcome::Sent));
-        let plain = bot
-            .message(
-                2,
-                &json!({"chat":{"id":92},"from":{"id":92,"is_bot":false},
-            "message_id":12,"text":"ping"}),
-            )
-            .unwrap()
-            .unwrap();
-        assert_eq!(
-            bot.typing(&plain).await,
-            Err(Error::RateLimited {
-                retry_after_seconds: Some(7)
-            })
-        );
-        let first = calls.recv().unwrap();
-        assert!(
-            first
-                .request
-                .starts_with("POST /bot10:fixture/sendChatAction ")
-        );
-        assert_eq!(
-            first.body,
-            json!({"chat_id": -1005,"action":"typing","message_thread_id":8})
-        );
-        let second = calls.recv().unwrap();
-        assert_eq!(second.body, json!({"chat_id": 92,"action":"typing"}));
-        assert!(calls.try_recv().is_err());
-    }
-
-    #[tokio::test]
-    async fn edits_only_the_posted_telegram_reply_without_reposting() {
-        let (origin, calls) = server(vec![
-            (
-                200,
-                "",
-                json!({"ok":true,"result":{"message_id":13,"chat":{"id":-1005}}}).to_string(),
-            ),
-            (429, "Retry-After: 7\r\n", "{}".into()),
-        ]);
-        let mut bot = Telegram::new("10:fixture").unwrap();
-        bot.origin = origin.clone();
-        let mut other_bot = Telegram::new("20:fixture").unwrap();
-        other_bot.origin = origin;
-        let source = |chat, topic| {
-            json!({
-                "chat":{"id":chat}, "from":{"id":92,"is_bot":false},
-                "message_id":11,"is_topic_message":true,"message_thread_id":topic,"text":"ping"
-            })
-        };
-        let to = bot.message(71, &source(-1005, 8)).unwrap().unwrap();
-        let wrong_topic = bot.message(72, &source(-1005, 9)).unwrap().unwrap();
-        let other_chat = bot.message(73, &source(-1006, 8)).unwrap().unwrap();
-        let posted = crate::PostedReply::new(
-            &to,
-            Receipt {
-                message_id: "13".into(),
-            },
-        );
-        let text = crate::format::render(Provider::Telegram, "**Complete** `BUILD_OK`");
-        assert!(bot.supports_edits());
-        for wrong in [&wrong_topic, &other_chat] {
-            assert_eq!(
-                bot.edit_formatted(wrong, &posted, &text).await,
-                Err(Error::WrongDestination)
-            );
-        }
-        assert_eq!(
-            other_bot.edit_formatted(&to, &posted, &text).await,
-            Err(Error::WrongDestination)
-        );
-        let formatted_for_slack = crate::format::render(Provider::Slack, "wrong");
-        assert_eq!(
-            bot.edit_formatted(&to, &posted, &formatted_for_slack).await,
-            Err(Error::WrongDestination)
-        );
-        bot.edit_formatted(&to, &posted, &text).await.unwrap();
-        assert_eq!(
-            bot.edit_formatted(&to, &posted, &text).await,
-            Err(Error::RateLimited {
-                retry_after_seconds: Some(7)
-            })
-        );
-        for call in calls.iter() {
-            assert!(
-                call.request
-                    .starts_with("POST /bot10:fixture/editMessageText ")
-            );
-            assert_eq!(
-                call.body,
-                json!({
-                    "chat_id": -1005, "message_id": 13,
-                    "text": "<b>Complete</b> <code>BUILD_OK</code>", "parse_mode":"HTML",
-                    "link_preview_options":{"is_disabled":true}
-                })
-            );
-        }
-    }
-}
+#[path = "../tests/unit/telegram.rs"]
+mod tests;

@@ -219,3 +219,61 @@ async fn sends_a_modern_reply_to_the_exact_chain_path_without_starting_a_new_thr
     assert!(call.body.get("replyToId").is_none());
     assert!(calls.try_recv().is_err());
 }
+
+#[tokio::test]
+async fn main_channel_message_still_replies_on_original_chain() {
+    let (origin, calls) = server(vec![
+        (201, "", json!({"id":"reply-1"}).to_string()),
+        (201, "", json!({"id":"prompt-1"}).to_string()),
+    ]);
+    let teams = Teams::playground(&origin, BOT, TENANT).unwrap();
+    let mut incoming = activity(&origin);
+    incoming["conversation"]["conversationType"] = json!("channel");
+    incoming["conversation"]["id"] = json!("wire-conversation");
+    incoming["channelData"]["channel"]["id"] = json!("source-channel");
+    incoming["channelData"]["replyChain"]["id"] = json!("request-1");
+    let event = teams
+        .normalize_activity(incoming.clone(), false)
+        .unwrap()
+        .unwrap();
+    assert_eq!(event.context(), ChatContext::Main);
+    let exact_path = "POST /v3/conversations/source-channel/replyChains/request-1 ";
+    assert_eq!(
+        teams.reply(&event, "reply").await.unwrap().message_id,
+        "reply-1"
+    );
+    assert!(calls.recv().unwrap().request.starts_with(exact_path));
+
+    let rules = [AccessRule {
+        provider: Provider::Teams,
+        conversation: "source-channel",
+        context: ContextScope::Main,
+        sender: SenderScope::Exact(USER),
+        interaction: Interaction::Approval,
+    }];
+    let policy = AccessPolicy::new(&rules);
+    let pending = teams
+        .post_control(
+            &event,
+            "Approve?",
+            "fixture-123456789",
+            TeamsMenu::Approval,
+            &policy,
+        )
+        .await
+        .unwrap();
+    let sent = calls.recv().unwrap();
+    assert!(sent.request.starts_with(exact_path));
+    let mut callback = incoming;
+    callback["conversation"]["id"] = json!("source-channel");
+    callback["id"] = json!("callback-1");
+    callback["replyToId"] = json!(pending.prompt_id());
+    callback["value"] = sent.body["attachments"][0]["content"]["actions"][0]["data"].clone();
+    let submit = |callback: &Value| {
+        teams.admit_playground_control(&serde_json::to_vec(callback).unwrap(), &pending, &policy)
+    };
+    assert_eq!(submit(&callback), Ok(Some(TeamsSelection::Approve)));
+    callback["channelData"]["replyChain"]["id"] = json!("different-root");
+    assert_eq!(submit(&callback), Ok(None));
+    assert!(calls.try_recv().is_err());
+}

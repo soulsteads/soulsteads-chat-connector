@@ -16,10 +16,14 @@ mod chat;
 pub use chat::{Chat, ChatOperation};
 #[cfg(feature = "formatting")]
 mod turn;
+#[cfg(feature = "acp")]
+pub use turn::AcpToolPreview;
 #[cfg(feature = "formatting")]
 pub use turn::{AgentEvent, PostedReply, ToolDisplay, ToolUpdate, Turn, TurnDelivery};
 #[cfg(feature = "formatting")]
 pub mod format;
+#[cfg(feature = "formatting")]
+const TEAMS_TEXT_LIMIT: usize = 16 * 1024;
 
 #[cfg(feature = "discord")]
 pub mod discord;
@@ -55,6 +59,7 @@ pub mod telegram;
         feature = "teams"
     )
 ))]
+#[path = "../tests/unit/support.rs"]
 mod test_support;
 #[cfg(feature = "web")]
 pub mod web;
@@ -125,6 +130,11 @@ enum Destination {
     Teams {
         connector: std::sync::Arc<()>,
         legacy_route: bool,
+    },
+    #[cfg(feature = "teams")]
+    TeamsReplyChain {
+        connector: std::sync::Arc<()>,
+        root: String,
     },
     #[cfg(feature = "web")]
     Web {
@@ -200,7 +210,7 @@ impl Message {
         ))]
         match self.destination.as_ref() {
             #[cfg(feature = "teams")]
-            Destination::Teams { .. } => None,
+            Destination::Teams { .. } | Destination::TeamsReplyChain { .. } => None,
             #[cfg(feature = "web")]
             Destination::Web { attachment, .. } => attachment.as_ref().map(Attachment::info),
             #[cfg(feature = "telegram")]
@@ -335,6 +345,62 @@ pub enum Error {
     TurnClosed,
     #[error("provider rate limited the request")]
     RateLimited { retry_after_seconds: Option<u64> },
+}
+
+/// Evidence from one completed text reply, not permission to retry.
+/// Keep the original result for the receipt or error details.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
+pub enum ReplyOutcome {
+    /// A receipt was returned. This does not establish display or read status.
+    Accepted,
+    /// The connector refused the reply before sending the message.
+    NotSent,
+    /// An explicit refusal, including a provider policy check.
+    Rejected,
+    /// A throttle response. A missing delay does not mean retry immediately.
+    RateLimited { retry_after_seconds: Option<u64> },
+    /// Delivery cannot be established. Reconcile before another attempt.
+    Unknown,
+}
+
+impl ReplyOutcome {
+    /// Classify a single built-in connector's text reply, not a multi-step job,
+    /// attachment upload, gateway event, or whole turn. A cancelled operation
+    /// with no result must be treated as unknown by the caller.
+    ///
+    /// ```
+    /// use soulsteads_chat_connector::{Message, Reply, ReplyOutcome};
+    /// # async fn example(bot: &impl Reply, message: &Message) {
+    /// let result = bot.reply(message, "Received").await;
+    /// let outcome = ReplyOutcome::classify(&result);
+    /// // Retain `result` with the attempt; never replay an unknown outcome blindly.
+    /// # }
+    /// ```
+    pub fn classify(result: &Result<Receipt, Error>) -> Self {
+        match result {
+            Ok(_) => Self::Accepted,
+            Err(
+                Error::WrongDestination
+                | Error::Configuration
+                | Error::TextLimit
+                | Error::Unsupported,
+            ) => Self::NotSent,
+            Err(Error::RateLimited {
+                retry_after_seconds,
+            }) => Self::RateLimited {
+                retry_after_seconds: *retry_after_seconds,
+            },
+            Err(Error::Rejected(429)) => Self::RateLimited {
+                retry_after_seconds: None,
+            },
+            // Timeouts, redirects, server failures and malformed success bodies
+            // are not evidence that a send had no effect.
+            Err(Error::Rejected(408)) => Self::Unknown,
+            Err(Error::ProviderRejected | Error::Rejected(400..=499)) => Self::Rejected,
+            Err(_) => Self::Unknown,
+        }
+    }
 }
 
 /// Send one plain-text reply to the message's original conversation/thread.
