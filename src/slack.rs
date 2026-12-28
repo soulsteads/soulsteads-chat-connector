@@ -11,16 +11,26 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 mod approvals;
 mod deferred;
+#[cfg(feature = "slack-socket-mode")]
+mod host_api;
 mod menus;
 mod slash;
 #[cfg(feature = "slack-socket-mode")]
 mod socket;
 pub use approvals::{ApprovalDecision, ApprovalPrompt, ApprovalReaction};
+#[cfg(feature = "slack-socket-mode")]
+pub use host_api::{
+    SlackHostError, SlackIdentity, SlackRenderedMessage, SlackRichTextBlock, SlackRichTextSection,
+    SlackRichTextSpan, SlackSelectMenu, SlackTextFiles, SlackWebApi, escape_slack_text,
+    slack_host_timestamp,
+};
 pub use menus::{MenuChoice, MenuStyle, PostedMenu};
 pub use slash::{SlackSlashCommand, slack_slash_manifest_fragment};
 #[cfg(feature = "slack-socket-mode")]
 pub use socket::{
-    SlackSocketChoice, SlackSocketDecision, SlackSocketEvent, SlackSocketMode, SlackSocketReaction,
+    SlackHostAcknowledged, SlackHostChoice, SlackHostDelivery, SlackHostFrame, SlackHostMessage,
+    SlackHostSlash, SlackHostSocket, SlackSocketChoice, SlackSocketDecision, SlackSocketEvent,
+    SlackSocketMode, SlackSocketReaction, decode_host_message, slack_host_id,
 };
 
 pub struct Slack {

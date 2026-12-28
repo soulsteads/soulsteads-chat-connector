@@ -1,7 +1,7 @@
 use super::*;
 use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
-    net::TcpListener,
+    net::{TcpListener, TcpStream},
 };
 use tokio_tungstenite::{
     accept_hdr_async,
@@ -36,6 +36,34 @@ fn envelope(post: Value) -> Value {
         "broadcast": {"channel_id": CHANNEL},
         "data": {"post": post.to_string()}
     })
+}
+
+#[test]
+fn decoded_and_encoded_posts_keep_the_same_source_thread() {
+    let origin = "https://mattermost.example.invalid/api/v4";
+    let source = post(ROOT);
+    let encoded = envelope(source.clone());
+    let mut decoded = encoded.clone();
+    decoded["data"]["post"] = source;
+    for packet in [&encoded, &decoded] {
+        let message = posted(packet, origin, BOT).expect("normal human post in either shape");
+        assert_eq!(message.event_id(), POST);
+        assert_eq!(message.conversation_id(), CHANNEL);
+        assert_eq!(message.sender_id(), USER);
+        assert_eq!(message.thread_id(), Some(ROOT));
+        assert_eq!(message.text(), "ping");
+    }
+    let mut other_channel = decoded.clone();
+    other_channel["broadcast"]["channel_id"] = json!("dddddddddddddddddddddddddd");
+    assert!(posted(&other_channel, origin, BOT).is_none());
+    let mut system = decoded.clone();
+    system["data"]["post"]["type"] = json!("system_join_channel");
+    assert!(posted(&system, origin, BOT).is_none());
+    let mut self_post = decoded.clone();
+    self_post["data"]["post"]["user_id"] = json!(BOT);
+    assert!(posted(&self_post, origin, BOT).is_none());
+    decoded["data"]["post"] = json!("not a Post object");
+    assert!(posted(&decoded, origin, BOT).is_none());
 }
 
 struct Call {
@@ -88,6 +116,48 @@ fn auth(call: &Call) {
             .iter()
             .any(|header| header.eq_ignore_ascii_case(&format!("Authorization: Bearer {TOKEN}")))
     );
+}
+
+#[tokio::test]
+async fn host_socket_keeps_challenge_and_typing_on_the_same_connection() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let site = format!("http://{}/chat", listener.local_addr().unwrap());
+    let fixture = tokio::spawn(async move {
+        let (tcp, _) = listener.accept().await.unwrap();
+        let mut ws = accept_hdr_async(tcp, |request: &Request, response: Response| {
+            assert_eq!(request.uri().path(), "/chat/api/v4/websocket");
+            assert!(request.headers().get("authorization").is_none());
+            Ok(response)
+        })
+        .await
+        .unwrap();
+        let auth: Value =
+            serde_json::from_str(ws.next().await.unwrap().unwrap().to_text().unwrap()).unwrap();
+        assert_eq!(
+            auth,
+            json!({"seq":1,"action":"authentication_challenge","data":{"token":TOKEN}})
+        );
+        ws.send(json!({"seq_reply":1,"status":"OK"}).to_string().into())
+            .await
+            .unwrap();
+        let typing: Value =
+            serde_json::from_str(ws.next().await.unwrap().unwrap().to_text().unwrap()).unwrap();
+        assert_eq!(
+            typing,
+            json!({"seq":2,"action":"user_typing","data":{"channel_id":CHANNEL,"parent_id":ROOT}})
+        );
+    });
+    tokio::time::timeout(Duration::from_secs(3), async {
+        let mut wire = HostSocket::connect(&site, TOKEN).await.unwrap();
+        assert!(matches!(
+            wire.next_event().await.unwrap(),
+            HostSocketEvent::Authenticated
+        ));
+        wire.typing(CHANNEL, ROOT).await.unwrap();
+        fixture.await.unwrap();
+    })
+    .await
+    .unwrap();
 }
 
 #[tokio::test]

@@ -1,26 +1,26 @@
 //! Slack Socket Mode ingress. No raw-payload public admission entry point.
 use super::{Slack, SlackSlashCommand};
+#[path = "host_socket.rs"]
+mod host;
 #[path = "socket_interactions.rs"]
 mod interactions;
+use crate::websocket::{self, Frame, Socket, WebSocketConfig};
 use crate::{Error, Message, access::AccessPolicy, check_text, commands::CommandCatalog, http};
 use futures_util::{SinkExt, StreamExt};
+pub use host::{
+    SlackHostAcknowledged, SlackHostChoice, SlackHostDelivery, SlackHostFrame, SlackHostMessage,
+    SlackHostSlash, SlackHostSocket, decode_host_message, slack_host_id,
+};
 pub use interactions::{SlackSocketChoice, SlackSocketReaction};
 use reqwest::{Url, header};
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, time::Duration};
-use tokio::{
-    net::TcpStream,
-    time::{Instant, timeout, timeout_at},
-};
-use tokio_tungstenite::{
-    MaybeTlsStream, WebSocketStream, connect_async_with_config,
-    tungstenite::{Message as Frame, protocol::WebSocketConfig},
-};
+use tokio::time::{Instant, timeout, timeout_at};
 
 const MAX_FRAME: usize = 256 * 1024;
 const ACK_BUDGET: Duration = Duration::from_millis(2500);
 const OPEN_BUDGET: Duration = Duration::from_secs(10);
-type Wire = WebSocketStream<MaybeTlsStream<TcpStream>>;
+type Wire = Socket;
 
 /// A connection authenticated by Slack's app-level token and bound to one
 /// configured app and workspace. Never expose its temporary URL or raw frames.
@@ -98,7 +98,7 @@ impl Slack {
             .max_message_size(Some(MAX_FRAME))
             .max_frame_size(Some(MAX_FRAME));
         timeout(OPEN_BUDGET, async {
-            let (mut wire, _) = connect_async_with_config(url, Some(config), false)
+            let mut wire = websocket::connect(url, Some(config))
                 .await
                 .map_err(|_| Error::Transport)?;
             let (hello, _) = receive(&mut wire).await?;

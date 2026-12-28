@@ -1,4 +1,5 @@
 //! Discord bot transport. Uses Discord's public Gateway and REST endpoints.
+use crate::websocket::{self, Frame, Socket, WebSocketConfig};
 use crate::{Destination, Error, Message, Provider, Receipt, Reply, check_text, http};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
@@ -9,20 +10,32 @@ use std::{
     },
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
-use tokio::{net::TcpStream, sync::mpsc, task::JoinHandle, time::Instant};
-use tokio_tungstenite::{
-    MaybeTlsStream, WebSocketStream, connect_async_with_config,
-    tungstenite::{Message as Frame, protocol::WebSocketConfig},
-};
+use tokio::{sync::mpsc, task::JoinHandle, time::Instant};
 
 mod attachments;
 mod choices;
 mod commands;
+mod host_gateway;
+mod host_interactions;
+mod host_posts;
 pub use choices::{
     ChoiceIntent, ComponentInteraction, DiscordChoice, DiscordChoiceMenu, DiscordChoiceStyle,
     DiscordMenuSpec,
 };
 pub use commands::{ApplicationCommand, GatewayEvent};
+pub use host_gateway::events::{HostMessage, HostReadyIdentity, HostTypedGatewayEvent};
+pub use host_gateway::{
+    HostGateway, HostGatewayError, HostGatewayEvent, HostGatewayIdentify, HostGatewayPhase,
+    HostGatewaySession, host_gateway_address,
+};
+pub use host_interactions::dispatch::{
+    HostInteraction, HostInteractionKind, HostSlashCommand, HostStringSelect,
+};
+pub use host_interactions::{
+    HostCallback, HostInteractionTransport, HostOriginalMessage, private_in,
+    valid_interaction_token,
+};
+pub use host_posts::{HostPost, HostPosts, HostTyping};
 mod listener;
 mod reactions;
 pub(crate) use attachments::DiscordAttachment;
@@ -40,8 +53,6 @@ const DIRECT_MESSAGES: u64 = 1 << 12;
 const GUILD_MESSAGES: u64 = 1 << 9;
 const GUILD_MESSAGE_REACTIONS: u64 = 1 << 10;
 const MESSAGE_CONTENT: u64 = 1 << 15;
-
-type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
 
 /// Use direct messages by default. Reading ordinary server messages requires
 /// Discord's Message Content intent to be enabled for the bot.
@@ -326,13 +337,10 @@ async fn open(endpoint: &str) -> Result<(Socket, u64), Error> {
     let config = WebSocketConfig::default()
         .max_message_size(Some(FRAME_LIMIT))
         .max_frame_size(Some(FRAME_LIMIT));
-    let (mut socket, _) = tokio::time::timeout(
-        IO_TIMEOUT,
-        connect_async_with_config(endpoint, Some(config), false),
-    )
-    .await
-    .map_err(|_| Error::GatewayTimeout)?
-    .map_err(|_| Error::Transport)?;
+    let mut socket = tokio::time::timeout(IO_TIMEOUT, websocket::connect(endpoint, Some(config)))
+        .await
+        .map_err(|_| Error::GatewayTimeout)?
+        .map_err(|_| Error::Transport)?;
     let hello = tokio::time::timeout(IO_TIMEOUT, receive(&mut socket))
         .await
         .map_err(|_| Error::GatewayTimeout)??;

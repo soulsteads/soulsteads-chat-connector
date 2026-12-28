@@ -1,7 +1,7 @@
-//! Opt-in native WhatsApp linked-device lifecycle foundation.
+//! Opt-in native WhatsApp linked-device session and same-chat message operations.
 //!
 //! This is separate from the signed Business Cloud API. It does not admit
-//! senders, dispatch agent work, or expose messages or receipts yet. The host
+//! senders, interpret commands, render replies, or dispatch agent work. The host
 //! explicitly chooses a private, exclusively used authentication directory,
 //! displays QR material privately, and starts the session.
 
@@ -12,8 +12,18 @@ use std::{
     time::Duration,
 };
 use tokio::sync::{Mutex, watch};
-use whatsapp_rust::{bot::Bot, transport::TransportFactory};
+use whatsapp_rust::{
+    bot::{Bot, MessageContext},
+    download::MediaType,
+    transport::{TokioWebSocketTransportFactory, TransportFactory},
+    upload::{UploadOptions, UploadResponse},
+    wacore::proto_helpers::MessageBuilderExt,
+    waproto::whatsapp as wa,
+};
 use whatsapp_rust_sqlite_storage::SqliteStore;
+
+mod upload_http;
+use upload_http::{LinkedDeviceHttp, single_media_upload};
 
 /// A local observation of the running SDK, not evidence of message delivery.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -60,6 +70,140 @@ pub enum Error {
     Storage,
     #[error("linked-device SDK could not be prepared")]
     Preparation,
+}
+
+/// Redacted failures from the reply handle, separate from preparation errors.
+#[derive(Debug, thiserror::Error, Eq, PartialEq)]
+pub enum ReplyError {
+    #[error("linked-device message could not be sent")]
+    Send,
+    #[error("linked-device message could not be edited")]
+    Edit,
+    #[error("linked-device media could not be uploaded")]
+    Upload,
+}
+
+/// Plain text and routing facts; callers must apply their own admission rules.
+pub struct TextMessage {
+    /// Full chat address, including its provider domain.
+    pub chat: String,
+    /// User component without a device suffix or domain.
+    pub chat_user: String,
+    pub sender_user: String,
+    pub id: String,
+    pub text: String,
+    pub from_me: bool,
+    pub group: bool,
+}
+
+/// Reply to the original message's chat without exposing the native client.
+#[derive(Clone)]
+pub struct Reply(MessageContext);
+
+impl Reply {
+    /// Send unquoted text to the same chat and return the SDK's outbound message ID.
+    pub async fn text(&self, text: &str) -> Result<String, ReplyError> {
+        self.0
+            .reply(text)
+            .await
+            .map(|sent| sent.message_id)
+            .map_err(|_| ReplyError::Send)
+    }
+
+    /// Edit a previously sent message by ID, in the same chat.
+    pub async fn edit(&self, message_id: &str, text: &str) -> Result<(), ReplyError> {
+        self.0
+            .edit_message(message_id, wa::Message::text(text))
+            .await
+            .map(|_| ())
+            .map_err(|_| ReplyError::Edit)
+    }
+
+    /// Upload bytes and send them in the same chat. An image MIME type sends an
+    /// image; other content sends a document with the supplied filename. An
+    /// uncertain upload receipt returns an error without trying another host
+    /// or sending a room message.
+    pub async fn upload(&self, name: &str, mime: &str, bytes: Vec<u8>) -> Result<(), ReplyError> {
+        let image = mime.starts_with("image/");
+        let kind = if image {
+            MediaType::Image
+        } else {
+            MediaType::Document
+        };
+        let uploaded = single_media_upload(self.0.client.upload(bytes, kind, UploadOptions::new()))
+            .await
+            .map_err(|_| ReplyError::Upload)?;
+        self.0
+            .send_message(media_message(name, mime, image, uploaded))
+            .await
+            .map(|_| ())
+            .map_err(|_| ReplyError::Send)
+    }
+}
+
+fn media_message(name: &str, mime: &str, image: bool, uploaded: UploadResponse) -> wa::Message {
+    if image {
+        wa::Message {
+            image_message: wa::message::ImageMessage {
+                url: Some(uploaded.url),
+                mimetype: Some(mime.into()),
+                file_sha256: Some(uploaded.file_sha256.to_vec()),
+                file_length: Some(uploaded.file_length),
+                media_key: Some(uploaded.media_key.to_vec()),
+                file_enc_sha256: Some(uploaded.file_enc_sha256.to_vec()),
+                direct_path: Some(uploaded.direct_path),
+                media_key_timestamp: Some(uploaded.media_key_timestamp),
+                ..Default::default()
+            }
+            .into(),
+            ..Default::default()
+        }
+    } else {
+        wa::Message {
+            document_message: wa::message::DocumentMessage {
+                url: Some(uploaded.url),
+                mimetype: Some(mime.into()),
+                file_sha256: Some(uploaded.file_sha256.to_vec()),
+                file_length: Some(uploaded.file_length),
+                media_key: Some(uploaded.media_key.to_vec()),
+                file_enc_sha256: Some(uploaded.file_enc_sha256.to_vec()),
+                direct_path: Some(uploaded.direct_path),
+                media_key_timestamp: Some(uploaded.media_key_timestamp),
+                file_name: Some(name.into()),
+                title: Some(name.into()),
+                ..Default::default()
+            }
+            .into(),
+            ..Default::default()
+        }
+    }
+}
+
+async fn dispatch_message<F, Fut>(context: MessageContext, receive: F)
+where
+    F: FnOnce(TextMessage, Reply) -> Fut,
+    Fut: Future<Output = ()>,
+{
+    let Some(text) = context.message.conversation.as_deref().or_else(|| {
+        context
+            .message
+            .extended_text_message
+            .as_option()
+            .and_then(|text| text.text.as_deref())
+    }) else {
+        return;
+    };
+    let source = &context.info.source;
+    let message = TextMessage {
+        chat: source.chat.to_string(),
+        chat_user: source.chat.user.to_string(),
+        sender_user: source.sender.user.to_string(),
+        id: context.info.id.clone(),
+        text: text.to_owned(),
+        from_me: source.is_from_me,
+        group: source.is_group,
+    };
+    receive(message, Reply(context)).await;
 }
 
 /// Opaque, prepared SDK state. No network starts until explicitly run.
@@ -146,36 +290,99 @@ impl LinkedDevice {
         Fut: Future<Output = ()> + Send + 'static,
     {
         Self::prepare_inner(
-            directory,
+            private_database(directory, StateDirectory::Existing)?,
             pairing,
-            whatsapp_rust::transport::TokioWebSocketTransportFactory::new(),
+            None::<fn(TextMessage, Reply) -> std::future::Ready<()>>,
+            TokioWebSocketTransportFactory::new(),
             None,
         )
         .await
     }
 
-    #[cfg(unix)]
-    async fn prepare_inner<F, Fut, T>(
+    /// Prepare the host's linked-device store and register a text callback.
+    /// Missing directories are created privately under trusted ancestors.
+    /// Existing directories and files must already pass the private-state checks;
+    /// this does not change permissions, populate a second store, or re-pair.
+    pub async fn prepare_with_messages<F, Fut, R, Recv>(
         directory: &Path,
         pairing: F,
+        receive: R,
+    ) -> Result<Self, Error>
+    where
+        F: Fn(PairingQr) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = ()> + Send + 'static,
+        R: Fn(TextMessage, Reply) -> Recv + Send + Sync + 'static,
+        Recv: Future<Output = ()> + Send + 'static,
+    {
+        Self::prepare_inner(
+            private_database(directory, StateDirectory::Create)?,
+            pairing,
+            Some(receive),
+            TokioWebSocketTransportFactory::new(),
+            None,
+        )
+        .await
+    }
+
+    /// Exercise a fresh synthetic session against a numeric loopback peer only.
+    /// A fixed SDK version avoids remote version discovery.
+    #[doc(hidden)]
+    pub async fn prepare_loopback<F, Fut, R, Recv>(
+        directory: &Path,
+        pairing: F,
+        receive: R,
+        address: std::net::SocketAddr,
+    ) -> Result<Self, Error>
+    where
+        F: Fn(PairingQr) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = ()> + Send + 'static,
+        R: Fn(TextMessage, Reply) -> Recv + Send + Sync + 'static,
+        Recv: Future<Output = ()> + Send + 'static,
+    {
+        if !address.ip().is_loopback() {
+            return Err(Error::Preparation);
+        }
+        Self::prepare_inner(
+            private_database(directory, StateDirectory::FreshFixture)?,
+            pairing,
+            Some(receive),
+            TokioWebSocketTransportFactory::new().with_url(format!("ws://{address}/whatsapp")),
+            Some((2, 3000, 0)),
+        )
+        .await
+    }
+
+    async fn prepare_inner<F, Fut, R, Recv, T>(
+        database: PathBuf,
+        pairing: F,
+        receive: Option<R>,
         transport: T,
         version: Option<(u32, u32, u32)>,
     ) -> Result<Self, Error>
     where
         F: Fn(PairingQr) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = ()> + Send + 'static,
+        R: Fn(TextMessage, Reply) -> Recv + Send + Sync + 'static,
+        Recv: Future<Output = ()> + Send + 'static,
         T: TransportFactory + 'static,
     {
-        let database = private_database(directory)?;
         let database = database.to_str().ok_or(Error::InvalidState)?;
         let store = SqliteStore::new(database)
             .await
             .map_err(|_| Error::Storage)?;
         let mut builder = Bot::builder()
             .with_backend(store)
-            .with_transport_factory(transport);
+            .with_transport_factory(transport)
+            .with_http_client(LinkedDeviceHttp::default());
         if let Some(version) = version {
             builder = builder.with_version(version);
+        }
+        if let Some(receive) = receive {
+            let receive = Arc::new(receive);
+            builder = builder.on_message(move |context| {
+                let receive = receive.clone();
+                dispatch_message(context, move |message, reply| receive(message, reply))
+            });
         }
         let pairing = Arc::new(pairing);
         let gate = PairingGate::new();
@@ -194,9 +401,27 @@ impl LinkedDevice {
 
     /// Explicitly connect the approved linked device. Stop on true or when
     /// the host drops its shutdown sender, flushing the native SDK first.
-    /// An initial stop never starts the SDK. This foundation has no message
-    /// callback and must not be used as a production messaging adapter yet.
-    pub async fn run(self, mut shutdown: watch::Receiver<bool>, mut observe: impl FnMut(Health)) {
+    /// An initial stop never starts the SDK.
+    pub async fn run(self, shutdown: watch::Receiver<bool>, observe: impl FnMut(Health)) {
+        self.run_inner(shutdown, observe, false).await;
+    }
+
+    /// Like [`Self::run`], also report unchanged observations every second so
+    /// a host can expire stale health separately from a reported disconnect.
+    pub async fn run_with_health_samples(
+        self,
+        shutdown: watch::Receiver<bool>,
+        observe: impl FnMut(Health),
+    ) {
+        self.run_inner(shutdown, observe, true).await;
+    }
+
+    async fn run_inner(
+        self,
+        mut shutdown: watch::Receiver<bool>,
+        mut observe: impl FnMut(Health),
+        sample_health: bool,
+    ) {
         if *shutdown.borrow() || shutdown.has_changed().is_err() {
             observe(Health::Stopped);
             return;
@@ -228,7 +453,7 @@ impl LinkedDevice {
                         } else {
                             Health::AwaitingConnection
                         };
-                        if state != last {
+                        if sample_health || state != last {
                             observe(state);
                             last = state;
                         }
@@ -254,10 +479,18 @@ fn trusted_ancestor(uid: u32, mode: u32, owner: u32) -> bool {
 }
 
 #[cfg(unix)]
-fn private_database(directory: &Path) -> Result<PathBuf, Error> {
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum StateDirectory {
+    Existing,
+    Create,
+    FreshFixture,
+}
+
+#[cfg(unix)]
+fn private_database(directory: &Path, setup: StateDirectory) -> Result<PathBuf, Error> {
     use std::{
-        fs::{self, OpenOptions},
-        os::unix::fs::{MetadataExt, OpenOptionsExt},
+        fs::{self, DirBuilder, OpenOptions},
+        os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt},
         path::Component,
     };
 
@@ -271,14 +504,37 @@ fn private_database(directory: &Path) -> Result<PathBuf, Error> {
             .map_err(|_| Error::InvalidState)?
             .join(directory)
     };
+    // SQLite's path semantics admit URI options. Only a normal filesystem
+    // path should reach the SDK, with no query or fragment interpretation.
+    if directory
+        .to_str()
+        .is_none_or(|path| path.contains(['?', '#', '\0']))
+        || directory
+            .components()
+            .any(|part| part == Component::ParentDir)
+    {
+        return Err(Error::InvalidState);
+    }
+
     let owner = rustix::process::geteuid().as_raw();
     let mut current = PathBuf::new();
     for part in directory.components() {
-        if part == Component::ParentDir {
-            return Err(Error::InvalidState);
-        }
         current.push(part.as_os_str());
-        let metadata = fs::symlink_metadata(&current).map_err(|_| Error::InvalidState)?;
+        let metadata = match fs::symlink_metadata(&current) {
+            Err(error)
+                if setup != StateDirectory::Existing
+                    && error.kind() == std::io::ErrorKind::NotFound =>
+            {
+                match DirBuilder::new().mode(0o700).create(&current) {
+                    Ok(()) => {}
+                    Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+                    Err(_) => return Err(Error::Storage),
+                }
+                fs::symlink_metadata(&current)
+            }
+            result => result,
+        }
+        .map_err(|_| Error::InvalidState)?;
         if !metadata.is_dir()
             || metadata.file_type().is_symlink()
             || !trusted_ancestor(metadata.uid(), metadata.mode(), owner)
@@ -290,16 +546,8 @@ fn private_database(directory: &Path) -> Result<PathBuf, Error> {
     if metadata.uid() != owner || metadata.mode() & 0o777 != 0o700 {
         return Err(Error::InvalidState);
     }
-    // SQLite's path semantics admit URI options. Only a normal filesystem
-    // path should reach the SDK, with no query or fragment interpretation.
-    if directory
-        .to_str()
-        .is_none_or(|path| path.contains(['?', '#', '\0']))
-    {
-        return Err(Error::InvalidState);
-    }
 
-    let check_files = || -> Result<(), Error> {
+    let check_files = |require_absent: bool| -> Result<(), Error> {
         for name in [
             "whatsapp.db",
             "whatsapp.db-wal",
@@ -309,7 +557,8 @@ fn private_database(directory: &Path) -> Result<PathBuf, Error> {
         ] {
             match fs::symlink_metadata(directory.join(name)) {
                 Ok(metadata)
-                    if metadata.is_file()
+                    if !require_absent
+                        && metadata.is_file()
                         && metadata.uid() == owner
                         && metadata.nlink() == 1
                         && metadata.mode() & 0o077 == 0 => {}
@@ -319,7 +568,7 @@ fn private_database(directory: &Path) -> Result<PathBuf, Error> {
         }
         Ok(())
     };
-    check_files()?;
+    check_files(setup == StateDirectory::FreshFixture)?;
     let database = directory.join("whatsapp.db");
     match OpenOptions::new()
         .create_new(true)
@@ -328,10 +577,14 @@ fn private_database(directory: &Path) -> Result<PathBuf, Error> {
         .open(&database)
     {
         Ok(_) => {}
-        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+            if setup == StateDirectory::FreshFixture {
+                return Err(Error::InvalidState);
+            }
+        }
         Err(_) => return Err(Error::Storage),
     }
-    check_files()?;
+    check_files(false)?;
     Ok(database)
 }
 
@@ -425,36 +678,39 @@ mod tests {
     fn storage_rejects_missing_shared_and_linked_paths() {
         let (_root, directory) = directory();
         assert_eq!(
-            private_database(Path::new("")).unwrap_err(),
+            private_database(Path::new(""), StateDirectory::Existing).unwrap_err(),
             Error::InvalidState
         );
         assert_eq!(
-            private_database(&directory.join("absent")).unwrap_err(),
+            private_database(&directory.join("absent"), StateDirectory::Existing).unwrap_err(),
             Error::InvalidState
         );
         fs::set_permissions(&directory, fs::Permissions::from_mode(0o755)).unwrap();
         assert_eq!(
-            private_database(&directory).unwrap_err(),
+            private_database(&directory, StateDirectory::Existing).unwrap_err(),
             Error::InvalidState
         );
         assert!(!directory.join("whatsapp.db").exists());
         fs::set_permissions(&directory, fs::Permissions::from_mode(0o700)).unwrap();
         let alias = directory.join("alias");
         symlink(&directory, &alias).unwrap();
-        assert_eq!(private_database(&alias).unwrap_err(), Error::InvalidState);
+        assert_eq!(
+            private_database(&alias, StateDirectory::Existing).unwrap_err(),
+            Error::InvalidState
+        );
         let sentinel = directory.join("sentinel");
         fs::write(&sentinel, b"untouched").unwrap();
         fs::set_permissions(&sentinel, fs::Permissions::from_mode(0o600)).unwrap();
         let journal = directory.join("whatsapp.db-wal");
         symlink(&sentinel, &journal).unwrap();
         assert_eq!(
-            private_database(&directory).unwrap_err(),
+            private_database(&directory, StateDirectory::Existing).unwrap_err(),
             Error::InvalidState
         );
         fs::remove_file(&journal).unwrap();
         fs::hard_link(&sentinel, &journal).unwrap();
         assert_eq!(
-            private_database(&directory).unwrap_err(),
+            private_database(&directory, StateDirectory::Existing).unwrap_err(),
             Error::InvalidState
         );
         assert_eq!(fs::read(&sentinel).unwrap(), b"untouched");
@@ -539,6 +795,138 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn linked_session_loads_an_existing_sdk_store_at_the_same_path() {
+        use std::os::unix::fs::MetadataExt;
+        use whatsapp_rust::wacore::store::Device;
+
+        let (_root, directory) = directory();
+        let database = directory.join("whatsapp.db");
+        // Seed the same native backend and default slot as the old host code,
+        // without starting the SDK or pairing any device.
+        let legacy = SqliteStore::new(database.to_str().unwrap()).await.unwrap();
+        let mut profile = Device::new();
+        profile.pn = Some("12025550101:2@s.whatsapp.net".parse().unwrap());
+        legacy
+            .save_device_data_for_device(1, &profile)
+            .await
+            .unwrap();
+        drop(legacy);
+        fs::set_permissions(&database, fs::Permissions::from_mode(0o600)).unwrap();
+        let original = fs::metadata(&database).unwrap();
+        let session = LinkedDevice::prepare_with_messages(
+            &directory,
+            |_| async { panic!("opening persisted state must not pair") },
+            |_, _| async { panic!("opening persisted state must not deliver messages") },
+        )
+        .await
+        .unwrap();
+        assert_eq!(session.bot.client().pn(), profile.pn);
+        assert_eq!(fs::metadata(&database).unwrap().ino(), original.ino());
+    }
+
+    #[tokio::test]
+    async fn loopback_fixtures_cannot_open_existing_linked_state() {
+        let (_root, directory) = directory();
+        drop(
+            LinkedDevice::prepare(&directory, |_| async {})
+                .await
+                .unwrap(),
+        );
+        let existing = fs::read(directory.join("whatsapp.db")).unwrap();
+        assert!(
+            matches!(
+                LinkedDevice::prepare_loopback(
+                    &directory,
+                    |_| async {},
+                    |_, _| async {},
+                    "127.0.0.1:1".parse().unwrap(),
+                )
+                .await,
+                Err(Error::InvalidState)
+            ),
+            "fixture accepted a non-fresh store"
+        );
+        assert_eq!(fs::read(directory.join("whatsapp.db")).unwrap(), existing);
+    }
+
+    #[tokio::test]
+    async fn linked_message_callback_preserves_sdk_text_and_routing() {
+        use whatsapp_rust::{
+            wacore::types::message::{MessageInfo, MessageSource},
+            waproto::whatsapp as wa,
+        };
+
+        let (_root, directory) = directory();
+        let device = LinkedDevice::prepare(&directory, |_| async {})
+            .await
+            .unwrap();
+        let info = MessageInfo {
+            source: MessageSource {
+                chat: "12025550101:2@s.whatsapp.net".parse().unwrap(),
+                sender: "12025550101:3@s.whatsapp.net".parse().unwrap(),
+                is_from_me: true,
+                ..Default::default()
+            },
+            id: "inbound-fixture-id".into(),
+            ..Default::default()
+        };
+        let extended = |conversation| wa::Message {
+            conversation,
+            extended_text_message: wa::message::ExtendedTextMessage {
+                text: Some("extended text".into()),
+                ..Default::default()
+            }
+            .into(),
+            ..Default::default()
+        };
+        let (sent, mut received) = tokio::sync::mpsc::unbounded_channel();
+        for message in [
+            wa::Message::default(),
+            extended(Some(String::new())),
+            extended(None),
+        ] {
+            let sent = sent.clone();
+            dispatch_message(
+                whatsapp_rust::bot::MessageContext::from_parts(
+                    &message,
+                    &info,
+                    device.bot.client(),
+                ),
+                move |text, reply| async move {
+                    sent.send((text, reply)).unwrap();
+                },
+            )
+            .await;
+        }
+        let (empty, reply) = received.try_recv().unwrap();
+        assert_eq!(empty.text, "");
+        assert_eq!(empty.chat, "12025550101:2@s.whatsapp.net");
+        assert_eq!(empty.chat_user, "12025550101");
+        assert_eq!(empty.sender_user, "12025550101");
+        assert_eq!(empty.id, "inbound-fixture-id");
+        assert!(empty.from_me);
+        assert!(!empty.group);
+        assert_eq!(received.try_recv().unwrap().0.text, "extended text");
+        assert!(
+            received.try_recv().is_err(),
+            "non-text must not invoke the host"
+        );
+
+        // Use the SDK without starting a client. Keep its errors redacted.
+        assert_eq!(reply.text("never sent").await, Err(ReplyError::Send));
+        assert_eq!(
+            reply.edit("outbound-fixture-id", "never edited").await,
+            Err(ReplyError::Edit)
+        );
+        assert_eq!(
+            reply
+                .upload("fixture.txt", "text/plain", b"never uploaded".to_vec())
+                .await,
+            Err(ReplyError::Upload)
+        );
+    }
+
+    #[tokio::test]
     async fn synthetic_sdk_loopback_first_noise_packet_then_stop() {
         let (_root, directory) = directory();
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -552,15 +940,11 @@ mod tests {
             send.send(()).unwrap();
             while socket.next().await.is_some() {}
         });
-        // The transport override is private and used only by this fixture.
-        // An explicit fixed version avoids SDK version discovery.
-        let transport = whatsapp_rust::transport::TokioWebSocketTransportFactory::new()
-            .with_url(format!("ws://{address}/ws"));
-        let device = LinkedDevice::prepare_inner(
+        let device = LinkedDevice::prepare_loopback(
             &directory,
             |_| async { panic!("fixture never pairs a real device") },
-            transport,
-            Some((2, 3000, 0)),
+            |_, _| async { panic!("fixture never receives messages") },
+            address,
         )
         .await
         .unwrap();
@@ -603,13 +987,11 @@ mod tests {
         let (_root, directory) = directory();
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
-        let transport = whatsapp_rust::transport::TokioWebSocketTransportFactory::new()
-            .with_url(format!("ws://{address}/ws"));
-        let device = LinkedDevice::prepare_inner(
+        let device = LinkedDevice::prepare_loopback(
             &directory,
             |_| async { panic!("fixture never pairs a real device") },
-            transport,
-            Some((2, 3000, 0)),
+            |_, _| async { panic!("fixture never receives messages") },
+            address,
         )
         .await
         .unwrap();

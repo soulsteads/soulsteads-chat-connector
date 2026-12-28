@@ -47,6 +47,30 @@ async fn listen<'a>(discord: &'a Discord, endpoint: &'a str) -> Listener<'a> {
     listener
 }
 
+// Matrix and HTTP can compile in different Rustls backends. A Discord dial
+// in a fresh process must start TLS without relying on Matrix to run first.
+#[cfg(all(feature = "matrix-native", unix))]
+#[tokio::test]
+async fn discord_gateway_starts_tls_alongside_native_matrix() {
+    use tokio::io::AsyncReadExt;
+
+    let peer = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let endpoint = format!("wss://{}/?v=10&encoding=json", peer.local_addr().unwrap());
+    let discord = Discord::new("fixture.bot.token", "100").unwrap();
+    let server = async {
+        let (mut stream, _) = peer.accept().await.unwrap();
+        let mut header = [0; 5];
+        stream.read_exact(&mut header).await.unwrap();
+        assert_eq!(&header[..2], &[0x16, 0x03], "expected TLS handshake");
+    };
+    let (result, ()) = tokio::time::timeout(Duration::from_secs(5), async {
+        tokio::join!(discord.connect_to(&endpoint, Scope::DirectMessages), server)
+    })
+    .await
+    .unwrap();
+    assert!(matches!(result, Err(Error::Transport)));
+}
+
 async fn message_id(listener: &mut Listener<'_>) -> String {
     match listener.next_event().await.unwrap() {
         ListenerEvent::Message(message) => message.event_id().to_owned(),

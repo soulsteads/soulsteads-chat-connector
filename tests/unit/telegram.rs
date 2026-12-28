@@ -2,6 +2,116 @@ use super::*;
 use crate::test_support::server;
 
 #[tokio::test]
+async fn host_bot_api_preserves_raw_poll_order_and_leaves_offset_to_the_caller() {
+    let batch = json!([
+        {"update_id": 51, "callback_query": {"id": "control"}},
+        {"message": {"text": "an update without an ID"}},
+        {"update_id": 47, "message": {"text": "ordinary"}}
+    ]);
+    let (origin, calls) = server(vec![
+        (200, "", json!({"result": batch}).to_string()),
+        (200, "", json!({"ok": true, "result": []}).to_string()),
+    ]);
+    let api = BotApi::new(&origin, "123:fixture");
+    let first = api.poll_raw(None, 0, true).await.unwrap();
+    assert_eq!(first.result, batch);
+    assert!(!first.acknowledged);
+    let second = api.poll_raw(Some(37), 30, false).await.unwrap();
+    assert_eq!(second.result, json!([]));
+    assert!(second.acknowledged);
+    let calls: Vec<_> = calls.iter().collect();
+    assert_eq!(calls.len(), 2);
+    assert!(
+        calls
+            .iter()
+            .all(|call| call.request.starts_with("POST /bot123:fixture/getUpdates "))
+    );
+    assert_eq!(
+        calls[0].body,
+        json!({"timeout": 0, "allowed_updates": ["message", "callback_query"]})
+    );
+    assert_eq!(
+        calls[1].body,
+        json!({"offset": 37, "timeout": 30, "allowed_updates": ["message"]})
+    );
+}
+
+#[tokio::test]
+async fn host_bot_api_approval_preview_distinguishes_refusal_from_ambiguous_write() {
+    let missing = "Bad Request: message to be replied not found";
+    for (status, envelope, expected) in [
+        (
+            400,
+            json!({"ok":false,"error_code":400,"description":missing}).to_string(),
+            Some(ApprovalPreview::MissingParent),
+        ),
+        (
+            400,
+            json!({"ok":false,"error_code":400,"description":missing,"result":null}).to_string(),
+            None,
+        ),
+        (
+            502,
+            json!({"ok":false,"error_code":429,"parameters":{"retry_after":0}}).to_string(),
+            None,
+        ),
+        (
+            200,
+            json!({"ok":true,"result":{"message_id":41},"parameters":null}).to_string(),
+            None,
+        ),
+        (
+            200,
+            r#"{"ok":false,"ok":true,"result":{"message_id":41}}"#.into(),
+            None,
+        ),
+        (
+            200,
+            json!({"ok":true,"result":{"message_id":41}}).to_string(),
+            Some(ApprovalPreview::Sent(json!({"message_id":41}))),
+        ),
+    ] {
+        let (origin, calls) = server(vec![(status, "", envelope)]);
+        let api = BotApi::new(&origin, "fixture");
+        let send = json!({"chat_id": 1, "text": "preview"});
+        assert!(
+            api.send_approval_preview(&send).await.ok() == expected,
+            "unexpected certainty for approval response with status {status}"
+        );
+        let calls: Vec<_> = calls.iter().collect();
+        assert_eq!(calls.len(), 1);
+        assert!(
+            calls[0]
+                .request
+                .starts_with("POST /botfixture/sendMessage ")
+        );
+        assert_eq!(calls[0].body, send);
+    }
+}
+
+#[tokio::test]
+async fn host_bot_api_classifies_only_matching_telegram_refusals() {
+    let reason = "Bad Request: message to be replied not found";
+    for (status, code, expected) in [
+        (400, 400, Some(ApiRejection::ReplyTargetMissing)),
+        (502, 400, None),
+        (400, 403, None),
+    ] {
+        let body = json!({"ok":false,"error_code":code,"description":reason});
+        let (origin, calls) = server(vec![(status, "", body.to_string())]);
+        let api = BotApi::new(&origin, "fixture");
+        let error = api
+            .request("POST", "sendMessage", json!({"text":"reply"}))
+            .await
+            .err()
+            .expect("expected rejection");
+        assert_eq!(error.rejection(), expected);
+        assert!(!error.to_string().contains(reason));
+        assert_eq!(calls.iter().count(), 1);
+    }
+}
+
+#[tokio::test]
 async fn readiness_only_reads_identity_then_webhook() {
     for (url, expected) in [
         ("", TelegramReadiness::PollingReady),

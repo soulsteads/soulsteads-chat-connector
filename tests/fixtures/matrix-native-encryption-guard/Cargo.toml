@@ -4,6 +4,10 @@ version = "0.0.0"
 edition = "2024"
 publish = false
 
+[features]
+legacy = ["soulsteads-chat-connector/matrix-native"]
+gateway = ["soulsteads-chat-connector/matrix-native-gateway"]
+
 [dependencies]
-soulsteads-chat-connector = { path = "../../..", default-features = false, features = ["matrix-native"] }
+soulsteads-chat-connector = { path = "../../..", default-features = false }
 matrix-sdk = { version = "=0.19.1", default-features = false, features = ["e2e-encryption"] }

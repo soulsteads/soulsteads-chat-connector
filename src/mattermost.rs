@@ -1,8 +1,27 @@
 //! Mattermost bot transport for authenticated WebSocket posts and REST replies.
 mod attachments;
 mod choices;
+mod host_attachments;
+mod host_callbacks;
+pub use host_callbacks::{
+    HOST_CALLBACK_MAX_BYTES, HostPick, HostPickContext, HostPicker, HostPickerOption,
+    HostSlashForm, host_action_text, host_slash_text,
+};
+mod host_posts;
+mod host_socket;
+pub use host_attachments::{HostAttachment, HostAttachmentError, HostAttachments, HostPostedFiles};
+pub use host_posts::{HostConfirmedPosts, HostPostError, HostPostIntent, HostPosts};
+
+/// Stable endpoint key for a host-owned delivery receipt. No request is sent.
+pub fn host_post_origin(site: &str) -> Option<Url> {
+    let api = crate::bot_http::BotHttp::new(crate::bot_http::Platform::Mattermost, site, "");
+    let url = api.url("posts").ok()?;
+    (url.query().is_none() && url.fragment().is_none()).then_some(url)
+}
+pub use host_socket::{HostPosted, HostSocket};
 mod reactions;
 mod slash;
+use crate::websocket::{self, Frame, Socket, WebSocketConfig};
 use crate::{Destination, Error, Message, Provider, Receipt, Reply, check_text, http};
 pub(crate) use attachments::MattermostAttachment;
 pub use choices::{
@@ -18,11 +37,8 @@ use reqwest::{Url, header::HeaderValue};
 use serde_json::{Value, json};
 pub use slash::{MattermostSlashCommand, MattermostSlashInvocation};
 use std::time::Duration;
-use tokio::{net::TcpStream, sync::mpsc, task::JoinHandle};
-use tokio_tungstenite::{
-    MaybeTlsStream, WebSocketStream, connect_async_with_config,
-    tungstenite::{Message as Frame, client::IntoClientRequest, protocol::WebSocketConfig},
-};
+use tokio::{sync::mpsc, task::JoinHandle};
+use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 
 const IO_TIMEOUT: Duration = Duration::from_secs(15);
 const IDLE_TIMEOUT: Duration = Duration::from_secs(90);
@@ -30,7 +46,26 @@ const FRAME_LIMIT: usize = 2 * 1024 * 1024;
 const QUEUE_CAPACITY: usize = 64;
 const REPLY_LIMIT: usize = 4000;
 
-type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
+pub enum HostSocketEvent {
+    Authenticated,
+    AuthenticationRejected,
+    Frame(Value),
+    Pong,
+    Closed,
+    Ignored,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum HostSocketError {
+    #[error("Invalid Mattermost WebSocket URL")]
+    Address,
+    #[error(transparent)]
+    Connect(#[from] websocket::ConnectError),
+    #[error("Mattermost WebSocket transport failed")]
+    Transport,
+    #[error("Invalid Mattermost WebSocket payload")]
+    Payload,
+}
 
 pub struct Mattermost {
     api: Url,
@@ -124,13 +159,11 @@ impl Mattermost {
         let config = WebSocketConfig::default()
             .max_message_size(Some(FRAME_LIMIT))
             .max_frame_size(Some(FRAME_LIMIT));
-        let (mut socket, _) = tokio::time::timeout(
-            IO_TIMEOUT,
-            connect_async_with_config(request, Some(config), false),
-        )
-        .await
-        .map_err(|_| Error::GatewayTimeout)?
-        .map_err(|_| Error::Transport)?;
+        let mut socket =
+            tokio::time::timeout(IO_TIMEOUT, websocket::connect(request, Some(config)))
+                .await
+                .map_err(|_| Error::GatewayTimeout)?
+                .map_err(|_| Error::Transport)?;
         let hello = tokio::time::timeout(IO_TIMEOUT, receive(&mut socket))
             .await
             .map_err(|_| Error::GatewayTimeout)??;
@@ -353,12 +386,35 @@ fn flagged(value: &Value) -> bool {
     value == true || value == "true"
 }
 
-fn posted(packet: &Value, origin: &str, bot: &str) -> Option<Message> {
+/// Decode the provider's `posted` envelope. A native frame embeds JSON in
+/// `data.post`; an already-decoded frame can supply the same Post as an object.
+/// A populated broadcast channel must agree with the post's own channel.
+/// The returned object is wire data, not an authorization or a reply target.
+pub fn decode_post(packet: &Value) -> Option<std::borrow::Cow<'_, Value>> {
+    use std::borrow::Cow;
     if packet["event"] != "posted" {
         return None;
     }
-    // Mattermost's posted event embeds an encoded Post object in data.post.
-    let post: Value = serde_json::from_str(packet["data"]["post"].as_str()?).ok()?;
+    let wire = &packet["data"]["post"];
+    let post = match wire {
+        Value::String(encoded) => Cow::Owned(serde_json::from_str::<Value>(encoded).ok()?),
+        Value::Object(_) => Cow::Borrowed(wire),
+        _ => return None,
+    };
+    if !post.is_object()
+        || packet["broadcast"]["channel_id"]
+            .as_str()
+            .is_some_and(|broadcast| {
+                !broadcast.is_empty() && post["channel_id"].as_str() != Some(broadcast)
+            })
+    {
+        return None;
+    }
+    Some(post)
+}
+
+fn posted(packet: &Value, origin: &str, bot: &str) -> Option<Message> {
+    let post = decode_post(packet)?;
     if post["type"].as_str() != Some("")
         || post["delete_at"]
             .as_u64()
@@ -381,12 +437,7 @@ fn posted(packet: &Value, origin: &str, bot: &str) -> Option<Message> {
     if sender == bot || (attachment.is_none() && text.trim().is_empty()) {
         return None;
     }
-    if packet["broadcast"]["channel_id"]
-        .as_str()
-        .is_some_and(|broadcast| !broadcast.is_empty() && broadcast != channel)
-    {
-        return None;
-    }
+
     Some(Message {
         provider: Provider::Mattermost,
         event_id: event.into(),

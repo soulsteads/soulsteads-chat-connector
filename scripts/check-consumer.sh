@@ -93,6 +93,74 @@ if ! awk 'NR == 2 && $1 == "soulsteads-chat-connector" { found = 1 } END { exit 
 fi
 printf 'The native Matrix session facade needs only the Connector as a direct SDK dependency.\n'
 
+# Keep the existing exhaustive preparation-error match valid in downstream
+# builds of the archived crate, not just in a workspace build.
+linked="$scratch/whatsapp-linked-device"
+mkdir -p "$linked/src"
+cat > "$linked/Cargo.toml" <<'TOML'
+[package]
+name = "whatsapp-linked-device-compatibility"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[features]
+default = ["whatsapp-linked-device"]
+whatsapp-linked-device = ["soulsteads-chat-connector/whatsapp-linked-device"]
+
+[dependencies]
+soulsteads-chat-connector = { path = "../crate", default-features = false }
+TOML
+cp "$crate/tests/whatsapp_linked_device_api.rs" "$linked/src/lib.rs"
+cp "$crate/Cargo.lock" "$linked/Cargo.lock"
+cargo test --offline --manifest-path "$linked/Cargo.toml"
+
+# The host APIs must also be present together in the published archive.
+# Match the Messaging feature sets with and without explicit Matrix E2EE.
+# Do not unify the separate legacy plaintext restore facade into this fixture.
+host="$scratch/host-provider-boundary"
+mkdir -p "$host/src"
+cat > "$host/Cargo.toml" <<'TOML'
+[package]
+name = "chat-host-provider-boundary"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[features]
+default = []
+matrix-encryption = ["soulsteads-chat-connector/matrix-native-encryption"]
+
+[dependencies]
+soulsteads-chat-connector = { path = "../crate", default-features = false, features = ["bot-http", "discord", "mattermost", "slack-socket-mode", "telegram", "matrix-native-gateway", "whatsapp-linked-device"] }
+TOML
+cat > "$host/src/lib.rs" <<'RS'
+// Compile against the same SDK-facing handles a host uses, without ever
+// opening an account or starting a connection.
+pub use soulsteads_chat_connector::{
+    discord::{HostGateway, HostPosts as DiscordPosts},
+    matrix_native::{MatrixClient, MatrixRoom},
+    mattermost::{HostPosts as MattermostPosts, HostSocket},
+    slack::{SlackHostSocket, SlackWebApi},
+    telegram::BotApi,
+    whatsapp_linked_device::{LinkedDevice, Reply},
+};
+RS
+cp "$crate/Cargo.lock" "$host/Cargo.lock"
+for mode in plaintext encrypted; do
+    features=()
+    if [[ "$mode" == encrypted ]]; then
+        features=(--features matrix-encryption)
+    fi
+    cargo check --offline --no-default-features "${features[@]}" --manifest-path "$host/Cargo.toml"
+    host_tree="$(cargo tree --offline --locked --no-default-features "${features[@]}" --manifest-path "$host/Cargo.toml" --edges normal --depth 1 --prefix none --format '{p}')"
+    if ! awk 'NR == 2 && $1 == "soulsteads-chat-connector" { found = 1 } END { exit !(NR == 2 && found) }' <<< "$host_tree"; then
+        printf 'Unexpected direct host consumer dependencies (%s Matrix):\n%s\n' "$mode" "$host_tree" >&2
+        exit 1
+    fi
+    printf 'All six host providers compile from the archive (%s Matrix).\n' "$mode"
+done
+
 cat > "$consumer/Cargo.toml" <<'TOML'
 [package]
 name = "chat-consumer-smoke"

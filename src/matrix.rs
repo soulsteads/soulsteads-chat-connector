@@ -18,6 +18,17 @@ const MAX_ROOMS: usize = 64;
 const MAX_TIMELINE: usize = 25;
 const MAX_TEXT: usize = 16_384;
 
+/// Serialize a notice from plain text and optional HTML already rendered by
+/// the caller. This helper does not send the notice or choose a destination.
+pub fn notice_payload(body: &str, html: Option<&str>) -> Value {
+    match html {
+        Some(html) => {
+            json!({"msgtype":"m.notice","body":body,"format":"org.matrix.custom.html","formatted_body":html})
+        }
+        None => json!({"msgtype":"m.notice","body":body}),
+    }
+}
+
 /// One successful incremental sync. The caller should checkpoint
 /// `next_batch` only after durably handling the messages and any gaps.
 #[derive(Debug)]

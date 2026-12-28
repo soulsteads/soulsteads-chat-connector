@@ -5,7 +5,7 @@
 Use Meta’s Cloud API with a WhatsApp Business Account, a registered business
 phone number, and an access token with the `whatsapp_business_messaging`
 permission. This Business Cloud API does not pair with a personal WhatsApp account.
-The separate, opt-in [linked-device foundation](WHATSAPP-LINKED-DEVICE.md) is a source preview, not a complete adapter.
+The opt-in [linked-device adapter](WHATSAPP-LINKED-DEVICE.md) uses a separate account workflow and SDK.
 
 ```sh
 cargo run --locked --features whatsapp --example whatsapp
