@@ -1,7 +1,7 @@
 use super::*;
 use crate::test_support::server;
-use tokio::net::TcpListener;
-use tokio_tungstenite::accept_async;
+use tokio::net::{TcpListener, TcpStream};
+use tokio_tungstenite::{WebSocketStream, accept_async};
 
 fn event(mid: &str, guild: bool) -> Value {
     let mut event = json!({

@@ -6,9 +6,9 @@ fixtures with their build/test dependencies on Linux and macOS x86-64
 and ARM64. Pinned upstream sources supplement missing archive notices;
 AWS-LC supplemental material is included at the exact archive revisions.
 
-Cargo.toml SHA-256: 7044d914ebef8fd3c4db7e8441b2d9c5ce379c61fa19671e8a22d14767ec0252
-Cargo.lock SHA-256: 97707e4a5d94da128fb0ae321a2554ad98cf8903456c50e188726f68d6eae7fa
-Distinct crates across the selected builds: 386
+Cargo.toml SHA-256: 3cb6b4c199f1dd942ec642565df7afe77b916802806b57406661c407a3aaf4ca
+Cargo.lock SHA-256: 62725cbe5fa26dcc5c5830ef64baea3385d99d5d610a49352a3fb6a148193239
+Distinct crates across the selected builds: 390
 
 DEPENDENCY INDEX
 
@@ -295,6 +295,14 @@ bon-macros-3.11.0
   LICENSE-APACHE: text SHA-256 62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a
   LICENSE-MIT: text SHA-256 8f8dbb74f833dc8a2619fd1e86be60b06791c706e1be9e1b559ae715bbbc4551
 
+bs58-0.5.1
+  Declared terms: MIT/Apache-2.0
+  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Locked source: https://static.crates.io/crates/bs58/bs58-0.5.1.crate
+  Archive SHA-256: bf88ba1141d185c399bee5288d850d63b8369520c1eafc32a0430b5b6c287bf4
+  LICENSE-APACHE: text SHA-256 a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2
+  LICENSE-MIT: text SHA-256 42d3bf7e7d4d49d72c0555d14ed99c3ee7ce9ce3cbffbc38bbafe8c103f50969
+
 buffa-0.9.2
   Declared terms: Apache-2.0
   Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
@@ -331,6 +339,15 @@ bytemuck-1.25.2
   LICENSE-APACHE: text SHA-256 e3ba223bb1423f0aad8c3dfce0fe3148db48926d41e6fbc3afbbf5ff9e1c89cb
   LICENSE-MIT: text SHA-256 9df9ba60a11af705f2e451b53762686e615d86f76b169cf075c3237730dbd7e2
   LICENSE-ZLIB: text SHA-256 84b34dd7608f7fb9b17bd588a6bf392bf7de504e2716f024a77d89f1b145a151
+
+byteorder-1.5.1
+  Declared terms: Unlicense OR MIT
+  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Locked source: https://static.crates.io/crates/byteorder/byteorder-1.5.1.crate
+  Archive SHA-256: 34fb07aac3b9f547c7af8dc897dfe73c10847b6c71130c364bdd7891d979c816
+  COPYING: text SHA-256 01c266bced4a434da0051174d6bee16a4c82cf634e2679b6155d40d75012390f
+  LICENSE-MIT: text SHA-256 0f96a83840e146e43c0ec96a22ec1f392e0680e6c1226e6f3ba87e0740af850f
+  UNLICENSE: text SHA-256 7e12e5df4bae12cb21581ba157ced20e1986a0508dd10d0e8a4ab9a4cf94e85c
 
 bytes-1.12.2
   Declared terms: MIT
@@ -1462,6 +1479,14 @@ matrix-sdk-common-0.19.1
   Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
   Locked source: https://static.crates.io/crates/matrix-sdk-common/matrix-sdk-common-0.19.1.crate
   Archive SHA-256: 457c2b3c8995cb0f20b882ece41f5a31f07e4e556bafbe37c2c8f3f2d02f638f
+  LICENSE: text SHA-256 0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594
+    Pinned upstream source: https://github.com/matrix-org/matrix-rust-sdk/blob/b18166c68bb958a21f0bca8b2d8320cb53583362/LICENSE
+
+matrix-sdk-crypto-0.19.1
+  Declared terms: Apache-2.0
+  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Locked source: https://static.crates.io/crates/matrix-sdk-crypto/matrix-sdk-crypto-0.19.1.crate
+  Archive SHA-256: 6851a6f102574c52430bd3617f86fb0def62f912fd2aed5356dcb8ff06a9fbc3
   LICENSE: text SHA-256 0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594
     Pinned upstream source: https://github.com/matrix-org/matrix-rust-sdk/blob/b18166c68bb958a21f0bca8b2d8320cb53583362/LICENSE
 
@@ -2670,6 +2695,13 @@ typewit-1.15.2
   Locked source: https://static.crates.io/crates/typewit/typewit-1.15.2.crate
   Archive SHA-256: 214ca0b2191785cbc06209b9ca1861e048e39b5ba33574b3cedd58363d5bb5f6
   LICENSE-ZLIB.md: text SHA-256 6db6d36c8aae8c2f6ebec32965bab9b4769128caed09a55b8696afce4301838a
+
+ulid-3.0.0
+  Declared terms: MIT
+  Selections: x86_64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (providers), x86_64-apple-darwin (providers), aarch64-apple-darwin (providers)
+  Locked source: https://static.crates.io/crates/ulid/ulid-3.0.0.crate
+  Archive SHA-256: 947dde63b6d514cc5e044edad4e0ca7261afd1099d16c83d942cb2b2f348689c
+  LICENSE: text SHA-256 d108883b82ded37901ba7679d22d859e278819311f6ab66735df887ed32cc917
 
 unicase-2.10.0
   Declared terms: MIT OR Apache-2.0
@@ -7252,6 +7284,30 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ----- END NOTICE sha256:42a35170233e83e18856792e748de4c1ce4a63b2afce9a370c89ef3fe23f9f2d -----
+
+----- BEGIN NOTICE sha256:42d3bf7e7d4d49d72c0555d14ed99c3ee7ce9ce3cbffbc38bbafe8c103f50969 bytes:1082 -----
+MIT License
+Copyright (c) 2016 The roaring-rs developers.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies
+of the Software, and to permit persons to whom the Software is furnished to do
+so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+----- END NOTICE sha256:42d3bf7e7d4d49d72c0555d14ed99c3ee7ce9ce3cbffbc38bbafe8c103f50969 -----
 
 ----- BEGIN NOTICE sha256:42f47aca13ea949271e5fc396966e95509a3380d51dcada709aa605b901f23d2 bytes:1066 -----
 The MIT License (MIT)
@@ -17637,6 +17693,31 @@ SOFTWARE.
    limitations under the License.
 
 ----- END NOTICE sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30 -----
+
+----- BEGIN NOTICE sha256:d108883b82ded37901ba7679d22d859e278819311f6ab66735df887ed32cc917 bytes:1067 -----
+MIT License
+
+Copyright (c) 2017 Dylan Hart
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+----- END NOTICE sha256:d108883b82ded37901ba7679d22d859e278819311f6ab66735df887ed32cc917 -----
 
 ----- BEGIN NOTICE sha256:d1fc1bc0d155df60b2e7705b6b2ae02a05c96f948e1cec6e2fb86360b09f346b bytes:1582 -----
 Copyright (c) 2016-2017 Isis Agora Lovecruft, Henry de Valence. All rights reserved.

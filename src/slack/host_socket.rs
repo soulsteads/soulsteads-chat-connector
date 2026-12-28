@@ -1,0 +1,450 @@
+//! Socket Mode transport for hosts which own queue admission and policy.
+use super::super::host_api::{
+    SlackHostError as Error, SlackIdentity, SlackTextFiles, SlackWebApi, field,
+    slack_host_timestamp,
+};
+use super::{Frame, SinkExt, Socket, StreamExt, WebSocketConfig, websocket};
+use serde_json::{Value, json};
+use std::{sync::Arc, time::Duration};
+use tokio::time::{Instant, timeout, timeout_at};
+
+const FRAME_LIMIT: usize = 2 * 1024 * 1024;
+const ACK_BUDGET: Duration = Duration::from_secs(2);
+const PRE_HELLO_IDLE: Duration = Duration::from_secs(30);
+const SOCKET_IDLE: Duration = Duration::from_secs(90);
+
+/// One Slack connection. The host owns retry/backoff and keeps its task and
+/// one-use state across sessions. The connector owns upgrade, hello, liveness,
+/// provenance, acknowledgement encoding, and Socket Mode reconnect signals.
+pub struct SlackHostSocket {
+    wire: Socket,
+    identity: SlackIdentity,
+    connection: Arc<()>,
+    greeted: bool,
+    usable: bool,
+    idle_at: Instant,
+    pong_at: Option<Instant>,
+}
+
+#[non_exhaustive]
+pub enum SlackHostFrame {
+    Hello,
+    Delivery(Box<SlackHostDelivery>),
+    Disconnected,
+}
+
+/// An owned delivery awaiting a host decision. Drop it without ACK when the
+/// work could not be queued. An ACK consumes the handle and never gets retried.
+pub struct SlackHostDelivery {
+    envelope_id: String,
+    connection: Arc<()>,
+    message: Option<SlackHostMessage>,
+    files: Option<SlackTextFiles>,
+    slash: Option<SlackHostSlash>,
+    interaction: Option<(Value, SlackIdentity)>,
+    verified_app: bool,
+    external_channel: bool,
+}
+
+/// Decoded Slack message. The host derives its replay key and reply route
+/// from the original channel and timestamp coordinates.
+pub struct SlackHostMessage {
+    pub team_id: String,
+    pub user: String,
+    pub channel: String,
+    pub channel_type: Option<String>,
+    pub ts: String,
+    pub thread_ts: Option<String>,
+    pub text: String,
+    pub mentioned: bool,
+}
+
+pub struct SlackHostSlash {
+    pub channel: String,
+    pub user: String,
+    pub command: String,
+    pub text: String,
+    pub trigger: String,
+}
+
+pub struct SlackHostChoice {
+    pub channel: String,
+    pub user: String,
+    pub thread: String,
+    pub message: String,
+    pub handle: String,
+    pub installation: String,
+}
+
+/// A delivery acknowledged on its original connection. Only this boundary
+/// releases file descriptors for authorized, independently scheduled work.
+pub struct SlackHostAcknowledged {
+    pub files: Option<SlackTextFiles>,
+}
+
+impl SlackHostDelivery {
+    pub fn message(&self) -> Option<&SlackHostMessage> {
+        self.message.as_ref()
+    }
+    pub fn has_files(&self) -> bool {
+        self.files.is_some()
+    }
+    pub fn has_verified_app(&self) -> bool {
+        self.verified_app
+    }
+    pub fn is_externally_shared(&self) -> bool {
+        self.external_channel
+    }
+    pub fn slash(&self) -> Option<&SlackHostSlash> {
+        self.slash.as_ref()
+    }
+
+    /// Parse a private select only for the configured menu namespace. The host
+    /// must still match the exact pending receipt, actor, scope and one-use key.
+    pub fn menu_choice(
+        &self,
+        action_id: &str,
+        block_prefix: &str,
+        handle_prefix: &str,
+    ) -> Option<SlackHostChoice> {
+        let (body, identity) = self.interaction.as_ref()?;
+        let app = identity.app_id()?;
+        let container = &body["container"];
+        if body["type"] != "block_actions"
+            || body["api_app_id"] != app
+            || body["team"]["id"] != identity.workspace_id()
+            || body["is_enterprise_install"] == true
+            || body["is_ext_shared_channel"] == true
+            || container["type"] != "message"
+            || container["is_ephemeral"] != true
+        {
+            return None;
+        }
+        let channel = field(container, "channel_id")?;
+        if body["channel"]["id"] != channel {
+            return None;
+        }
+        let message = field(container, "message_ts").filter(|id| slack_host_timestamp(id))?;
+        let [action] = body["actions"].as_array()?.as_slice() else {
+            return None;
+        };
+        if action["type"] != "static_select" || action["action_id"] != action_id {
+            return None;
+        }
+        // Slack can omit the message object for ephemeral actions. Bind the
+        // thread to the block ID and refuse contradictions when it is present.
+        let (thread, nonce) = field(action, "block_id")?
+            .strip_prefix(block_prefix)?
+            .split_once(':')?;
+        if !slack_host_timestamp(thread)
+            || nonce.len() != 32
+            || !nonce.bytes().all(|b| b.is_ascii_hexdigit())
+        {
+            return None;
+        }
+        for (ptr, expected) in [
+            ("/container/thread_ts", thread),
+            ("/message/thread_ts", thread),
+            ("/message/ts", message),
+        ] {
+            if body.pointer(ptr).is_some_and(|value| value != expected) {
+                return None;
+            }
+        }
+        let handle = field(&action["selected_option"], "value").filter(|handle| {
+            handle.starts_with(handle_prefix) && handle.len() <= 64 && handle.is_ascii()
+        })?;
+        Some(SlackHostChoice {
+            channel: channel.into(),
+            user: field(&body["user"], "id")?.into(),
+            thread: thread.into(),
+            message: message.into(),
+            handle: handle.into(),
+            installation: format!(
+                "{}:{app}:{}",
+                identity.workspace_id(),
+                identity.bot_user_id()
+            ),
+        })
+    }
+}
+
+impl SlackWebApi<'_> {
+    pub async fn connect_host_socket(
+        &self,
+        app_token: &str,
+        identity: &SlackIdentity,
+    ) -> Result<SlackHostSocket, Error> {
+        if !identity.belongs_to(self) {
+            return Err(Error::Credential("bot identity not verified"));
+        }
+        let url = self.discover_host_socket(app_token).await?;
+        let config = WebSocketConfig::default()
+            .max_message_size(Some(FRAME_LIMIT))
+            .max_frame_size(Some(FRAME_LIMIT));
+        let wire = timeout(
+            Duration::from_secs(15),
+            websocket::connect(url.as_str(), Some(config)),
+        )
+        .await
+        .map_err(|_| Error::Protocol("Slack socket connect timed out"))??;
+        Ok(SlackHostSocket {
+            wire,
+            identity: identity.clone(),
+            connection: Arc::new(()),
+            greeted: false,
+            usable: true,
+            idle_at: Instant::now() + PRE_HELLO_IDLE,
+            pong_at: None,
+        })
+    }
+}
+
+impl SlackHostSocket {
+    /// Read through ignored frames. Safe to cancel while reaping host tasks:
+    /// the idle deadline and any unfinished pong stay with the connection.
+    pub async fn next(&mut self) -> Result<SlackHostFrame, Error> {
+        self.next_with_activity(|| {}).await
+    }
+
+    /// Report connected-socket activity, including pings and unsupported
+    /// traffic, to a host which tracks liveness separately from deliveries.
+    /// `observe` runs synchronously; it must not block or dispatch work.
+    pub async fn next_with_activity(
+        &mut self,
+        mut observe: impl FnMut(),
+    ) -> Result<SlackHostFrame, Error> {
+        let result = self.read(&mut observe).await;
+        if result.is_err() || matches!(result, Ok(SlackHostFrame::Disconnected)) {
+            self.usable = false;
+        }
+        result
+    }
+
+    async fn read(&mut self, observe: &mut impl FnMut()) -> Result<SlackHostFrame, Error> {
+        if !self.usable {
+            return Err(Error::Protocol("Slack socket is closed"));
+        }
+        loop {
+            if let Some(deadline) = self.pong_at {
+                timeout_at(deadline, self.wire.flush())
+                    .await
+                    .map_err(|_| Error::Protocol("Slack socket pong timed out"))?
+                    .map_err(|_| Error::Protocol("Slack socket pong failed"))?;
+                self.pong_at = None;
+            }
+            let frame = timeout_at(self.idle_at, self.wire.next())
+                .await
+                .map_err(|_| Error::Protocol("Slack socket went idle"))?;
+            let Some(frame) = frame else {
+                return Ok(SlackHostFrame::Disconnected);
+            };
+            let frame = frame.map_err(|_| Error::Protocol("Slack socket read failed"))?;
+            if frame.is_close() {
+                return Ok(SlackHostFrame::Disconnected);
+            }
+            if self.greeted {
+                observe();
+                self.idle_at = Instant::now() + SOCKET_IDLE;
+            }
+            if frame.is_ping() {
+                // Tungstenite queues the corresponding pong on read.
+                self.pong_at = Some(Instant::now() + ACK_BUDGET);
+            }
+            let Frame::Text(text) = frame else {
+                continue;
+            };
+            let Ok(envelope) = serde_json::from_str::<Value>(&text) else {
+                continue;
+            };
+            match envelope["type"].as_str() {
+                Some("hello") => {
+                    if self.identity.app_id().is_some_and(|app| {
+                        envelope["connection_info"]["app_id"].as_str() != Some(app)
+                    }) {
+                        return Err(Error::Credential("app identity not verified"));
+                    }
+                    self.greeted = true;
+                    self.idle_at = Instant::now() + SOCKET_IDLE;
+                    return Ok(SlackHostFrame::Hello);
+                }
+                Some("disconnect") => return Ok(SlackHostFrame::Disconnected),
+                _ => {}
+            }
+            if self.identity.app_id().is_some_and(|app| {
+                !self.greeted
+                    || (envelope["type"] == "events_api"
+                        && envelope["payload"]["api_app_id"].as_str() != Some(app))
+            }) {
+                continue;
+            }
+            let Some(envelope_id) = field(&envelope, "envelope_id").filter(|id| id.len() <= 256)
+            else {
+                continue;
+            };
+            let message = decode_host_message(
+                self.identity.workspace_id(),
+                self.identity.bot_user_id(),
+                &envelope,
+            );
+            let body = &envelope["payload"];
+            let files = message
+                .as_ref()
+                .and_then(|_| SlackTextFiles::from_event(&body["event"]["files"], &self.identity));
+            let verified_app = self.greeted && self.identity.app_id().is_some();
+            let slash = verified_app
+                .then(|| parse_slash(&self.identity, &envelope))
+                .flatten();
+            let interaction = (verified_app && envelope["type"] == "interactive")
+                .then(|| (body.clone(), self.identity.clone()));
+            return Ok(SlackHostFrame::Delivery(Box::new(SlackHostDelivery {
+                envelope_id: envelope_id.into(),
+                connection: self.connection.clone(),
+                message,
+                files,
+                slash,
+                interaction,
+                verified_app,
+                external_channel: body["is_ext_shared_channel"] == true,
+            })));
+        }
+    }
+
+    /// Never use incoming `response_url`. The optional private reply is sent
+    /// only for a verified slash envelope that accepts a response in its ACK.
+    /// A timed-out, failed or cancelled send makes this connection unusable.
+    #[allow(
+        clippy::boxed_local,
+        reason = "consume the owned, non-replayable delivery handle"
+    )]
+    pub async fn acknowledge(
+        &mut self,
+        delivery: Box<SlackHostDelivery>,
+        private_reply: Option<String>,
+    ) -> Result<SlackHostAcknowledged, Error> {
+        if !self.usable || !Arc::ptr_eq(&self.connection, &delivery.connection) {
+            return Err(Error::Protocol(
+                "Slack acknowledgement does not belong to this socket",
+            ));
+        }
+        let mut ack = json!({"envelope_id":delivery.envelope_id});
+        if let Some(text) = private_reply.filter(|_| delivery.slash.is_some()) {
+            ack["payload"] = json!({"response_type":"ephemeral","text":text});
+        }
+        self.usable = false;
+        timeout(
+            ACK_BUDGET,
+            self.wire.send(Frame::Text(ack.to_string().into())),
+        )
+        .await
+        .map_err(|_| Error::Protocol("Slack socket acknowledgement timed out"))?
+        .map_err(|_| Error::Protocol("Slack socket acknowledgement failed"))?;
+        self.usable = true;
+        Ok(SlackHostAcknowledged {
+            files: delivery.files,
+        })
+    }
+}
+
+fn parse_slash(identity: &SlackIdentity, envelope: &Value) -> Option<SlackHostSlash> {
+    let body = &envelope["payload"];
+    let app = identity.app_id()?;
+    if envelope["type"] != "slash_commands"
+        || envelope["accepts_response_payload"] != true
+        || field(body, "team_id")? != identity.workspace_id()
+        || body.get("api_app_id").is_some_and(|val| val != app)
+        || body
+            .get("is_enterprise_install")
+            .is_some_and(|value| value != false && value != "false")
+        || body.get("thread_ts").is_some()
+        || body.get("thread_id").is_some()
+    {
+        return None;
+    }
+    let user = field(body, "user_id")?;
+    if user == identity.bot_user_id() {
+        return None;
+    }
+    let trigger = field(body, "trigger_id")
+        .filter(|id| id.len() <= 256 && id.bytes().all(|b| b.is_ascii_graphic()))?;
+    Some(SlackHostSlash {
+        channel: field(body, "channel_id")?.into(),
+        user: user.into(),
+        command: field(body, "command")?.into(),
+        text: body["text"].as_str()?.into(),
+        trigger: trigger.into(),
+    })
+}
+
+pub fn slack_host_id(id: &str) -> bool {
+    (2..=64).contains(&id.len())
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit())
+}
+
+/// Unauthenticated mapping for host-side validation of a supplied event. This
+/// does not create a trusted delivery or yield credential-bearing file URLs.
+pub fn decode_host_message(
+    workspace: &str,
+    bot: &str,
+    envelope: &Value,
+) -> Option<SlackHostMessage> {
+    let payload = &envelope["payload"];
+    if envelope["type"] != "events_api" || payload["type"] != "event_callback" {
+        return None;
+    }
+    let body = &payload["event"];
+    if !matches!(body["type"].as_str()?, "message" | "app_mention")
+        || !(body["subtype"].is_null() || body["subtype"] == "file_share")
+        || !body["bot_id"].is_null()
+        || !body["bot_profile"].is_null()
+        || body["hidden"] == true
+    {
+        return None;
+    }
+    let team = field(payload, "team_id")?;
+    if !workspace.is_empty() && team != workspace {
+        return None;
+    }
+    let user = field(body, "user")?;
+    if user == bot {
+        return None;
+    }
+    let channel = field(body, "channel")?;
+    let ts = field(body, "ts").filter(|ts| slack_host_timestamp(ts))?;
+    let root = match body.get("thread_ts") {
+        None | Some(Value::Null) => None,
+        Some(value) => Some(value.as_str().filter(|ts| slack_host_timestamp(ts))?),
+    };
+    let raw = body["text"].as_str().unwrap_or_default();
+    let mention = format!("<@{bot}>");
+    let tag = (!bot.is_empty())
+        .then(|| raw.split_once(&mention))
+        .flatten();
+    let text = if let Some((before, after)) = tag {
+        let after = if before.ends_with(' ') {
+            after.strip_prefix(' ').unwrap_or(after)
+        } else {
+            after
+        };
+        format!("{before}{after}")
+    } else {
+        raw.to_owned()
+    };
+    let text = text
+        .trim()
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&amp;", "&");
+    Some(SlackHostMessage {
+        team_id: team.into(),
+        user: user.into(),
+        channel: channel.into(),
+        channel_type: body["channel_type"].as_str().map(str::to_owned),
+        ts: ts.into(),
+        thread_ts: root.map(str::to_owned),
+        text,
+        mentioned: tag.is_some() || body["type"] == "app_mention",
+    })
+}

@@ -1,11 +1,12 @@
-# WhatsApp linked-device foundation (source preview)
+# WhatsApp linked-device adapter
 
 The opt-in Rust feature `whatsapp-linked-device` is separate from
 `whatsapp`, the [official WhatsApp Business Cloud API](WHATSAPP.md).
 It wraps the native linked-device SDK used by Agent Messaging, not a
-business token or webhook. It is not a complete chat adapter yet:
-incoming messages, scoped replies/edits, uploads, and application policy
-integration remain separate follow-ups.
+business token or webhook. `LinkedDevice::prepare_with_messages` adds incoming
+text and a reply handle for the source message. The handle supports text,
+editing a sent message in that conversation, and image/document uploads.
+The host decides which senders to admit and what messages to send.
 
 The host application must explicitly select an exclusively assigned
 private authentication directory (owned mode 0700 on a supported Unix host,
@@ -38,4 +39,4 @@ This source preview is not a replacement for the existing Cloud API.
 The synthetic tests exercise local database open/reopen, QR rendering,
 private state validation, and a loopback WebSocket initial SDK handshake
 and shutdown. They do not perform a real WhatsApp login, deliver a
-message, or qualify a complete linked-device session.
+message on a live account, or qualify a complete live linked-device session.

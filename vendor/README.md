@@ -3,18 +3,18 @@
 This source bundle provides the shared pure Python release and ELF
 projection helpers. It is not a Rust dependency and contains no runtime
 fetch. The vendored files are exact committed public source from
-[Platform ea2e08ec](https://github.com/soulsteads/soulsteads-platform/tree/ea2e08ec4a86508fa34d7a32b639c0ee8504b59a),
+[Platform 83e1b0e1](https://github.com/soulsteads/soulsteads-platform/tree/83e1b0e108df37f720e9d1ab7f018fc092fa4a1c),
 under Apache-2.0 (see the repository LICENSE and the preserved
 soulsteads-platform.NOTICE beside the verified bundle).
 
 The exact reviewed manifest SHA-256 is
-1772100048a0da75c0a3257b41cf505bb62a2e31a5c0b190460bb51e3805b078.
+3464979f72b68853d60ddc2e0a6bdc24c7763d9855e4554242b6330cadf0e167.
 The scripts verify the independent pin and both selected component hashes
 before using the fixed local helper filenames. Existing native artifact
 policy and qualification remain product-owned.
 
 For a reviewed pin update, use the immutable
-[Platform exporter ea2e08ec](https://github.com/soulsteads/soulsteads-platform/blob/ea2e08ec4a86508fa34d7a32b639c0ee8504b59a/tooling/component_bundle.py)
+[Platform exporter 83e1b0e1](https://github.com/soulsteads/soulsteads-platform/blob/83e1b0e108df37f720e9d1ab7f018fc092fa4a1c/tooling/component_bundle.py)
 from a trusted local checkout, selecting python-release and
 python-elf-projection in a new output directory. Independently review the
 source commit, generated manifest pin and component identities. Update

@@ -6,8 +6,8 @@ use crate::{
 };
 use axum::{Router, http::HeaderMap, routing::post};
 use std::collections::HashSet;
-use tokio::net::TcpListener;
-use tokio_tungstenite::accept_async;
+use tokio::net::{TcpListener, TcpStream};
+use tokio_tungstenite::{WebSocketStream, accept_async};
 
 const SPEC: CommandSpec<'static> = CommandSpec {
     name: "reasoning",

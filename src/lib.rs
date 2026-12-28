@@ -5,6 +5,8 @@ use std::future::Future;
 
 pub mod access;
 mod attachment;
+#[cfg(feature = "bot-http")]
+pub mod bot_http;
 pub mod commands;
 pub use attachment::{Attachment, AttachmentInfo, MAX_ATTACHMENT_BYTES};
 #[cfg(feature = "formatting")]
@@ -36,7 +38,10 @@ pub mod discord;
 mod http;
 #[cfg(feature = "matrix")]
 pub mod matrix;
-#[cfg(all(feature = "matrix-native", unix))]
+#[cfg(any(
+    all(feature = "matrix-native", unix),
+    feature = "matrix-native-gateway"
+))]
 pub mod matrix_native;
 #[cfg(feature = "mattermost")]
 pub mod mattermost;
@@ -59,6 +64,8 @@ pub mod telegram;
 mod test_support;
 #[cfg(feature = "web")]
 pub mod web;
+#[cfg(feature = "websocket")]
+pub mod websocket;
 #[cfg(feature = "whatsapp")]
 pub mod whatsapp;
 #[cfg(all(feature = "whatsapp-linked-device", unix))]

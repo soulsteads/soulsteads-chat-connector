@@ -1,6 +1,8 @@
-# Native Matrix SDK session preview
+# Native Matrix SDK modes
 
 **[Chat Connector](../README.md)** / [All guides](README.md)
+
+## Dedicated plaintext session restoration
 
 Use the optional `matrix-native` Cargo feature on Linux or macOS to build
 against the maintained Matrix SDK (0.19.1), without importing SDK-specific
@@ -60,9 +62,8 @@ publish keys, change account settings, or interact with agent sessions.
 rejected before networking or state creation. The native SDK cannot be
 compiled with its E2EE feature unified by a second dependency in the same
 build: such a build is deliberately rejected at compile time, since the SDK's
-encrypted session restoration can start automatic recovery/backup work. Keep
-existing encrypted Messaging installations on their current SDK path; do not
-downgrade or substitute this plaintext preview.
+encrypted session restoration can start automatic recovery/backup work. Do not use the plaintext restore API for an encrypted Messaging installation.
+The host gateway mode below preserves the separate SDK-backed chat path.
 
 In a repository checkout, the compile-only fixture in
 `scripts/check-matrix-native-encryption-guard.sh`
@@ -71,3 +72,15 @@ static guard, not an unrelated build error. It never starts the consumer.
 
 Account-free tests exercise the SDK protocol and real SQLite store locally;
 they do not establish compatibility with live servers or official clients.
+
+## Host-managed gateway
+
+`matrix-native-gateway` exposes the SDK-backed host API for identity, login,
+sync, threads, typing, edits, receipts, and media. Enable
+`matrix-native-encryption` for E2EE. This is a separate contract from the
+plaintext restore API: it accepts the host's existing SDK store path and does
+not create a new storage format or migrate the host's data. The host supplies
+and protects credentials, chooses the permitted rooms and senders, and owns
+its application state. It can require encryption before startup; the adapter
+refuses that requirement when unavailable. The dedicated plaintext restore
+API is not exposed in an explicitly encryption-enabled build.

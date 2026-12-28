@@ -10,6 +10,11 @@ mod address;
 mod choices;
 mod commands;
 mod deferred;
+mod host_commands;
+mod host_inbound;
+pub use host_commands::{BotCommand, BotCommandList, BotCommandScope, BotCommandSource};
+mod host_menu;
+mod host_text;
 mod media;
 mod reactions;
 pub(crate) use address::MentionMetadata;
@@ -19,11 +24,462 @@ pub use choices::{
     TelegramPendingMenu,
 };
 pub use commands::TelegramCommandScope;
+pub use host_inbound::{
+    BotCallback, BotIdentity, BotInboundAttachment, BotInboundMessage, BotLegacyMessage,
+    BotMessageContext, BotMessageText, BotReplyContext, BotScalar, BotSender, BotUpdate,
+    BotUpdateBatch,
+};
+pub use host_menu::{BotInlineButton, BotMenu, BotMenuPreview, BotMenuReply, BotMessageReceipt};
+pub use host_text::{BotText, BotTextEntity, BotTextFormat};
 pub(crate) use media::TelegramAttachment;
 pub use reactions::{
     TelegramApprovalBatch, TelegramApprovalDecision, TelegramApprovalEvent,
     TelegramApprovalReaction, TelegramPendingReactionApproval,
 };
+
+/// Host-managed Bot API wire access. Unlike [`Telegram`], this returns raw
+/// provider values, does not track an offset, and does not admit events or arm
+/// receipts. The endpoint must come from trusted host configuration.
+pub struct BotApi<'a> {
+    http: crate::bot_http::BotHttp<'a>,
+    base: &'a str,
+    token: &'a str,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
+pub enum ApiRejection {
+    InvalidFormatting,
+    ReplyTargetMissing,
+    EditTargetMissing,
+    EditNotPermitted,
+    Unchanged,
+    DeleteTargetMissing,
+}
+
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+pub enum BotApiError {
+    #[error(transparent)]
+    Http(#[from] crate::bot_http::Error),
+    #[error("telegram API rejected request ({status})")]
+    Rejected {
+        status: u16,
+        rejection: Option<ApiRejection>,
+    },
+    #[error("Telegram Bot API request exceeded its time budget")]
+    Timeout,
+    #[error("Telegram Bot API response was not acknowledged")]
+    Unacknowledged,
+    #[error("Telegram Bot API response was malformed")]
+    Malformed,
+    #[error("Telegram text entity does not match the prepared text")]
+    InvalidTextEntity,
+    #[error("Telegram attachment exceeds size limit")]
+    AttachmentLimit,
+    #[error("Telegram file path missing")]
+    MissingFilePath,
+    #[error("Unsafe Telegram attachment path")]
+    UnsafeFilePath,
+    #[error("Telegram file transport failed")]
+    FileTransport,
+    #[error("Telegram file download rejected")]
+    FileRejected,
+    #[error("Telegram file exceeds size limit")]
+    FileLimit,
+    #[error("Telegram file read failed")]
+    FileRead,
+}
+
+impl BotApiError {
+    pub fn rejection(&self) -> Option<ApiRejection> {
+        match self {
+            Self::Rejected { rejection, .. } => *rejection,
+            _ => None,
+        }
+    }
+}
+
+/// A permissive API result is not evidence of an acknowledged send.
+pub struct BotApiReply {
+    pub result: Value,
+    pub acknowledged: bool,
+}
+
+/// Strict, non-retrying approval-preview send result. The caller must still
+/// validate the returned message against its expected identity and content.
+#[derive(PartialEq, Eq)]
+pub enum ApprovalPreview {
+    Sent(Value),
+    MissingParent,
+}
+
+/// Telegram operations with host-supplied presentation and routing fields.
+#[derive(Clone, Copy)]
+#[non_exhaustive]
+pub enum BotOperation {
+    SendMessage,
+    EditMessage,
+    DeleteMessage,
+    AnswerCallback,
+    EditReplyMarkup,
+}
+
+const REPLY_TARGET_MISSING: &str = "Bad Request: message to be replied not found";
+
+impl<'a> BotApi<'a> {
+    pub fn new(base: &'a str, token: &'a str) -> Self {
+        Self {
+            http: crate::bot_http::BotHttp::new(crate::bot_http::Platform::Telegram, base, token),
+            base,
+            token,
+        }
+    }
+
+    /// Opt ordinary calls into HTTP 429 retries; single-attempt sessions are unchanged.
+    pub fn with_rate_limit_retry(mut self, policy: crate::bot_http::RateLimitRetry) -> Self {
+        self.http = self.http.with_rate_limit_retry(policy);
+        self
+    }
+
+    /// Ordinary Bot API handling. Preserve `result` for legacy hosts even when
+    /// the envelope omits `ok`; receipt consumers must require `acknowledged`.
+    pub async fn request(
+        &self,
+        method: &str,
+        endpoint: &str,
+        body: Value,
+    ) -> Result<BotApiReply, BotApiError> {
+        let reply = self.http.json(method, endpoint, body).await?;
+        if !(200..300).contains(&reply.status) || reply.body["ok"] == false {
+            return Err(BotApiError::Rejected {
+                status: reply.status,
+                rejection: classify_rejection(method, endpoint, reply.status, &reply.body),
+            });
+        }
+        Ok(BotApiReply {
+            acknowledged: reply.body["ok"] == true,
+            result: reply.body["result"].clone(),
+        })
+    }
+
+    pub async fn call(
+        &self,
+        operation: BotOperation,
+        body: Value,
+    ) -> Result<BotApiReply, BotApiError> {
+        let endpoint = match operation {
+            BotOperation::SendMessage => "sendMessage",
+            BotOperation::EditMessage => "editMessageText",
+            BotOperation::DeleteMessage => "deleteMessage",
+            BotOperation::AnswerCallback => "answerCallbackQuery",
+            BotOperation::EditReplyMarkup => "editMessageReplyMarkup",
+        };
+        self.request("POST", endpoint, body).await
+    }
+
+    /// Non-consuming identity and webhook check for a host-owned poller. The
+    /// host decides whether this positive bot ID may inherit a prior cursor.
+    pub async fn check_polling(&self) -> Result<(i64, TelegramReadiness), BotApiError> {
+        tokio::time::timeout(Duration::from_secs(10), async {
+            let identity = self.identity().await?;
+            if !identity.acknowledged || identity.is_bot != Some(true) {
+                return Err(BotApiError::Unacknowledged);
+            }
+            let id = identity
+                .id
+                .as_ref()
+                .and_then(BotScalar::as_i64)
+                .filter(|id| *id > 0)
+                .ok_or(BotApiError::Malformed)?;
+            let webhook = self.request("POST", "getWebhookInfo", json!({})).await?;
+            if !webhook.acknowledged {
+                return Err(BotApiError::Unacknowledged);
+            }
+            match webhook.result["url"].as_str() {
+                Some("") => Ok((id, TelegramReadiness::PollingReady)),
+                Some(_) => Ok((id, TelegramReadiness::ActiveWebhook)),
+                None => Err(BotApiError::Malformed),
+            }
+        })
+        .await
+        .map_err(|_| BotApiError::Timeout)?
+    }
+
+    pub async fn delete_webhook(&self, drop_pending: bool) -> Result<BotApiReply, BotApiError> {
+        self.request(
+            "POST",
+            "deleteWebhook",
+            json!({"drop_pending_updates": drop_pending}),
+        )
+        .await
+    }
+
+    /// Preserve raw update order and expose acknowledgment separately. The
+    /// caller alone owns when/if it acknowledges updates with the next offset.
+    pub async fn poll_raw(
+        &self,
+        offset: Option<i64>,
+        wait_seconds: u8,
+        allow_callbacks: bool,
+    ) -> Result<BotApiReply, BotApiError> {
+        let updates = if allow_callbacks {
+            ["message", "callback_query"].as_slice()
+        } else {
+            ["message"].as_slice()
+        };
+        self.request(
+            "POST",
+            "getUpdates",
+            updates_query(offset, wait_seconds, updates),
+        )
+        .await
+    }
+
+    /// One non-retry HTTP session for best-effort typing refreshes.
+    pub fn typing_session(&self) -> Result<BotTyping<'_>, BotApiError> {
+        Ok(BotTyping(self.http.single_posts(Duration::from_secs(2))?))
+    }
+
+    /// One non-retry HTTP session for command-menu reconciliation.
+    pub fn command_menu(&self) -> Result<BotCommandMenu<'_>, BotApiError> {
+        Ok(BotCommandMenu(
+            self.http.single_posts(Duration::from_secs(40))?,
+        ))
+    }
+
+    pub async fn send_approval_preview(
+        &self,
+        body: &Value,
+    ) -> Result<ApprovalPreview, BotApiError> {
+        let response = self
+            .http
+            .single_posts(Duration::from_secs(5))?
+            .prepare("sendMessage", body)?
+            .send()
+            .await?;
+        let status = response.status();
+        if !matches!(status, 200 | 400) {
+            return Err(BotApiError::Unacknowledged);
+        }
+        let bytes = response.bytes().await?;
+        let envelope: PreviewEnvelope =
+            serde_json::from_slice(&bytes).map_err(|_| BotApiError::Malformed)?;
+        match (status, envelope) {
+            (
+                200,
+                PreviewEnvelope {
+                    ok: true,
+                    result: Some(message),
+                    error_code: None,
+                    parameters: None,
+                    ..
+                },
+            ) => Ok(ApprovalPreview::Sent(message)),
+            (
+                400,
+                PreviewEnvelope {
+                    ok: false,
+                    result: None,
+                    error_code: Some(code),
+                    parameters: None,
+                    description: Some(reason),
+                },
+            ) if code.as_i64() == Some(400) && reason == REPLY_TARGET_MISSING => {
+                Ok(ApprovalPreview::MissingParent)
+            }
+            _ => Err(BotApiError::Unacknowledged),
+        }
+    }
+
+    /// Returns the provider-relative path and bytes, not a URL or local file.
+    /// Selecting, storing, and presenting the attachment is the host's job.
+    pub async fn download_file(
+        &self,
+        file_id: &Value,
+        maximum: u64,
+    ) -> Result<(String, Vec<u8>), BotApiError> {
+        let file = self
+            .request("POST", "getFile", json!({"file_id":file_id}))
+            .await?
+            .result;
+        if file["file_size"]
+            .as_u64()
+            .is_some_and(|size| size > maximum)
+        {
+            return Err(BotApiError::AttachmentLimit);
+        }
+        let path = file["file_path"]
+            .as_str()
+            .ok_or(BotApiError::MissingFilePath)?;
+        if path.is_empty()
+            || path.len() > 2048
+            || path.contains(['\\', '?', '#', '%'])
+            || path.split('/').any(|part| matches!(part, "" | "." | ".."))
+        {
+            return Err(BotApiError::UnsafeFilePath);
+        }
+        // The same configured origin already passed validation in getFile.
+        let mut url = url::Url::parse(self.base).map_err(|_| crate::bot_http::Error::BaseUrl)?;
+        url.set_path(&format!(
+            "{}/file/bot{}/{}",
+            url.path().trim_end_matches('/'),
+            self.token,
+            path
+        ));
+        let mut response = Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .timeout(Duration::from_secs(40))
+            .build()
+            .map_err(|_| crate::bot_http::Error::Client)?
+            .get(url)
+            .send()
+            .await
+            .map_err(|_| BotApiError::FileTransport)?;
+        if !response.status().is_success() {
+            return Err(BotApiError::FileRejected);
+        }
+        if response.content_length().is_some_and(|size| size > maximum) {
+            return Err(BotApiError::FileLimit);
+        }
+        let mut bytes = Vec::new();
+        while let Some(chunk) = response.chunk().await.map_err(|_| BotApiError::FileRead)? {
+            if chunk.len() as u64 > maximum - bytes.len() as u64 {
+                return Err(BotApiError::FileLimit);
+            }
+            bytes.extend_from_slice(&chunk);
+        }
+        Ok((path.to_owned(), bytes))
+    }
+
+    pub async fn send_document(
+        &self,
+        chat: &str,
+        thread: Option<&str>,
+        name: &str,
+        bytes: Vec<u8>,
+    ) -> Result<(), BotApiError> {
+        let mut fields = vec![("chat_id", chat)];
+        if let Some(thread) = thread {
+            fields.push(("message_thread_id", thread));
+        }
+        self.http
+            .multipart("sendDocument", "document", name, None, bytes, &fields)
+            .await?;
+        Ok(())
+    }
+}
+
+/// Reusable, short-budget typing transport. The host owns refresh cadence.
+pub struct BotTyping<'a>(crate::bot_http::SinglePosts<'a>);
+
+impl BotTyping<'_> {
+    /// `true` means Telegram throttled this heartbeat. No body read or retry.
+    pub async fn send(&self, chat: &str, topic: Option<i64>) -> Result<bool, BotApiError> {
+        let response = self
+            .0
+            .prepare(
+                "sendChatAction",
+                &json!({"chat_id":chat,"action":"typing","message_thread_id":topic}),
+            )?
+            .send()
+            .await?;
+        Ok(response.status() == 429)
+    }
+}
+
+/// Reusable command-menu transport. The host owns scope, registration decisions,
+/// comparison against the requested menu, and retries after a fresh read-back.
+pub struct BotCommandMenu<'a>(crate::bot_http::SinglePosts<'a>);
+
+impl BotCommandMenu<'_> {
+    pub async fn get_commands(&self, query: &Value) -> Result<Value, BotApiError> {
+        let commands = self.request("getMyCommands", query).await?;
+        if !commands.is_array() {
+            return Err(BotApiError::Malformed);
+        }
+        Ok(commands)
+    }
+
+    pub async fn set_commands(&self, body: &Value) -> Result<(), BotApiError> {
+        if self.request("setMyCommands", body).await? != true {
+            return Err(BotApiError::Unacknowledged);
+        }
+        Ok(())
+    }
+
+    async fn request(&self, endpoint: &str, body: &Value) -> Result<Value, BotApiError> {
+        let response = self.0.prepare(endpoint, body)?.send().await?;
+        let status = response.status();
+        let envelope = response.json().await?;
+        if !(200..300).contains(&status) || envelope["ok"] != true {
+            return Err(BotApiError::Unacknowledged);
+        }
+        Ok(envelope["result"].clone())
+    }
+}
+
+fn updates_query(offset: Option<i64>, wait_seconds: u8, allowed_updates: &[&str]) -> Value {
+    let mut body = json!({"timeout":wait_seconds,"allowed_updates":allowed_updates});
+    if let Some(offset) = offset {
+        body["offset"] = json!(offset);
+    }
+    body
+}
+
+fn classify_rejection(
+    method: &str,
+    endpoint: &str,
+    status: u16,
+    body: &Value,
+) -> Option<ApiRejection> {
+    if method != "POST"
+        || status != 400
+        || body["ok"] != false
+        || body["error_code"].as_i64() != Some(400)
+    {
+        return None;
+    }
+    Some(match (endpoint, body["description"].as_str()?) {
+        ("sendMessage", text) if text.starts_with("Bad Request: can't parse entities") => {
+            ApiRejection::InvalidFormatting
+        }
+        ("sendMessage", REPLY_TARGET_MISSING) => ApiRejection::ReplyTargetMissing,
+        ("editMessageText", "Bad Request: message to edit not found") => {
+            ApiRejection::EditTargetMissing
+        }
+        ("editMessageText", "Bad Request: message can't be edited") => {
+            ApiRejection::EditNotPermitted
+        }
+        ("editMessageText", "Bad Request: message is not modified")
+        | (
+            "editMessageText",
+            "Bad Request: message is not modified: specified new message content and reply markup are exactly the same as a current content and reply markup of the message",
+        ) => ApiRejection::Unchanged,
+        ("deleteMessage", "Bad Request: message to delete not found") => {
+            ApiRejection::DeleteTargetMissing
+        }
+        _ => return None,
+    })
+}
+
+// Deserialize straight from the wire: duplicate envelope fields are invalid,
+// and an explicit null result/error_code/parameters is not an absent field.
+#[derive(serde::Deserialize)]
+struct PreviewEnvelope {
+    ok: bool,
+    #[serde(default, deserialize_with = "present")]
+    result: Option<Value>,
+    #[serde(default, deserialize_with = "present")]
+    error_code: Option<Value>,
+    #[serde(default, deserialize_with = "present")]
+    parameters: Option<Value>,
+    description: Option<String>,
+}
+
+fn present<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<Value>, D::Error> {
+    serde::Deserialize::deserialize(deserializer).map(Some)
+}
 
 pub struct Telegram {
     client: Client,
@@ -166,10 +622,7 @@ impl Telegram {
         if wait_seconds > 30 || offset.is_some_and(|offset| offset < 0) {
             return Err(Error::Configuration);
         }
-        let mut body = json!({"timeout":wait_seconds,"allowed_updates":allowed_updates});
-        if let Some(offset) = offset {
-            body["offset"] = json!(offset);
-        }
+        let body = updates_query(offset, wait_seconds, allowed_updates);
         http::json(self.client.post(self.url("getUpdates")).json(&body)).await
     }
 

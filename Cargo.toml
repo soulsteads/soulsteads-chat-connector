@@ -14,16 +14,21 @@ default = []
 acp = ["formatting", "dep:serde_json"]
 web = ["formatting", "dep:serde", "dep:tokio"]
 formatting = ["dep:pulldown-cmark", "dep:url"]
-mattermost = ["formatting", "dep:subtle", "dep:reqwest", "dep:serde_json", "dep:tokio", "dep:tokio-tungstenite", "dep:futures-util"]
+bot-http = ["dep:reqwest", "reqwest/multipart", "dep:serde_json", "dep:tokio", "dep:url"]
+mattermost = ["bot-http", "formatting", "dep:serde", "websocket", "dep:subtle", "dep:reqwest", "dep:serde_json", "dep:futures-util"]
 matrix = ["formatting", "dep:reqwest", "dep:serde_json", "dep:uuid"]
-# Native session restoration is deliberately plaintext-only.
+# Dedicated native session restoration remains plaintext-only.
+# The gateway mode preserves the host-managed SDK store and opts into E2EE separately.
 matrix-native = ["dep:matrix-sdk", "dep:http", "dep:rustix", "dep:sha2", "dep:tokio"]
+matrix-native-gateway = ["dep:matrix-sdk", "dep:http", "dep:reqwest", "dep:serde_json", "dep:tokio"]
+matrix-native-encryption = ["matrix-native-gateway", "matrix-sdk/e2e-encryption", "matrix-sdk/automatic-room-key-forwarding"]
 whatsapp = ["formatting", "dep:reqwest", "reqwest/multipart", "dep:serde_json", "dep:hmac", "dep:sha2"]
-whatsapp-linked-device = ["dep:whatsapp-rust", "dep:whatsapp-rust-sqlite-storage", "dep:qrcode", "dep:rustix", "dep:tokio", "dep:libsqlite3-sys"]
-discord = ["formatting", "dep:reqwest", "reqwest/multipart", "dep:serde_json", "dep:tokio", "dep:tokio-tungstenite", "dep:futures-util"]
-telegram = ["formatting", "dep:reqwest", "reqwest/multipart", "dep:serde_json", "dep:hmac", "dep:sha2"]
+whatsapp-linked-device = ["dep:whatsapp-rust", "dep:whatsapp-rust-sqlite-storage", "dep:qrcode", "dep:rustix", "dep:tokio", "dep:libsqlite3-sys", "dep:anyhow", "dep:async-trait", "dep:ureq"]
+discord = ["bot-http", "formatting", "websocket", "dep:reqwest", "reqwest/multipart", "dep:serde_json", "dep:futures-util"]
+telegram = ["bot-http", "formatting", "dep:serde", "dep:reqwest", "reqwest/multipart", "dep:serde_json", "dep:hmac", "dep:sha2"]
 slack = ["formatting", "dep:reqwest", "dep:serde_json", "dep:hmac", "dep:sha2"]
-slack-socket-mode = ["slack", "dep:tokio", "dep:tokio-tungstenite", "dep:futures-util"]
+slack-socket-mode = ["bot-http", "slack", "websocket", "dep:futures-util"]
+websocket = ["dep:tokio", "dep:tokio-tungstenite", "dep:rustls", "dep:webpki-roots"]
 
 [dependencies]
 serde = { version = "1", features = ["derive"], optional = true }
@@ -33,6 +38,8 @@ uuid = { version = "1", features = ["v4"], optional = true }
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"], optional = true }
 tokio = { version = "1", features = ["macros", "net", "rt", "sync", "time"], optional = true }
 tokio-tungstenite = { version = "0.29", default-features = false, features = ["connect", "rustls-tls-webpki-roots"], optional = true }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"], optional = true }
+webpki-roots = { version = "0.26", optional = true }
 thiserror = "2"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"], optional = true }
 serde_json = { version = "1", optional = true }
@@ -42,13 +49,18 @@ subtle = { version = "2", optional = true }
 
 whatsapp-rust = { version = "=0.7.0", optional = true, default-features = false, features = ["tokio-transport", "tokio-runtime", "ureq-client", "tokio-native"] }
 whatsapp-rust-sqlite-storage = { version = "=0.7.0", optional = true, default-features = false }
+anyhow = { version = "1", optional = true }
+async-trait = { version = "0.1", optional = true }
+ureq = { version = "3", optional = true, default-features = false }
 qrcode = { version = "0.14", optional = true, default-features = false, features = ["svg"] }
 # Match Messaging’s existing native SQLite link contract; bundle for standalone consumers.
 libsqlite3-sys = { version = "=0.38.2", optional = true, default-features = false, features = ["bundled"] }
 
-[target.'cfg(unix)'.dependencies]
 matrix-sdk = { version = "=0.19.1", optional = true, default-features = false, features = ["bundled-sqlite", "markdown", "rustls-aws-lc-rs"] }
+
 http = { version = "1", optional = true }
+
+[target.'cfg(unix)'.dependencies]
 rustix = { version = "1", optional = true, features = ["process"] }
 
 [dev-dependencies]

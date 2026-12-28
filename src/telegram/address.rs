@@ -48,12 +48,16 @@ impl MentionMetadata {
         if text.len() > MAX_TEXT_BYTES {
             return Self::Unavailable;
         }
+        Self::decode(text, entities, MAX_ENTITIES)
+    }
+
+    pub(super) fn decode(text: &str, entities: &Value, max_entities: usize) -> Self {
         if entities.is_null() {
             return Self::Missing;
         }
         let Some(entities) = entities
             .as_array()
-            .filter(|items| items.len() <= MAX_ENTITIES)
+            .filter(|items| items.len() <= max_entities)
         else {
             return Self::Unavailable;
         };
@@ -80,6 +84,19 @@ impl MentionMetadata {
         {
             return TelegramAddress::Unaddressed;
         }
+        match self.mentions(text, username) {
+            (_, Some(end)) => TelegramAddress::Leading {
+                text: text[end..].trim(),
+            },
+            (true, None) if !text.trim_start().starts_with('/') => TelegramAddress::Inline,
+            _ => TelegramAddress::Unaddressed,
+        }
+    }
+
+    pub(super) fn mentions(&self, text: &str, username: &str) -> (bool, Option<usize>) {
+        if username.is_empty() {
+            return (false, None);
+        }
         let matches = |start: usize, end: usize| {
             text.get(start..end)
                 .and_then(|token| token.strip_prefix('@'))
@@ -95,9 +112,7 @@ impl MentionMetadata {
                 let start = text.len() - text.trim_start().len();
                 let end = start + 1 + username.len();
                 if matches(start, end) {
-                    return TelegramAddress::Leading {
-                        text: text[end..].trim(),
-                    };
+                    return (true, Some(end));
                 }
             }
             Self::Spans(spans) => {
@@ -105,20 +120,16 @@ impl MentionMetadata {
                 for &(start, end) in spans {
                     if matches(start, end) {
                         if text[..start].trim().is_empty() {
-                            return TelegramAddress::Leading {
-                                text: text[end..].trim(),
-                            };
+                            return (true, Some(end));
                         }
                         inline = true;
                     }
                 }
-                if inline && !text.trim_start().starts_with('/') {
-                    return TelegramAddress::Inline;
-                }
+                return (inline, None);
             }
             Self::Unavailable => {}
         }
-        TelegramAddress::Unaddressed
+        (false, None)
     }
 }
 
