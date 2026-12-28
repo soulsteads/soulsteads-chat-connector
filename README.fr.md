@@ -41,6 +41,12 @@ Explorez les indicateurs de saisie, les mises à jour des outils et les réponse
 
 [Exécutez l’exemple Telegram](docs/RUST-QUICKSTART.md#try-it) pour qu’un bot dédié réponde à un ping privé envoyé par un seul utilisateur autorisé.
 
+**Compatibilité Linux :** les tests de bon fonctionnement des paquets natifs v0.2.1 ont réussi sous Ubuntu x86-64 et ARM64. L’installateur de la suite v0.2.0 a été testé sous Arch x86-64 ; les exécutables Linux v0.2.1 y ont également affiché leur version. Omarchy devrait fonctionner avec les mêmes prérequis (glibc 2.34+, Bash, curl, tar, coreutils et certificats CA), mais n’a pas été testé séparément. La commande de la suite installe uniquement les outils de test locaux pour développeurs dans la version stable épinglée ; elle ne démarre aucun service et ne publie aucun crate.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads/main/install.sh | bash -s -- chat-connector
+```
+
 <a name="provider-setup"></a>
 ## Configuration des fournisseurs
 

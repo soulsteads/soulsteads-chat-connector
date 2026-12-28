@@ -41,6 +41,12 @@ Soulsteads Chat Connector は、独自のアプリを Slack、Telegram、Discord
 
 [Telegram のサンプルを実行する](docs/RUST-QUICKSTART.md#try-it)と、専用ボットが許可された一人のユーザーからのプライベート ping に応答します。
 
+**Linux の互換性:** Ubuntu x86-64 と ARM64 で v0.2.1 のネイティブパッケージの動作確認に合格しています。Arch x86-64 では v0.2.0 のスイートインストーラーを確認し、v0.2.1 の Linux 実行ファイルもバージョンを表示できました。Omarchy も同じ前提条件（glibc 2.34 以上、Bash、curl、tar、coreutils、CA 証明書）を満たせば動作する見込みですが、個別の検証は行っていません。スイートのコマンドは固定された安定版の ローカル開発者向けテストツール のみをインストールし、サービスの起動や crate の公開は行いません。
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads/main/install.sh | bash -s -- chat-connector
+```
+
 <a name="provider-setup"></a>
 ## プロバイダーのセットアップ
 
