@@ -26,3 +26,7 @@ python3 -B platform/tooling/component_bundle.py verify-consumer \
   --consumer . --bundle vendor/soulsteads-platform \
   --commit "$PLATFORM_COMMIT" --component python-release --component python-elf-projection \
   --manifest-sha256 "$PLATFORM_MANIFEST_SHA256"
+
+# The source-build helper is an independently pinned, offline component bundle.
+printf '%s  %s\n' '63f909549c59d375affb37ab40a3cf3dc72198af565256afda91589af4079866' 'vendor/soulsteads-build.sha256' | shasum -a 256 -c -
+(cd vendor && shasum -a 256 -c soulsteads-build.sha256)
