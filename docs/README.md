@@ -28,7 +28,16 @@ dependency and run a complete reply flow without a provider account.
 [Mattermost](MATTERMOST.md) · [Matrix](MATRIX.md) ·
 [WhatsApp Business](WHATSAPP.md) · [Web chat](WEB.md)
 
-[Native Matrix SDK session preview (plaintext only)](MATRIX-NATIVE.md)
+### Optional native source previews
+
+These features are off by default and are not complete chat adapters.
+
+- [Native Matrix SDK session preview (plaintext only)](MATRIX-NATIVE.md)
+- [WhatsApp linked-device lifecycle foundation](WHATSAPP-LINKED-DEVICE.md)
+
+Keep existing encrypted Matrix and personal WhatsApp integrations on their
+current implementations. These previews do not replace the provider adapters
+above or establish live account compatibility.
 
 ## Rust API reference
 

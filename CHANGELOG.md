@@ -8,6 +8,22 @@
   total deadlines. Existing constructors and polling behavior stay unchanged.
 - Document the existing Slack attachment delivery contract and verify failed,
   ambiguous and context-scoped uploads with local wire fixtures.
+- Add the optional [`matrix-native`](docs/MATRIX-NATIVE.md) plaintext session
+  preview for an approved homeserver and verified user/device identity, with a
+  dedicated private SQLite store. It restores sessions only; it does not sync,
+  join, send or receive messages. Encrypted sessions and automatic key recovery
+  are not supported. The existing Matrix REST adapter is unchanged.
+- Add the optional [`whatsapp-linked-device`](docs/WHATSAPP-LINKED-DEVICE.md)
+  lifecycle foundation with host-selected private SQLite state, an explicit run
+  and stop, private pairing QR events, and SDK-reported connection/login health.
+  It is not a complete personal WhatsApp adapter: incoming messages, replies,
+  uploads and application access policy remain follow-ups. The existing Business
+  Cloud API adapter is unchanged.
+- Both native previews are disabled by default. Account-free fixtures cover
+  local storage and protocol/lifecycle boundaries, not a live account login or
+  message delivery. Neither preview changes Agent Messaging's existing encrypted
+  Matrix sessions or WhatsApp self-chat behavior; do not substitute these
+  incomplete APIs for those integrations.
 - Prepare the SDK for versioned crates.io distribution while retaining the
   standalone source crate and native developer fixture release workflow.
 
