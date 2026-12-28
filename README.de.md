@@ -41,7 +41,11 @@ Erkunde Tippanzeigen, Tool-Aktualisierungen und formatierte Antworten auf dem ob
 
 [Führe das Telegram-Beispiel aus](docs/RUST-QUICKSTART.md#try-it), damit ein dedizierter Bot auf einen privaten Ping eines einzigen zugelassenen Nutzers antwortet.
 
-**Linux-Kompatibilität:** Ubuntu x86-64 und ARM64 haben die nativen Pakettests für v0.2.1 bestanden. Auf Arch x86-64 wurde der Suite-Installer für v0.2.0 erfolgreich getestet; auch die Linux-Programme von v0.2.1 gaben unter Arch ihre Version aus. Omarchy sollte mit denselben Voraussetzungen funktionieren (glibc 2.34+, Bash, curl, tar, coreutils und CA-Zertifikate), wurde aber nicht separat getestet. Der Suite-Befehl installiert nur die lokalen Entwickler-Testprogramme in der festgelegten stabilen Version; er startet keine Dienste und veröffentlicht kein Crate.
+**Linux-Kompatibilität**
+
+- **Getestet:** Ubuntu x86-64 und ARM64: Pakettests für v0.2.1 bestanden. Arch x86-64: Installation von v0.2.0 und Versionsprüfung von v0.2.1 bestanden.
+- **Voraussetzungen:** glibc 2.34+, Bash, curl, tar, coreutils und CA-Zertifikate. Omarchy sollte funktionieren, wurde aber nicht separat getestet.
+- **Installation:** Nur die festgelegte stabile Version der lokalen Entwickler-Testwerkzeuge. Keine Dienste werden gestartet und kein Crate veröffentlicht.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads/main/install.sh | bash -s -- chat-connector

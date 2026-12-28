@@ -41,7 +41,11 @@ Jelajahi indikator mengetik, pembaruan alat, dan balasan berformat pada test ben
 
 [Jalankan contoh Telegram](docs/RUST-QUICKSTART.md#try-it) agar bot khusus menjawab ping privat dari satu pengguna yang diizinkan.
 
-**Kompatibilitas Linux:** Ubuntu x86-64 dan ARM64 lulus uji dasar paket native v0.2.1. Installer suite v0.2.0 lulus pengujian di Arch x86-64; executable Linux v0.2.1 juga menampilkan versinya di Arch. Omarchy diperkirakan berfungsi dengan prasyarat yang sama (glibc 2.34+, Bash, curl, tar, coreutils, dan sertifikat CA), tetapi belum diuji secara terpisah. Perintah suite hanya menginstal alat uji pengembang lokal pada versi stabil yang dipatok; tidak memulai layanan atau menerbitkan crate.
+**Kompatibilitas Linux**
+
+- **Teruji:** Ubuntu x86-64 dan ARM64: uji paket v0.2.1 lulus. Arch x86-64: instalasi v0.2.0 dan pemeriksaan versi v0.2.1 lulus.
+- **Prasyarat:** glibc 2.34+, Bash, curl, tar, coreutils, dan sertifikat CA. Omarchy diperkirakan berfungsi, tetapi belum diuji secara terpisah.
+- **Instalasi:** Hanya alat uji pengembang lokal versi stabil yang dipatok. Tidak memulai layanan atau menerbitkan crate.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads/main/install.sh | bash -s -- chat-connector
