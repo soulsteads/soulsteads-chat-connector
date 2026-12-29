@@ -36,9 +36,7 @@ pub use gateway::{
 };
 
 #[cfg(feature = "matrix-native-gateway")]
-mod typing;
-#[cfg(feature = "matrix-native-gateway")]
-pub use typing::{TypingClient, TypingGuard, TypingManager};
+pub use crate::matrix_typing::{TypingClient, TypingGuard, TypingManager};
 
 #[cfg(all(
     unix,

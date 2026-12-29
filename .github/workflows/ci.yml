@@ -52,6 +52,8 @@ jobs:
           cargo build --locked --example agent_harness_fixture
           python3 tests/agent_harness_stdio.py target/debug/examples/agent_harness_fixture
       - run: cargo check --locked --no-default-features
+      - run: cargo test --locked --no-default-features --features chat-selection --lib
+      - run: cargo test --locked --no-default-features --features matrix-typing --lib
       - run: cargo test --locked --no-default-features --features telegram
       - run: cargo test --locked --no-default-features --features slack
       - run: cargo test --locked --no-default-features --features discord

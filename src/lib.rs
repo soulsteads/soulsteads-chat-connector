@@ -49,6 +49,8 @@ pub mod matrix;
     feature = "matrix-native-gateway"
 ))]
 pub mod matrix_native;
+#[cfg(feature = "matrix-typing")]
+pub mod matrix_typing;
 #[cfg(feature = "mattermost")]
 pub mod mattermost;
 #[cfg(feature = "slack")]

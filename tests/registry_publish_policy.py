@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import runpy
 import tempfile
+import tomllib
 import unittest
 import zipfile
 
@@ -51,6 +52,20 @@ ARTIFACT = {"id": 100, "name": REQUEST.artifact_name, "expired": False, "size_in
 
 
 class PolicyTests(unittest.TestCase):
+    def test_source_and_first_registry_version_match_the_qualified_notices(self):
+        manifest = tomllib.loads((ROOT / "Cargo.toml").read_text())
+        lock = tomllib.loads((ROOT / "Cargo.lock").read_text())
+        self.assertEqual(manifest["package"]["version"], P["VERSION"])
+        self.assertEqual([row["version"] for row in lock["package"]
+                          if row["name"] == P["PRODUCT"]], [P["VERSION"]])
+        self.assertIn(f'version = "={P["VERSION"]}"', (ROOT / P["PUBLISH_WORKFLOW"]).read_text())
+        notices = (ROOT / "THIRD-PARTY-NOTICES").read_bytes()
+        self.assertEqual((ROOT / "THIRD-PARTY-NOTICES.sha256").read_text().split(),
+                         [sha256(notices).hexdigest(), "THIRD-PARTY-NOTICES"])
+        for name in ["Cargo.toml", "Cargo.lock"]:
+            digest = sha256((ROOT / name).read_bytes()).hexdigest()
+            self.assertIn(f"{name} SHA-256: {digest}", notices.decode().splitlines())
+
     def test_exact_context_and_request(self):
         P["validate_context"](REQUEST, ENV, SHA, SHA, PACKAGE)
         for key, value in (("EXPECTED_SHA", "a" * 39), ("EXPECTED_VERSION", "0.2.0"),

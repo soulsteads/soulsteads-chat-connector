@@ -227,7 +227,9 @@ async fn host_private_picker_and_defer_wire_are_one_shot() {
     let deferred = transport.callback(&base, 5, "confirmed", deadline).unwrap();
     assert!(deferred.defer_private_reply().await);
     assert!(!deferred.defer_private_reply().await);
-    let unconfirmed = transport.callback(&base, 6, "unconfirmed", deadline).unwrap();
+    let unconfirmed = transport
+        .callback(&base, 6, "unconfirmed", deadline)
+        .unwrap();
     assert!(!unconfirmed.defer_private_reply().await);
     assert!(!unconfirmed.defer_private_reply().await);
     server.abort();

@@ -1,3 +1,6 @@
+//! Share one typing signal across overlapping operations in the same room.
+//! Use a host transport or the optional native Matrix gateway. No account
+//! or Matrix SDK is required to implement [`TypingClient`].
 use crate::Error;
 use std::{
     collections::HashMap,
@@ -19,14 +22,15 @@ pub trait TypingClient: Send + Sync {
         timeout_ms: u64,
     ) -> Pin<Box<dyn Future<Output = Result<(), Error>> + Send + 'a>>;
 }
-impl TypingClient for super::MatrixClient {
+#[cfg(feature = "matrix-native-gateway")]
+impl TypingClient for crate::matrix_native::MatrixClient {
     fn set_typing<'a>(
         &'a self,
         room: &'a str,
         typing: bool,
         timeout_ms: u64,
     ) -> Pin<Box<dyn Future<Output = Result<(), Error>> + Send + 'a>> {
-        Box::pin(super::MatrixClient::set_typing(
+        Box::pin(crate::matrix_native::MatrixClient::set_typing(
             self, room, typing, timeout_ms,
         ))
     }

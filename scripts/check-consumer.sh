@@ -31,6 +31,7 @@ soulsteads-chat-connector = { path = "../crate", default-features = false, featu
 TOML
 cat > "$boundary/src/lib.rs" <<'RS'
 use soulsteads_chat_connector::{Chat, Error, Message, Receipt, Turn, AgentEvent, ToolDisplay};
+pub use soulsteads_chat_connector::matrix_typing::{TypingClient, TypingManager};
 use std::sync::Arc;
 
 pub fn require_all_adapters_to_implement_the_shared_api() {
@@ -141,10 +142,10 @@ pub use soulsteads_chat_connector::{
     chat_selection::{ChatReference, discovery::{discover_chats, ChatPage, DiscoveryConnection}},
     chat_choice::{approval_reaction, parse_reply},
     discord::{HostGateway, HostPosts as DiscordPosts},
-    matrix_native::{MatrixClient, MatrixRoom},
+    matrix_native::{MatrixClient, MatrixRoom, MatrixText, MatrixTextThread, TypingManager},
     mattermost::{HostPosts as MattermostPosts, HostSocket},
     slack::{SlackHostSocket, SlackWebApi},
-    telegram::BotApi,
+    telegram::{BotApi, BotTextFallback},
     whatsapp_linked_device::{GroupSelector, LinkedDevice, Reply},
 };
 RS

@@ -6,7 +6,7 @@ fixtures with their build/test dependencies on Linux and macOS x86-64
 and ARM64. Pinned upstream sources supplement missing archive notices;
 AWS-LC supplemental material is included at the exact archive revisions.
 
-Cargo.toml SHA-256: d231182e59eaace8473f6dc7a9821aeab6cfe47b2262c076573d8bebddd21733
+Cargo.toml SHA-256: d571095794723a1c046408c6c26c269065559e9a2698af34bf26a2002ee66358
 Cargo.lock SHA-256: 97b213815946749d0ceaf64d6f99dd2c0d138efce6ac06d6ed79c20b38dccce1
 Distinct crates across the selected builds: 391
 
