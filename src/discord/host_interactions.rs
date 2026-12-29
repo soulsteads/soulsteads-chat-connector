@@ -116,6 +116,14 @@ impl HostCallback {
         .is_some()
     }
 
+    /// Acknowledge a slash command privately before running host work.
+    /// The caller can update the original response when the work settles.
+    pub async fn defer_private_reply(&self) -> bool {
+        self.send(json!({"type":5,"data":{"flags":EPHEMERAL}}), false)
+            .await
+            .is_some()
+    }
+
     /// Send an ephemeral single-selection menu. A successful response must
     /// still confirm the private message ID in the host's selected channel.
     pub async fn private_picker<'a>(
