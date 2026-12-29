@@ -84,6 +84,18 @@ impl<'a> HostSlashForm<'a> {
             .ok_or(Error::Payload)
     }
 
+    /// Decode the provider's user and channel when the host will independently
+    /// verify an explicit post permalink. An absent root supplies no hint. An
+    /// invalid supplied root is still a wire error.
+    pub fn conversation_with_optional_root(&self) -> Result<HostConversation<'_>, Error> {
+        HostConversation::from_wire(
+            self.user_id()?,
+            self.channel_id()?,
+            self.root_id().unwrap_or_default(),
+        )
+        .ok_or(Error::Payload)
+    }
+
     pub fn team_id(&self) -> Result<&str, Error> {
         self.field("team_id")
     }

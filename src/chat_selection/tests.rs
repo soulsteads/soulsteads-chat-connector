@@ -351,6 +351,72 @@ async fn lookup_refuses_redirects_and_oversized_responses() {
     }
 }
 
+#[tokio::test]
+async fn mattermost_thread_permalink_requires_an_exact_root_in_the_verified_channel() {
+    const CHANNEL: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaa";
+    const TEAM: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbb";
+    const ROOT: &str = "cccccccccccccccccccccccccc";
+    const REPLY: &str = "dddddddddddddddddddddddddd";
+    const NO_ROOT: &str = "eeeeeeeeeeeeeeeeeeeeeeeeee";
+    const WRONG_ROOT: &str = "ffffffffffffffffffffffffff";
+    const BROKEN_REPLY: &str = "gggggggggggggggggggggggggg";
+    let app = Router::new().fallback(|request: Request| async move {
+        assert_eq!(request.headers()["authorization"], "Bearer fixture");
+        assert!(request.uri().query().is_none());
+        let route = request
+            .uri()
+            .path()
+            .strip_prefix("/instance/api/v4/")
+            .unwrap();
+        Json(match route.split_once('/').unwrap() {
+            ("posts", ROOT) => json!({"id":ROOT,"channel_id":CHANNEL,"root_id":""}),
+            ("posts", REPLY) => json!({"id":REPLY,"channel_id":CHANNEL,"root_id":ROOT}),
+            ("posts", NO_ROOT) => json!({"id":NO_ROOT,"channel_id":CHANNEL}),
+            ("posts", WRONG_ROOT) => json!({"id":WRONG_ROOT,"channel_id":TEAM,"root_id":""}),
+            ("posts", BROKEN_REPLY) => {
+                json!({"id":BROKEN_REPLY,"channel_id":CHANNEL,"root_id":WRONG_ROOT})
+            }
+            ("channels", CHANNEL) => json!({"id":CHANNEL,"team_id":TEAM}),
+            ("teams", "name/engineering") => json!({"id":TEAM,"name":"engineering"}),
+            _ => panic!("unexpected Mattermost lookup {route}"),
+        })
+    });
+    let fixture = serve(app).await;
+    let site = format!("{}/instance", fixture.origin);
+    for (post, expected) in [
+        (
+            ROOT,
+            Ok(MattermostThread {
+                team_id: TEAM.into(),
+                channel_id: CHANNEL.into(),
+                root_id: ROOT.into(),
+            }),
+        ),
+        (
+            REPLY,
+            Ok(MattermostThread {
+                team_id: TEAM.into(),
+                channel_id: CHANNEL.into(),
+                root_id: ROOT.into(),
+            }),
+        ),
+        (NO_ROOT, Err(SelectionError::LookupFailed)),
+        (BROKEN_REPLY, Err(SelectionError::LookupFailed)),
+    ] {
+        let link = format!("{site}/engineering/pl/{post}?thread=1");
+        let reference = ChatReference::parse(Provider::Mattermost, &link, Some(&site)).unwrap();
+        assert_eq!(
+            reference.resolve_mattermost_thread("fixture").await,
+            expected
+        );
+    }
+    let channel = ChatReference::parse(Provider::Mattermost, CHANNEL, Some(&site)).unwrap();
+    assert_eq!(
+        channel.resolve_mattermost_thread("fixture").await,
+        Err(SelectionError::InvalidReference)
+    );
+}
+
 struct Fixture {
     origin: String,
     handle: tokio::task::JoinHandle<()>,

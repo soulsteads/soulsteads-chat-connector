@@ -1,6 +1,6 @@
 use super::{
-    Destination, SelectionError, SlackWorkspace, matrix_id, mattermost_id, numeric_id,
-    telegram_channel_chat_id,
+    Destination, MattermostThread, SelectionError, SlackWorkspace, matrix_id, mattermost_id,
+    numeric_id, telegram_channel_chat_id,
 };
 use reqwest::{Client, Method};
 use serde_json::{Value, json};
@@ -23,15 +23,49 @@ pub(super) async fn resolve(
         }
         _ => {}
     }
-    let credential = credential
-        .filter(|value| !value.is_empty() && !value.contains("{env:"))
-        .ok_or(SelectionError::MissingConnection)?;
-    let client = crate::http::request_client(Duration::from_secs(5), false)
-        .map_err(|_| SelectionError::LookupFailed)?;
-    let lookup = Lookup { client, credential };
+    let lookup = Lookup::new(credential)?;
     tokio::time::timeout(LOOKUP_TIMEOUT, lookup.run(destination, fixture_origin))
         .await
         .map_err(|_| SelectionError::LookupFailed)?
+}
+
+pub(super) async fn resolve_mattermost_thread(
+    destination: Destination,
+    credential: &str,
+) -> Result<MattermostThread, SelectionError> {
+    let Destination::MattermostPost { server, team, id } = destination else {
+        return Err(SelectionError::InvalidReference);
+    };
+    let lookup = Lookup::new(Some(credential))?;
+    tokio::time::timeout(LOOKUP_TIMEOUT, async {
+        let post = lookup.mattermost_post(&server, &team, &id).await?;
+        if post.team_name.as_deref() != Some(team.as_str()) {
+            return Err(SelectionError::WrongServer);
+        }
+        let root_id = match post.root_id.as_deref() {
+            Some("") => id,
+            Some(root) if mattermost_id(root) && root != id => {
+                let found = lookup
+                    .get(api(server, &["api", "v4", "posts", root])?)
+                    .await?;
+                if found["id"].as_str() != Some(root)
+                    || found["channel_id"].as_str() != Some(post.channel_id.as_str())
+                    || found["root_id"].as_str() != Some("")
+                {
+                    return Err(SelectionError::LookupFailed);
+                }
+                root.to_owned()
+            }
+            _ => return Err(SelectionError::LookupFailed),
+        };
+        Ok(MattermostThread {
+            team_id: post.team_id,
+            channel_id: post.channel_id,
+            root_id,
+        })
+    })
+    .await
+    .map_err(|_| SelectionError::LookupFailed)?
 }
 
 struct Lookup<'a> {
@@ -39,7 +73,23 @@ struct Lookup<'a> {
     credential: &'a str,
 }
 
-impl Lookup<'_> {
+struct MattermostPost {
+    team_id: String,
+    team_name: Option<String>,
+    channel_id: String,
+    root_id: Option<String>,
+}
+
+impl<'a> Lookup<'a> {
+    fn new(credential: Option<&'a str>) -> Result<Self, SelectionError> {
+        let credential = credential
+            .filter(|value| !value.is_empty() && !value.contains("{env:"))
+            .ok_or(SelectionError::MissingConnection)?;
+        let client = crate::http::request_client(Duration::from_secs(5), false)
+            .map_err(|_| SelectionError::LookupFailed)?;
+        Ok(Self { client, credential })
+    }
+
     async fn run(
         &self,
         destination: Destination,
@@ -91,29 +141,44 @@ impl Lookup<'_> {
                 }
                 string_id(&channel["id"], mattermost_id).map(str::to_owned)
             }
-            Destination::MattermostPost { server, team, id } => {
-                let post = self
-                    .get(api(server.clone(), &["api", "v4", "posts", &id])?)
-                    .await?;
-                if post["id"].as_str() != Some(&id) {
-                    return Err(SelectionError::LookupFailed);
-                }
-                let channel_id = string_id(&post["channel_id"], mattermost_id)?;
-                let channel = self
-                    .get(api(server.clone(), &["api", "v4", "channels", channel_id])?)
-                    .await?;
-                let team = self
-                    .get(api(server, &["api", "v4", "teams", "name", &team])?)
-                    .await?;
-                let team_id = string_id(&team["id"], mattermost_id)?;
-                if channel["id"].as_str() != Some(channel_id)
-                    || channel["team_id"].as_str() != Some(team_id)
-                {
-                    return Err(SelectionError::WrongServer);
-                }
-                Ok(channel_id.to_owned())
-            }
+            Destination::MattermostPost { server, team, id } => self
+                .mattermost_post(&server, &team, &id)
+                .await
+                .map(|post| post.channel_id),
         }
+    }
+
+    async fn mattermost_post(
+        &self,
+        server: &Url,
+        team: &str,
+        id: &str,
+    ) -> Result<MattermostPost, SelectionError> {
+        let post = self
+            .get(api(server.clone(), &["api", "v4", "posts", id])?)
+            .await?;
+        if post["id"].as_str() != Some(id) {
+            return Err(SelectionError::LookupFailed);
+        }
+        let channel_id = string_id(&post["channel_id"], mattermost_id)?;
+        let channel = self
+            .get(api(server.clone(), &["api", "v4", "channels", channel_id])?)
+            .await?;
+        let team = self
+            .get(api(server.clone(), &["api", "v4", "teams", "name", team])?)
+            .await?;
+        let team_id = string_id(&team["id"], mattermost_id)?;
+        if channel["id"].as_str() != Some(channel_id)
+            || channel["team_id"].as_str() != Some(team_id)
+        {
+            return Err(SelectionError::WrongServer);
+        }
+        Ok(MattermostPost {
+            team_id: team_id.to_owned(),
+            team_name: team["name"].as_str().map(str::to_owned),
+            channel_id: channel_id.to_owned(),
+            root_id: post["root_id"].as_str().map(str::to_owned),
+        })
     }
 
     async fn telegram(&self, origin: Url, username: &str) -> Result<String, SelectionError> {

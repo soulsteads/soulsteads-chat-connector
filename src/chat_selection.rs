@@ -47,6 +47,14 @@ pub struct ChatReference {
     destination: Destination,
 }
 
+/// The verified team, channel and thread root for a Mattermost post permalink.
+#[derive(Debug, Eq, PartialEq)]
+pub struct MattermostThread {
+    pub team_id: String,
+    pub channel_id: String,
+    pub root_id: String,
+}
+
 enum Destination {
     Exact(String),
     TelegramUsername(String),
@@ -125,6 +133,17 @@ impl ChatReference {
     /// never use a URL or a credential supplied inside the incoming link.
     pub async fn resolve(self, credential: Option<&str>) -> Result<String, SelectionError> {
         lookup::resolve(self.destination, credential, None).await
+    }
+
+    /// Resolve a same-site Mattermost post permalink to its exact thread. For
+    /// a reply, independently verify the root post belongs to the same channel.
+    /// This call cannot grant access. Check all returned IDs against the
+    /// authenticated invocation and the host's allowlists before using them.
+    pub async fn resolve_mattermost_thread(
+        self,
+        credential: &str,
+    ) -> Result<MattermostThread, SelectionError> {
+        lookup::resolve_mattermost_thread(self.destination, credential).await
     }
 
     /// Resolve a WhatsApp room without starting a new session or joining it.
