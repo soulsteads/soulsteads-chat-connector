@@ -57,12 +57,17 @@ not imply that the workflow token can perform the same check.
    jobs. Use the ID and latest successful attempt of that exact run, not a PR
    workflow or an older release.
 3. Run **First crates.io publication** manually on main using the same full
-   SHA, version `0.3.0`, native workflow run ID and attempt. The anonymous
+   SHA, version `0.3.0`, native workflow run ID and attempt. Leave the
+   **Request the protected upload** box unchecked. This default skips
+   credential checks, the upload job and post-publication verification.
+   The anonymous
    qualification job verifies the official GitHub artifact ZIP digest and all
    seven payload checksums, re-packages the crate using pinned Rust 1.100.0,
    compares the crate digest, executes the SDK consumer checks, and runs
    `cargo publish --dry-run`. It also confirms the crate name is not registered.
-4. Review the successful qualification and checksum. Only if the separate
+4. Review the successful qualification and checksum. For an authorized
+   publication, make a fresh dispatch with the same inputs and enable
+   **Request the protected upload**. Qualification runs again. Only if the separate
    credential-scope gate passes its independent metadata checks can the
    protected environment job be scheduled and approved. The upload job rechecks the exact source and
    digest with no registry credentials, then exposes the scoped token to a

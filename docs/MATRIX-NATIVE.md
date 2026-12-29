@@ -2,6 +2,12 @@
 
 **[Chat Connector](../README.md)** / [All guides](README.md)
 
+Cargo combines features across consumers of the same crate version. In a
+build with `matrix-native-encryption`, use the gateway API. The plaintext
+`NativeMatrixSession` and `RestoreSession` exports are intentionally absent
+in that build, including the all-features API reference. Keep a dedicated
+plaintext restoration client in a separate build if you need both modes.
+
 ## Dedicated plaintext session restoration
 
 Use the optional `matrix-native` Cargo feature on Linux or macOS to build

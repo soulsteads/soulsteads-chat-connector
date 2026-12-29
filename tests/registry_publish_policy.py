@@ -212,6 +212,25 @@ class PolicyTests(unittest.TestCase):
             with self.subTest(key=key), self.assertRaises(ValueError):
                 P["verify_consumer_lock"]({"package": [dict(lock_entry, **{key: value})]}, DIGEST)
 
+    def test_release_guide_matches_the_generated_asset_names(self):
+        guide = (ROOT / "docs/RELEASES.md").read_text()
+        for name in P["RELEASE"]["expected_names"]("v" + P["VERSION"]):
+            self.assertIn(name, guide)
+
+    def test_manual_dispatch_qualifies_without_requesting_publication_by_default(self):
+        workflow = (ROOT / P["PUBLISH_WORKFLOW"]).read_text()
+        option = workflow.split("      publish:\n", 1)[1].split("      expected_sha:", 1)[0]
+        self.assertIn("type: boolean", option)
+        self.assertIn("default: false", option)
+        for job in ["qualify", "credential_scope", "publish", "verify"]:
+            with self.subTest(job=job):
+                block = workflow.split("\n  " + job + ":\n", 1)[1]
+                condition = block.split("    if: ", 1)[1].splitlines()[0]
+                if job == "qualify":
+                    self.assertNotIn("inputs.publish", condition)
+                else:
+                    self.assertIn("inputs.publish == true &&", condition)
+
     def test_workflow_manual_and_single_secret_step(self):
         workflow = (ROOT / P["PUBLISH_WORKFLOW"]).read_text()
         self.assertIn("  workflow_dispatch:\n", workflow)

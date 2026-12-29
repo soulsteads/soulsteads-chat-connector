@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.0 (unreleased)
+## 0.3.0
 
 - Move the host transports, scoped replies, activity formatting and native
   menu wire formats used by Agent Messaging into the standalone SDK. Hosts
@@ -11,6 +11,9 @@
 - Add the optional `chat-selection` API for read-only chat lookup, invite
   resolution and bounded discovery. Return an explicit error when a link
   cannot identify one chat or the provider cannot list conversations.
+- Verify Slack thread links against the Web API before running a command.
+  Resolve Mattermost direct conversation links without granting team access.
+  Cancel and drain linked-device callbacks before reporting shutdown.
 - Qualify the default crate, individual provider features and the combined
   host APIs in independent consumers of the Cargo archive. The first
   registry release is pending.

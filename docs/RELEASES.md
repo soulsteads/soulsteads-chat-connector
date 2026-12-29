@@ -5,17 +5,17 @@ features your application uses. The host application supplies authentication,
 network hosting, and permissions. The native packages contain two developer
 fixtures that exercise the public WebChat API with synthetic data.
 
-The filenames below are for v0.2.1. Use them only when the matching
+The filenames below are for v0.3.0. Use them only when the matching
 [published GitHub release](https://github.com/soulsteads/soulsteads-chat-connector/releases)
 and its verified checksum manifest are available. Until then, use the assets
 and manifest from the existing published version.
 
 | Host | Archive | Optional Debian package |
 | --- | --- | --- |
-| Linux x86-64 | `soulsteads-chat-connector-v0.2.1-linux-x86_64.tar.gz` | `soulsteads-chat-connector_0.2.1-1_amd64.deb` |
-| Linux ARM64 | `soulsteads-chat-connector-v0.2.1-linux-aarch64.tar.gz` | `soulsteads-chat-connector_0.2.1-1_arm64.deb` |
-| macOS Intel | `soulsteads-chat-connector-v0.2.1-macos-x86_64.tar.gz` | |
-| macOS Apple silicon | `soulsteads-chat-connector-v0.2.1-macos-arm64.tar.gz` | |
+| Linux x86-64 | `soulsteads-chat-connector-v0.3.0-linux-x86_64.tar.gz` | `soulsteads-chat-connector_0.3.0-1_amd64.deb` |
+| Linux ARM64 | `soulsteads-chat-connector-v0.3.0-linux-aarch64.tar.gz` | `soulsteads-chat-connector_0.3.0-1_arm64.deb` |
+| macOS Intel | `soulsteads-chat-connector-v0.3.0-macos-x86_64.tar.gz` | |
+| macOS Apple silicon | `soulsteads-chat-connector-v0.3.0-macos-arm64.tar.gz` | |
 
 Linux archives are GNU/Linux builds qualified on Ubuntu 24.04 with glibc
 2.39. Use `dpkg-deb -f ./FILE.deb Depends` to inspect the exact architecture's
@@ -29,7 +29,7 @@ Download the file for your platform and `SHA256SUMS` from the same release.
 Use the exact filename in this example.
 
 ```sh
-asset=soulsteads-chat-connector-v0.2.1-linux-x86_64.tar.gz
+asset=soulsteads-chat-connector-v0.3.0-linux-x86_64.tar.gz
 entry=$(awk -v asset="$asset" '$2==asset {print; n++} END {exit n!=1}' SHA256SUMS) &&
   printf '%s\n' "$entry" | shasum -a 256 -c - &&
   tar -xzf "$asset"
@@ -57,7 +57,7 @@ proxy or enter private input.
 
 The registry distribution starts with version 0.3.0 once
 [crates.io lists that version](https://crates.io/crates/soulsteads-chat-connector/0.3.0).
-Check the listing before using this dependency:
+Check the listing before using this dependency.
 
 ```toml
 [dependencies]
@@ -108,10 +108,14 @@ for a tag at that commit. Download the manifest and compare every staged
 asset digest before publishing. The published event only validates the
 existing release and never starts another build. No registry publication is
 part of this workflow. For a first registry publication, use an authorized
-crates.io account and the exact qualified release source. Run
-`cargo publish --dry-run --locked --all-features` first; inspect the package,
+crates.io account and the exact qualified release source. First run
+`cargo publish --dry-run --locked --all-features`. Inspect the package,
 verify its version and notices, and independently check the archived SDK in a
-fresh consumer. Publish only after the source and release gates pass. The first
-publish requires a scoped API token; configure [Trusted Publishing](https://crates.io/docs/trusted-publishing)
+fresh consumer. Publish only after the source and release gates pass. Use a
+scoped API token for the first publish. Configure
+[Trusted Publishing](https://crates.io/docs/trusted-publishing)
 for later releases. Verify the new version in the public registry before
 switching downstream consumers to it.
+
+See [First crates.io publication](REGISTRY-PUBLISH.md) for qualification
+without an upload, the protected publication option and the local handoff.

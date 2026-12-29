@@ -62,11 +62,11 @@ curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads/main/install.
 | Chat app | Receive | Reply | Setup |
 | --- | --- | --- | --- |
 | Telegram | Bot API polling | Original message and forum topic | [Telegram](docs/TELEGRAM.md) |
-| Slack | Signed Events API webhook | Original thread, or a new thread on the original message | [Slack](docs/SLACK.md) |
+| Slack | Signed Events API webhook or Socket Mode | Original thread, or a new thread on the original message | [Slack](docs/SLACK.md) |
 | Discord | Bot Gateway | Original message in its channel or thread | [Discord](docs/DISCORD.md) |
 | Mattermost | Bot WebSocket | Original channel and thread | [Mattermost](docs/MATTERMOST.md) |
-| Matrix | Incremental sync in joined, unencrypted rooms | Original event and thread | [Matrix](docs/MATRIX.md) |
-| WhatsApp | Signed Business Cloud API webhook | Quoted reply to the original one-to-one contact | [WhatsApp Business](docs/WHATSAPP.md) |
+| Matrix | REST sync or the SDK gateway with optional encryption | Original event and thread | [Matrix](docs/MATRIX.md) · [Gateway](docs/MATRIX-NATIVE.md) |
+| WhatsApp | Signed Business webhook or a linked device on Unix | Quoted Business reply or same-chat linked-device reply | [Business](docs/WHATSAPP.md) · [Linked device](docs/WHATSAPP-LINKED-DEVICE.md) |
 | Web chat | Optional in-process provider API | Original app-owned room or thread | [Web chat](docs/WEB.md) |
 
 ## Use it in your app

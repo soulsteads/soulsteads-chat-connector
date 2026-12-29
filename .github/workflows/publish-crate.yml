@@ -3,6 +3,11 @@ name: First crates.io publication
 on:
   workflow_dispatch:
     inputs:
+      publish:
+        description: Request the protected upload after qualification
+        type: boolean
+        required: false
+        default: false
       expected_sha:
         description: Full current main SHA qualified by the Native SDK release workflow
         type: string
@@ -81,7 +86,7 @@ jobs:
   # the protected upload job is never scheduled. See the local maintainer handoff.
   credential_scope:
     needs: qualify
-    if: github.event_name == 'workflow_dispatch' && github.repository_id == '1500199827' && github.ref == 'refs/heads/main' && needs.qualify.result == 'success'
+    if: inputs.publish == true && github.event_name == 'workflow_dispatch' && github.repository_id == '1500199827' && github.ref == 'refs/heads/main' && needs.qualify.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -100,7 +105,7 @@ jobs:
 
   publish:
     needs: [qualify, credential_scope]
-    if: github.event_name == 'workflow_dispatch' && github.repository_id == '1500199827' && github.ref == 'refs/heads/main' && needs.qualify.result == 'success' && needs.credential_scope.result == 'success'
+    if: inputs.publish == true && github.event_name == 'workflow_dispatch' && github.repository_id == '1500199827' && github.ref == 'refs/heads/main' && needs.qualify.result == 'success' && needs.credential_scope.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     environment: crates-io-first-publish
@@ -148,7 +153,7 @@ jobs:
   verify:
     needs: [qualify, publish]
     # If Cargo reports an uncertain upload, inspect the registry rather than retry it.
-    if: always() && github.event_name == 'workflow_dispatch' && github.repository_id == '1500199827' && github.ref == 'refs/heads/main' && needs.qualify.result == 'success' && (needs.publish.result == 'success' || needs.publish.result == 'failure')
+    if: always() && inputs.publish == true && github.event_name == 'workflow_dispatch' && github.repository_id == '1500199827' && github.ref == 'refs/heads/main' && needs.qualify.result == 'success' && (needs.publish.result == 'success' || needs.publish.result == 'failure')
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
