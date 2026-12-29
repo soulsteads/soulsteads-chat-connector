@@ -4,7 +4,7 @@
 
 Dokumen ini merupakan terjemahan Bahasa Indonesia dari [README bahasa Inggris](README.md), yang menjadi rujukan utama.
 
-<!-- English source: README.md at a10f3b70d9b36fb76d5abb0713f310c49cd614e7 (blob 354d07e4779f0bb8bfc9d7dbbcfca49c7f3c214d). -->
+<!-- English source: README.md at a10f3b70d9b3 (blob 354d07e4779f). -->
 
 ![Chat Connector — Integrasikan chat ke aplikasi Anda.](assets/masthead.svg)
 
@@ -48,7 +48,7 @@ Jelajahi indikator mengetik, pembaruan alat, dan balasan berformat pada test ben
 - **Instalasi:** Hanya alat uji pengembang lokal versi stabil yang dipatok. Tidak memulai layanan atau menerbitkan crate.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads/main/install.sh | bash -s -- chat-connector
+curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads-chat-connector/main/install.sh | bash
 ```
 
 <a name="provider-setup"></a>

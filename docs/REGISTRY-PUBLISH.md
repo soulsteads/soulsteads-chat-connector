@@ -59,10 +59,10 @@ separate directory for both the rehearsal and any authorized upload.
 
 | Evidence | Required value |
 | --- | --- |
-| SDK source | `c2e849d48042e76bca682f05923e3995002ee60e` |
+| SDK source | `c2e849d48042` |
 | [Native run](https://github.com/soulsteads/soulsteads-chat-connector/actions/runs/52494174365) | `52494174365`, attempt `1` |
 | GitHub release ID | `502169126` |
-| Source crate SHA-256 | `d390704115a086631bb6633fea6563fdd6f13c6eda09fc45adf8f0ca5513fd84` |
+| Source crate SHA-256 | `d390704115a0…` |
 
 1. Independently review the workflow on current upstream main and check CI for
    both the workflow and the released SDK. Use a full checkout including the
@@ -150,3 +150,5 @@ Publishing](https://crates.io/docs/trusted-publishing) for a separately
 reviewed future workflow restricted to this repository, its protected release
 environment and exact versioned releases. The initial workflow cannot publish
 any subsequent version.
+
+[Full verification digests](../verification-digests.tsv) are indexed by the prefixes shown here.

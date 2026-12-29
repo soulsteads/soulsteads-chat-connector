@@ -6,6 +6,7 @@ git diff --check
 git diff --cached --check
 bash -n validate.sh
 bash -n build.sh
+bash -n install.sh
 (cd vendor && shasum -a 256 -c soulsteads-build.sha256)
 cargo metadata --locked --no-deps --format-version 1 >/dev/null
 

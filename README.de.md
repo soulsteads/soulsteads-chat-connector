@@ -4,7 +4,7 @@
 
 Dies ist die deutsche Übersetzung der [englischen README](README.md), die maßgeblich bleibt.
 
-<!-- English source: README.md at a10f3b70d9b36fb76d5abb0713f310c49cd614e7 (blob 354d07e4779f0bb8bfc9d7dbbcfca49c7f3c214d). -->
+<!-- English source: README.md at a10f3b70d9b3 (blob 354d07e4779f). -->
 
 ![Chat Connector — Integriere Chat in deine Anwendung.](assets/masthead.svg)
 
@@ -48,7 +48,7 @@ Erkunde Tippanzeigen, Tool-Aktualisierungen und formatierte Antworten auf dem ob
 - **Installation:** Nur die festgelegte stabile Version der lokalen Entwickler-Testwerkzeuge. Keine Dienste werden gestartet und kein Crate veröffentlicht.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads/main/install.sh | bash -s -- chat-connector
+curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads-chat-connector/main/install.sh | bash
 ```
 
 <a name="provider-setup"></a>

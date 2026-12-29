@@ -4,7 +4,7 @@
 
 この文書は [英語版 README](README.md) の日本語訳です。英語版が正本です。
 
-<!-- English source: README.md at a10f3b70d9b36fb76d5abb0713f310c49cd614e7 (blob 354d07e4779f0bb8bfc9d7dbbcfca49c7f3c214d). -->
+<!-- English source: README.md at a10f3b70d9b3 (blob 354d07e4779f). -->
 
 ![Chat Connector — アプリにチャット機能を組み込む。](assets/masthead.svg)
 
@@ -48,7 +48,7 @@ Soulsteads Chat Connector は、独自のアプリを Slack、Telegram、Discord
 - **インストール対象:** 固定された安定版の開発者向けローカルテストツールのみ。サービスの起動や crate の公開は行いません。
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads/main/install.sh | bash -s -- chat-connector
+curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads-chat-connector/main/install.sh | bash
 ```
 
 <a name="provider-setup"></a>

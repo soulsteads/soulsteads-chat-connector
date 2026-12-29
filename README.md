@@ -54,7 +54,7 @@ Explore typing, tool updates and formatted replies with the local web-provider t
 - **Installs:** The stable, pinned local developer test tools only. No service startup or crate publication.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads/main/install.sh | bash -s -- chat-connector
+curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads-chat-connector/main/install.sh | bash
 ```
 
 ## Provider setup

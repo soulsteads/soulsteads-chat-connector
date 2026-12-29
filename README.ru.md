@@ -4,7 +4,7 @@
 
 Это русский перевод [английского README](README.md), который остаётся исходной версией.
 
-<!-- English source: README.md at a10f3b70d9b36fb76d5abb0713f310c49cd614e7 (blob 354d07e4779f0bb8bfc9d7dbbcfca49c7f3c214d). -->
+<!-- English source: README.md at a10f3b70d9b3 (blob 354d07e4779f). -->
 
 ![Chat Connector — встроите чат в своё приложение.](assets/masthead.svg)
 
@@ -48,7 +48,7 @@ Soulsteads Chat Connector — это SDK на Rust для подключения
 - **Установка:** Только фиксированная стабильная версия локальных тестовых инструментов разработчика. Службы не запускаются, crate не публикуется.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads/main/install.sh | bash -s -- chat-connector
+curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads-chat-connector/main/install.sh | bash
 ```
 
 <a name="provider-setup"></a>

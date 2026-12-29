@@ -6,8 +6,8 @@ Use these focused Connector tests to verify presentation behavior independently
 of Agent Messaging. They cover the first migrated fixture slice: tool status,
 command-preview visibility and output visibility, derived from `ordinary_command_previews_are_literal_and_opt_out_keeps_status_on_real_wire`
 and `hidden_command_title_does_not_leak_when_only_selected_output_is_sent` in
-[Soulsteads Agent Messaging's shell activity fixtures](https://github.com/soulsteads/soulsteads-agent-messaging/blob/7f214f4345f27290d221a01f608ddff960a19751/tests/shell_activity_parity.rs)
-(main commit `7f214f4345f27290d221a01f608ddff960a19751`).
+[Soulsteads Agent Messaging's shell activity fixtures](https://github.com/soulsteads/soulsteads-agent-messaging/blob/7f214f4345f2/tests/shell_activity_parity.rs)
+(main commit `7f214f4345f2`).
 The test data and assertions are adapted to this crate's public `ToolPreview` and
 `Chat` API. No Agent Messaging dependency, ACP harness, external account, or
 runner is needed.
