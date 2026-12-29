@@ -4,7 +4,11 @@ use reqwest::Url;
 use serde_json::{Value, json};
 use std::{sync::Arc, time::Duration};
 
+mod activity;
 mod rich_text;
+pub use activity::{
+    SlackActivity, SlackActivityMessage, SlackToolPage, SlackToolRow, activity_text, render_activity,
+};
 pub use rich_text::{SlackRichTextBlock, SlackRichTextSection, SlackRichTextSpan};
 
 const FILE_LIMIT: usize = 256 * 1024;

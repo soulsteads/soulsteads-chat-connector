@@ -13,7 +13,7 @@ exclude = ["platform/", ".gitmodules"]
 default = []
 acp = ["formatting", "dep:serde_json"]
 web = ["formatting", "dep:serde", "dep:tokio"]
-formatting = ["dep:pulldown-cmark", "dep:url"]
+formatting = ["dep:pulldown-cmark", "dep:unicode-segmentation", "dep:url"]
 bot-http = ["dep:reqwest", "reqwest/multipart", "dep:serde_json", "dep:tokio", "dep:url"]
 chat-selection = ["bot-http", "dep:percent-encoding", "dep:serde"]
 mattermost = ["bot-http", "formatting", "dep:serde", "websocket", "dep:subtle", "dep:reqwest", "dep:serde_json", "dep:futures-util"]
@@ -34,6 +34,7 @@ websocket = ["dep:tokio", "dep:tokio-tungstenite", "dep:rustls", "dep:webpki-roo
 [dependencies]
 serde = { version = "1", features = ["derive"], optional = true }
 pulldown-cmark = { version = "0.13", default-features = false, optional = true }
+unicode-segmentation = { version = "1", optional = true }
 url = { version = "2", optional = true }
 percent-encoding = { version = "2", optional = true }
 uuid = { version = "1", features = ["v4"], optional = true }

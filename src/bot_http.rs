@@ -122,10 +122,13 @@ impl SinglePosts<'_> {
     }
 }
 
-#[cfg(any(feature = "discord", feature = "mattermost"))]
 impl JsonResponse {
-    pub(crate) fn required(self, platform: Platform) -> Result<Value, Error> {
-        if !(200..300).contains(&self.status) || self.body["ok"] == false {
+    /// Check the status and any provider success envelope before using the body.
+    pub fn required(self, platform: Platform) -> Result<Value, Error> {
+        if !(200..300).contains(&self.status)
+            || self.body["ok"] == false
+            || (platform == Platform::Slack && self.body["ok"] != true)
+        {
             return Err(Error::Rejected(platform, self.status));
         }
         Ok(self.body)
@@ -504,4 +507,30 @@ pub(crate) async fn read_body(mut response: Response, limit: usize) -> Result<Ve
         bytes.extend_from_slice(&chunk);
     }
     Ok(bytes)
+}
+
+#[cfg(test)]
+mod response_tests {
+    use super::{Error, JsonResponse, Platform};
+    use serde_json::{Value, json};
+
+    #[test]
+    fn required_response_respects_each_provider_envelope() {
+        let required = |platform, status, body| JsonResponse { status, body }.required(platform);
+        assert!(required(Platform::Discord, 204, Value::Null).is_ok());
+        assert!(required(Platform::Mattermost, 200, json!({"id":"post"})).is_ok());
+        assert!(required(Platform::Slack, 200, json!({"ok":true})).is_ok());
+        assert!(matches!(
+            required(Platform::Slack, 200, json!({})),
+            Err(Error::Rejected(Platform::Slack, 200))
+        ));
+        assert!(matches!(
+            required(Platform::Mattermost, 200, json!({"ok":false})),
+            Err(Error::Rejected(Platform::Mattermost, 200))
+        ));
+        assert!(matches!(
+            required(Platform::Discord, 503, json!({"ok":true})),
+            Err(Error::Rejected(Platform::Discord, 503))
+        ));
+    }
 }

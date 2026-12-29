@@ -510,3 +510,34 @@ async fn drive(
 #[cfg(test)]
 #[path = "../tests/unit/mattermost.rs"]
 mod tests;
+
+/// Split an ordinary host reply at Mattermost’s conservative UTF-16 limit.
+pub fn split_host_reply(mut text: &str) -> Vec<String> {
+    use crate::format::grapheme_boundary;
+    const MATTERMOST_REPLY_LIMIT: usize = 3900;
+    let mut chunks = Vec::new();
+    while !text.is_empty() {
+        let boundary = grapheme_boundary(text, MATTERMOST_REPLY_LIMIT);
+        let (chunk, rest) = text.split_at(boundary);
+        chunks.push(chunk.to_owned());
+        text = rest;
+    }
+    chunks
+}
+
+#[cfg(test)]
+mod host_reply_tests {
+    use super::split_host_reply;
+
+    #[test]
+    fn mattermost_host_replies_preserve_whole_graphemes_across_the_utf16_limit() {
+        let prefix = "a".repeat(3899);
+        let input = format!("{prefix}👩🏾‍💻z");
+        assert_eq!(split_host_reply(&input), [prefix, "👩🏾‍💻z".into()]);
+        assert!(split_host_reply("").is_empty());
+        let oversized_cluster = format!("e{}", "\u{301}".repeat(4000));
+        let chunks = split_host_reply(&oversized_cluster);
+        assert_eq!(chunks.concat(), oversized_cluster);
+        assert_eq!(chunks[0].encode_utf16().count(), 3900);
+    }
+}

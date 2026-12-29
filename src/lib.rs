@@ -5,6 +5,8 @@ use std::future::Future;
 
 pub mod chat_choice;
 pub mod access;
+#[cfg(feature = "formatting")]
+pub mod activity;
 mod attachment;
 #[cfg(feature = "bot-http")]
 pub mod bot_http;

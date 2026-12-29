@@ -746,3 +746,37 @@ pub(crate) fn preview_has_hidden_controls(text: &str) -> bool {
 #[cfg(test)]
 #[path = "../tests/unit/format.rs"]
 mod tests;
+
+/// Find the longest prefix that fits in a post without splitting a grapheme.
+/// Returns zero if the first scalar exceeds the limit.
+pub fn grapheme_boundary(text: &str, limit: usize) -> usize {
+    use unicode_segmentation::UnicodeSegmentation;
+
+    let mut units = 0;
+    let mut boundary = 0;
+    for (offset, grapheme) in text.grapheme_indices(true) {
+        let next = units + grapheme.encode_utf16().count();
+        if next > limit {
+            break;
+        }
+        units = next;
+        boundary = offset + grapheme.len();
+    }
+    if boundary > 0 || text.is_empty() {
+        return boundary;
+    }
+    // A single cluster can exceed the entire limit. Fall back to a scalar
+    // boundary so the sender can make progress without losing any text.
+    let mut units = 0;
+    text.char_indices()
+        .find_map(|(offset, character)| {
+            let next = units + character.len_utf16();
+            if next > limit {
+                Some(offset)
+            } else {
+                units = next;
+                None
+            }
+        })
+        .unwrap_or(text.len())
+}

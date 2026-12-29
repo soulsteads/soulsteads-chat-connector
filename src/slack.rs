@@ -20,9 +20,10 @@ mod socket;
 pub use approvals::{ApprovalDecision, ApprovalPrompt, ApprovalReaction};
 #[cfg(feature = "slack-socket-mode")]
 pub use host_api::{
-    SlackButtonMenu, SlackHostError, SlackIdentity, SlackRenderedMessage, SlackRichTextBlock,
-    SlackRichTextSection, SlackRichTextSpan, SlackSelectMenu, SlackTextFiles, SlackWebApi,
-    escape_slack_text, slack_host_timestamp,
+    SlackActivity, SlackActivityMessage, SlackButtonMenu, SlackHostError, SlackIdentity,
+    SlackRenderedMessage, SlackRichTextBlock, SlackRichTextSection, SlackRichTextSpan, SlackSelectMenu,
+    SlackTextFiles, SlackToolPage, SlackToolRow, SlackWebApi, activity_text, escape_slack_text,
+    render_activity, slack_host_timestamp,
 };
 pub use menus::{MenuChoice, MenuStyle, PostedMenu};
 pub use slash::{SlackSlashCommand, slack_slash_manifest_fragment};
