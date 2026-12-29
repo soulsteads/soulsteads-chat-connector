@@ -6,10 +6,12 @@
 //! displays QR material privately, and starts the session.
 
 use std::{
+    collections::HashMap,
     future::Future,
     path::{Path, PathBuf},
+    pin::Pin,
     sync::Arc,
-    time::Duration,
+    time::{Duration, Instant},
 };
 use tokio::sync::{Mutex, watch};
 use whatsapp_rust::{
@@ -109,6 +111,104 @@ pub enum QuoteTarget {
     SameChat(String),
     /// The quote is malformed, cross-chat, or delivered during offline sync.
     Unusable,
+}
+
+/// A live same-self-chat reaction. It conveys routing facts only; the host
+/// must correlate the exact target with its own pending one-use control.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Reaction {
+    pub chat: String,
+    pub canonical_chat: String,
+    /// Provider-supplied alternate direct-chat address, when available.
+    pub alternate_chat: Option<String>,
+    pub sender_user: String,
+    pub id: String,
+    pub target: String,
+    pub text: String,
+}
+
+type ReactionCallback =
+    Arc<dyn Fn(Reaction, Reply) -> Pin<Box<dyn Future<Output = ()> + Send>> + Send + Sync>;
+#[derive(Default)]
+struct ReactionTracker(std::sync::Mutex<HashMap<(String, String), Instant>>);
+impl ReactionTracker {
+    fn admit(&self, chat: &str, id: &str) -> bool {
+        let Ok(mut seen) = self.0.lock() else {
+            return false;
+        };
+        seen.retain(|_, at| at.elapsed() < Duration::from_secs(600));
+        let key = (chat.to_owned(), id.to_owned());
+        if seen.len() >= 8192 || seen.contains_key(&key) {
+            return false;
+        }
+        seen.insert(key, Instant::now());
+        true
+    }
+}
+
+fn reaction(context: &MessageContext, tracker: &ReactionTracker) -> Option<Reaction> {
+    let info = &context.info;
+    let source = &info.source;
+    if info.is_offline
+        || info.unavailable_request_id.is_some()
+        || !source.is_from_me
+        || source.is_group
+        || source.chat.user != source.sender.user
+    {
+        return None;
+    }
+    let valid_id =
+        |id: &str| (1..=128).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_graphic());
+    if context.message.conversation.is_some()
+        || context.message.extended_text_message.as_option().is_some()
+    {
+        return None;
+    }
+    let payload = context.message.reaction_message.as_option()?;
+    let key = payload.key.as_option()?;
+    let target = key.id.as_deref().filter(|id| valid_id(id))?;
+    let same_chat = key.remote_jid.as_deref().is_none_or(|remote| {
+        remote
+            .parse::<Jid>()
+            .is_ok_and(|remote| remote.is_same_chat_as(&source.chat))
+    });
+    let text = payload.text.as_deref().filter(|text| {
+        !text.is_empty() && text.len() <= 32 && !text.chars().any(char::is_control)
+    })?;
+    if !valid_id(&info.id)
+        || !same_chat
+        || key.from_me != Some(true)
+        || !tracker.admit(&source.chat.to_non_ad_string(), &info.id)
+    {
+        return None;
+    }
+    let alternate_chat = source
+        .recipient_alt
+        .as_ref()
+        .filter(|alternate| {
+            (source.chat.is_lid() && alternate.is_pn())
+                || (source.chat.is_pn() && alternate.is_lid())
+        })
+        .map(|alternate| alternate.to_non_ad_string());
+    Some(Reaction {
+        chat: source.chat.to_string(),
+        canonical_chat: source.chat.to_non_ad_string(),
+        alternate_chat,
+        sender_user: source.sender.user.to_string(),
+        id: info.id.clone(),
+        target: target.into(),
+        text: text.into(),
+    })
+}
+
+async fn dispatch_reaction(
+    context: MessageContext,
+    tracker: &ReactionTracker,
+    callback: &ReactionCallback,
+) {
+    if let Some(event) = reaction(&context, tracker) {
+        callback(event, Reply(context)).await;
+    }
 }
 
 /// Reply to the original message's chat without exposing the native client.
@@ -466,6 +566,7 @@ impl LinkedDevice {
             private_database(directory, StateDirectory::Existing)?,
             pairing,
             None::<fn(TextMessage, Reply) -> std::future::Ready<()>>,
+            None,
             TokioWebSocketTransportFactory::new(),
             None,
         )
@@ -491,8 +592,70 @@ impl LinkedDevice {
             private_database(directory, StateDirectory::Create)?,
             pairing,
             Some(receive),
+            None,
             TokioWebSocketTransportFactory::new(),
             None,
+        )
+        .await
+    }
+
+    /// Prepare text and live self-chat reaction callbacks. Reactions are
+    /// untrusted observations, never approvals or command authorization.
+    pub async fn prepare_with_interactions<F, Fut, R, Recv, Q, React>(
+        directory: &Path,
+        pairing: F,
+        receive: R,
+        react: Q,
+    ) -> Result<Self, Error>
+    where
+        F: Fn(PairingQr) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = ()> + Send + 'static,
+        R: Fn(TextMessage, Reply) -> Recv + Send + Sync + 'static,
+        Recv: Future<Output = ()> + Send + 'static,
+        Q: Fn(Reaction, Reply) -> React + Send + Sync + 'static,
+        React: Future<Output = ()> + Send + 'static,
+    {
+        let callback: ReactionCallback =
+            Arc::new(move |event, reply| Box::pin(react(event, reply)));
+        Self::prepare_inner(
+            private_database(directory, StateDirectory::Create)?,
+            pairing,
+            Some(receive),
+            Some(callback),
+            TokioWebSocketTransportFactory::new(),
+            None,
+        )
+        .await
+    }
+
+    #[doc(hidden)]
+    pub async fn prepare_loopback_with_interactions<F, Fut, R, Recv, Q, React>(
+        directory: &Path,
+        pairing: F,
+        receive: R,
+        react: Q,
+        address: std::net::SocketAddr,
+    ) -> Result<Self, Error>
+    where
+        F: Fn(PairingQr) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = ()> + Send + 'static,
+        R: Fn(TextMessage, Reply) -> Recv + Send + Sync + 'static,
+        Recv: Future<Output = ()> + Send + 'static,
+        Q: Fn(Reaction, Reply) -> React + Send + Sync + 'static,
+        React: Future<Output = ()> + Send + 'static,
+    {
+        if !address.ip().is_loopback() {
+            return Err(Error::Preparation);
+        }
+        let callback: ReactionCallback =
+            Arc::new(move |event, reply| Box::pin(react(event, reply)));
+        Self::prepare_inner(
+            private_database(directory, StateDirectory::FreshFixture)?,
+            pairing,
+            Some(receive),
+            Some(callback),
+            TokioWebSocketTransportFactory::new().with_url(format!("ws://{address}/whatsapp")),
+            Some((2, 3000, 0)),
         )
         .await
     }
@@ -519,6 +682,7 @@ impl LinkedDevice {
             private_database(directory, StateDirectory::FreshFixture)?,
             pairing,
             Some(receive),
+            None,
             TokioWebSocketTransportFactory::new().with_url(format!("ws://{address}/whatsapp")),
             Some((2, 3000, 0)),
         )
@@ -529,6 +693,7 @@ impl LinkedDevice {
         database: PathBuf,
         pairing: F,
         receive: Option<R>,
+        react: Option<ReactionCallback>,
         transport: T,
         version: Option<(u32, u32, u32)>,
     ) -> Result<Self, Error>
@@ -555,6 +720,16 @@ impl LinkedDevice {
             builder = builder.on_message(move |context| {
                 let receive = receive.clone();
                 dispatch_message(context, move |message, reply| receive(message, reply))
+            });
+        }
+        if let Some(react) = react {
+            let tracker = Arc::new(ReactionTracker::default());
+            builder = builder.on_message(move |context| {
+                let react = react.clone();
+                let tracker = tracker.clone();
+                async move {
+                    dispatch_reaction(context, &tracker, &react).await;
+                }
             });
         }
         let pairing = Arc::new(pairing);
@@ -1171,6 +1346,98 @@ mod tests {
             assert_eq!(message.sender_user, "12025550101");
             assert_eq!(message.text, "!pick AB12 2");
         }
+    }
+
+    #[tokio::test]
+    async fn linked_reactions_are_live_same_self_chat_and_deduplicated() {
+        use whatsapp_rust::wacore::types::message::{MessageInfo, MessageSource};
+        let (_root, directory) = directory();
+        let device = LinkedDevice::prepare(&directory, |_| async {})
+            .await
+            .unwrap();
+        let mut info = MessageInfo {
+            source: MessageSource {
+                chat: "12025550101:2@s.whatsapp.net".parse().unwrap(),
+                sender: "12025550101:3@s.whatsapp.net".parse().unwrap(),
+                is_from_me: true,
+                ..Default::default()
+            },
+            id: "reaction-id".into(),
+            ..Default::default()
+        };
+        let make = |remote: Option<&str>, from_me: bool, text: &str| wa::Message {
+            reaction_message: wa::message::ReactionMessage {
+                key: wa::MessageKey {
+                    remote_jid: remote.map(str::to_owned),
+                    from_me: Some(from_me),
+                    id: Some("menu-id".into()),
+                    ..Default::default()
+                }
+                .into(),
+                text: Some(text.into()),
+                ..Default::default()
+            }
+            .into(),
+            ..Default::default()
+        };
+        let tracker = ReactionTracker::default();
+        let context = |message: &wa::Message, info: &MessageInfo| {
+            MessageContext::from_parts(message, info, device.bot.client())
+        };
+        let valid = make(None, true, "✅");
+        info.is_offline = true;
+        assert!(reaction(&context(&valid, &info), &tracker).is_none());
+        info.is_offline = false;
+        info.unavailable_request_id = Some("recovered".into());
+        assert!(reaction(&context(&valid, &info), &tracker).is_none());
+        info.unavailable_request_id = None;
+        assert!(
+            reaction(
+                &context(&make(Some("12025550199@s.whatsapp.net"), true, "✅"), &info),
+                &tracker
+            )
+            .is_none()
+        );
+        assert!(reaction(&context(&make(None, false, "✅"), &info), &tracker).is_none());
+        assert!(reaction(&context(&make(None, true, ""), &info), &tracker).is_none());
+        let mut mixed = valid.clone();
+        mixed.conversation = Some("not a reaction-only message".into());
+        assert!(reaction(&context(&mixed, &info), &tracker).is_none());
+        info.source.is_group = true;
+        assert!(reaction(&context(&valid, &info), &tracker).is_none());
+        info.source.is_group = false;
+        info.source.is_from_me = false;
+        assert!(reaction(&context(&valid, &info), &tracker).is_none());
+        info.source.is_from_me = true;
+        let event = reaction(&context(&valid, &info), &tracker).unwrap();
+        assert_eq!(event.target, "menu-id");
+        assert_eq!(event.id, "reaction-id");
+        assert_eq!(event.sender_user, "12025550101");
+        assert_eq!(event.text, "✅");
+        assert!(
+            reaction(&context(&valid, &info), &tracker).is_none(),
+            "replayed event must not be delivered"
+        );
+        info.id = "fresh-reaction".into();
+        assert!(reaction(&context(&valid, &info), &tracker).is_some());
+        let tracker = ReactionTracker::default();
+        let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel();
+        let callback: ReactionCallback = Arc::new(move |event, _| {
+            let sender = sender.clone();
+            Box::pin(async move {
+                sender.send(event).unwrap();
+            })
+        });
+        dispatch_reaction(context(&valid, &info), &tracker, &callback).await;
+        dispatch_reaction(context(&valid, &info), &tracker, &callback).await;
+        info.id = "offline-reaction".into();
+        info.is_offline = true;
+        dispatch_reaction(context(&valid, &info), &tracker, &callback).await;
+        assert_eq!(receiver.try_recv().unwrap().target, "menu-id");
+        assert!(
+            receiver.try_recv().is_err(),
+            "duplicates and offline deliveries must not reach the host"
+        );
     }
 
     #[tokio::test]
