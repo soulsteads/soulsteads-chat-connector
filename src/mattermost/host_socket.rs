@@ -6,6 +6,7 @@ use futures_util::{SinkExt, StreamExt};
 use reqwest::Url;
 use serde_json::{Value, json};
 use std::time::Duration;
+use tokio::time::{Instant, Interval, interval_at};
 
 use super::{HostSocketEvent, host_attachments::HostPostedFiles};
 
@@ -49,6 +50,7 @@ impl HostPosted {
 pub struct HostSocket {
     socket: Socket,
     typing_seq: u64,
+    keepalive: Interval,
 }
 
 impl HostSocket {
@@ -86,15 +88,27 @@ impl HostSocket {
             )
             .await
             .map_err(|_| Error::Transport)?;
+        let period = Duration::from_secs(30);
         Ok(Self {
             socket,
             typing_seq: 2,
+            keepalive: interval_at(Instant::now() + period, period),
         })
     }
 
+    /// Read the next wire event while sending the connection's periodic pings.
+    /// The host decides whether a received authentication response or pong
+    /// establishes health. Poll this method alongside the host's shutdown and
+    /// other socket operations.
     pub async fn next_event(&mut self) -> Result<HostSocketEvent, super::HostSocketError> {
         use super::HostSocketError as Error;
-        Ok(match self.socket.next().await {
+        let frame = loop {
+            tokio::select! {
+                frame = self.socket.next() => break frame,
+                _ = self.keepalive.tick() => self.ping().await?,
+            }
+        };
+        Ok(match frame {
             Some(Ok(Frame::Text(text))) => {
                 let value: Value = serde_json::from_str(&text).map_err(|_| Error::Payload)?;
                 if value["seq_reply"] == 1 {

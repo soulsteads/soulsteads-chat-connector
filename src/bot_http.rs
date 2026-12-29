@@ -165,6 +165,50 @@ impl PreparedPost {
             .map(SingleResponse)
             .map_err(|_| Error::Transport(self.platform))
     }
+
+    #[cfg(any(feature = "discord", feature = "telegram"))]
+    pub(crate) fn refresh_typing(self, period: Duration) -> TypingRefresh {
+        TypingRefresh(tokio::spawn(async move {
+            let mut ticks = tokio::time::interval(period);
+            ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+            loop {
+                ticks.tick().await;
+                let Some(request) = self.request.try_clone() else {
+                    return;
+                };
+                if self
+                    .client
+                    .execute(request)
+                    .await
+                    .is_ok_and(|response| response.status() == StatusCode::TOO_MANY_REQUESTS)
+                {
+                    return;
+                }
+            }
+        }))
+    }
+}
+
+/// A provider typing task which refreshes immediately, then at the provider's
+/// cadence. HTTP 429 ends the task. Dropping the guard cancels its pending work.
+#[cfg(any(feature = "discord", feature = "telegram"))]
+#[must_use = "dropping the guard stops typing refresh"]
+pub struct TypingRefresh(tokio::task::JoinHandle<()>);
+
+#[cfg(any(feature = "discord", feature = "telegram"))]
+impl TypingRefresh {
+    /// Cancel the refresh and wait for its task to exit.
+    pub async fn stop(mut self) {
+        self.0.abort();
+        let _ = (&mut self.0).await;
+    }
+}
+
+#[cfg(any(feature = "discord", feature = "telegram"))]
+impl Drop for TypingRefresh {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
 }
 
 /// Response to one non-retried request. Typing needs only the status.
@@ -532,5 +576,53 @@ mod response_tests {
             required(Platform::Discord, 503, json!({"ok":true})),
             Err(Error::Rejected(Platform::Discord, 503))
         ));
+    }
+
+    #[cfg(any(feature = "discord", feature = "telegram"))]
+    #[tokio::test]
+    async fn typing_refresh_stops_on_throttle() {
+        use super::{BotHttp, Duration};
+        use axum::{Json, Router, http::StatusCode, routing::post};
+        use tokio::{net::TcpListener, sync::mpsc, time::timeout};
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let site = format!("http://{}", listener.local_addr().unwrap());
+        let (sent, mut bodies) = mpsc::unbounded_channel();
+        let first = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
+        let router = Router::new().fallback(post(move |Json(body): Json<Value>| {
+            let sent = sent.clone();
+            let first = first.clone();
+            async move {
+                sent.send(body).unwrap();
+                if first.swap(false, std::sync::atomic::Ordering::Relaxed) {
+                    StatusCode::NO_CONTENT
+                } else {
+                    StatusCode::TOO_MANY_REQUESTS
+                }
+            }
+        }));
+        let peer = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+        let typing = json!({"action":"typing"});
+        let guard = BotHttp::new(Platform::Discord, &site, "fixture")
+            .single_posts(Duration::from_secs(2))
+            .unwrap()
+            .prepare("typing", &typing)
+            .unwrap()
+            .refresh_typing(Duration::from_millis(30));
+        for _ in 0..2 {
+            assert_eq!(
+                timeout(Duration::from_secs(2), bodies.recv())
+                    .await
+                    .unwrap(),
+                Some(typing.clone())
+            );
+        }
+        assert!(
+            timeout(Duration::from_millis(120), bodies.recv())
+                .await
+                .is_err()
+        );
+        guard.stop().await;
+        peer.abort();
     }
 }

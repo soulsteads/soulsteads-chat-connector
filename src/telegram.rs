@@ -251,6 +251,17 @@ impl<'a> BotApi<'a> {
         Ok(BotTyping(self.http.single_posts(Duration::from_secs(2))?))
     }
 
+    /// Start a Tokio task that refreshes typing every four seconds for the
+    /// supplied chat and topic. Keep the guard for as long as typing is visible.
+    pub fn start_typing(
+        &self,
+        chat: &str,
+        topic: Option<i64>,
+    ) -> Result<crate::bot_http::TypingRefresh, BotApiError> {
+        let request = self.typing_session()?.prepare(chat, topic)?;
+        Ok(request.refresh_typing(Duration::from_secs(4)))
+    }
+
     /// One non-retry HTTP session for command-menu reconciliation.
     pub fn command_menu(&self) -> Result<BotCommandMenu<'_>, BotApiError> {
         Ok(BotCommandMenu(
@@ -380,21 +391,25 @@ impl<'a> BotApi<'a> {
     }
 }
 
-/// Reusable, short-budget typing transport. The host owns refresh cadence.
+/// Reusable, short-budget transport for hosts that send individual typing requests.
 pub struct BotTyping<'a>(crate::bot_http::SinglePosts<'a>);
 
 impl BotTyping<'_> {
     /// `true` means Telegram throttled this heartbeat. No body read or retry.
     pub async fn send(&self, chat: &str, topic: Option<i64>) -> Result<bool, BotApiError> {
-        let response = self
-            .0
-            .prepare(
-                "sendChatAction",
-                &json!({"chat_id":chat,"action":"typing","message_thread_id":topic}),
-            )?
-            .send()
-            .await?;
+        let response = self.prepare(chat, topic)?.send().await?;
         Ok(response.status() == 429)
+    }
+
+    fn prepare(
+        &self,
+        chat: &str,
+        topic: Option<i64>,
+    ) -> Result<crate::bot_http::PreparedPost, BotApiError> {
+        Ok(self.0.prepare(
+            "sendChatAction",
+            &json!({"chat_id":chat,"action":"typing","message_thread_id":topic}),
+        )?)
     }
 }
 

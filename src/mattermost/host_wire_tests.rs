@@ -15,6 +15,43 @@ fn packet(post: Value) -> Value {
     json!({"event":"posted","data":{"channel_type":"D","post":post}})
 }
 
+#[tokio::test]
+async fn host_socket_refreshes_keepalive_while_receiving_events() {
+    use super::{Frame, HostSocket, HostSocketEvent};
+    use futures_util::{SinkExt, StreamExt};
+    use std::time::Duration;
+    use tokio::{net::TcpListener, time::timeout};
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let site = format!("http://{}", listener.local_addr().unwrap());
+    let peer = tokio::spawn(async move {
+        let (tcp, _) = listener.accept().await.unwrap();
+        let mut ws = tokio_tungstenite::accept_async(tcp).await.unwrap();
+        assert!(matches!(ws.next().await.unwrap().unwrap(), Frame::Text(_)));
+        ws.send(json!({"seq_reply":1,"status":"OK"}).to_string().into())
+            .await
+            .unwrap();
+        assert_eq!(
+            ws.next().await.unwrap().unwrap(),
+            Frame::Ping(Vec::new().into())
+        );
+        ws.flush().await.unwrap();
+        ws.send(json!({"event":"posted"}).to_string().into())
+            .await
+            .unwrap();
+    });
+    timeout(Duration::from_secs(5), async {
+        let mut wire = HostSocket::connect(&site, "fixture").await.unwrap();
+        assert!(matches!(wire.next_event().await.unwrap(), HostSocketEvent::Authenticated));
+        wire.keepalive.reset_immediately();
+        assert!(matches!(wire.next_event().await.unwrap(), HostSocketEvent::Pong));
+        assert!(matches!(wire.next_event().await.unwrap(), HostSocketEvent::Frame(frame) if frame["event"] == "posted"));
+        peer.await.unwrap();
+    })
+    .await
+    .unwrap();
+}
+
 #[test]
 fn posted_decodes_both_wire_shapes_without_normalizing_host_facts() {
     let post = json!({

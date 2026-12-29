@@ -1,5 +1,8 @@
 //! REST operations for host-selected Discord destinations.
-use crate::bot_http::{BotHttp, Error, Platform, RateLimitRetry, SinglePosts, segment, string_id};
+use crate::bot_http::{
+    BotHttp, Error, Platform, PreparedPost, RateLimitRetry, SinglePosts, TypingRefresh, segment,
+    string_id,
+};
 use serde_json::{Value, json};
 use std::time::Duration;
 
@@ -99,15 +102,24 @@ impl<'a> HostPosts<'a> {
     pub fn typing(&self) -> Result<HostTyping<'_>, Error> {
         Ok(HostTyping(self.0.single_posts(Duration::from_secs(2))?))
     }
+
+    /// Start a Tokio task that refreshes typing every eight seconds for this
+    /// channel. Keep the guard for as long as typing is visible.
+    pub fn start_typing(&self, channel: &str) -> Result<TypingRefresh, Error> {
+        let request = self.typing()?.prepare(channel)?;
+        Ok(request.refresh_typing(Duration::from_secs(8)))
+    }
 }
 
 pub struct HostTyping<'a>(SinglePosts<'a>);
 
 impl HostTyping<'_> {
     pub async fn throttled(&self, channel: &str) -> Result<bool, Error> {
-        let request = self
-            .0
-            .prepare(&format!("channels/{}/typing", segment(channel)), &json!({}))?;
-        Ok(request.send().await?.status() == 429)
+        Ok(self.prepare(channel)?.send().await?.status() == 429)
+    }
+
+    fn prepare(&self, channel: &str) -> Result<PreparedPost, Error> {
+        self.0
+            .prepare(&format!("channels/{}/typing", segment(channel)), &json!({}))
     }
 }
