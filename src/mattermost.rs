@@ -4,8 +4,8 @@ mod choices;
 mod host_attachments;
 mod host_callbacks;
 pub use host_callbacks::{
-    HOST_CALLBACK_MAX_BYTES, HostPick, HostPickContext, HostPicker, HostPickerOption,
-    HostSlashForm, host_action_text, host_slash_text,
+    HOST_CALLBACK_MAX_BYTES, HostConversation, HostPick, HostPickContext, HostPicker,
+    HostPickerOption, HostSlashForm, host_action_text, host_slash_text,
 };
 mod host_posts;
 mod host_socket;
@@ -371,7 +371,8 @@ impl Mattermost {
     }
 }
 
-fn valid_id(value: &str) -> bool {
+/// A canonical Mattermost ID suitable for wire destinations and callback scopes.
+pub fn valid_id(value: &str) -> bool {
     value.len() == 26
         && value
             .bytes()

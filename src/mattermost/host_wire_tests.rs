@@ -1,6 +1,7 @@
 use super::{
     super::{
-        HOST_CALLBACK_MAX_BYTES, HostPicker, HostSlashForm, host_attachments::HostPostedFiles,
+        HOST_CALLBACK_MAX_BYTES, HostConversation, HostPicker, HostSlashForm,
+        host_attachments::HostPostedFiles,
     },
     HostPosted,
 };
@@ -136,4 +137,33 @@ fn typed_private_picker_serializes_only_wire_text_and_opaque_choice() {
             }]}]
         })
     );
+}
+
+#[test]
+fn callback_scope_requires_canonical_ids_and_preserves_main_and_thread() {
+    for root in ["", FILE] {
+        let raw = format!("user_id={FILE}&channel_id={OTHER_FILE}&root_id={root}");
+        let slash = HostSlashForm::decode(raw.as_bytes()).unwrap();
+        assert_eq!(
+            slash.conversation().unwrap(),
+            HostConversation {
+                user: FILE,
+                channel: OTHER_FILE,
+                root
+            }
+        );
+    }
+    for raw in [
+        format!("user_id={FILE}&channel_id={OTHER_FILE}"),
+        format!("user_id={FILE}&channel_id={OTHER_FILE}&root_id=invalid"),
+        format!("user_id=invalid&channel_id={OTHER_FILE}&root_id={FILE}"),
+        format!("user_id={FILE}&channel_id=invalid&root_id={FILE}"),
+    ] {
+        assert!(
+            HostSlashForm::decode(raw.as_bytes())
+                .unwrap()
+                .conversation()
+                .is_err()
+        );
+    }
 }

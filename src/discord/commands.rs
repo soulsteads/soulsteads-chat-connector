@@ -108,6 +108,31 @@ pub(super) fn parse(
     })
 }
 
+/// Render one caller-owned guild chat-input command. This only builds JSON.
+pub fn guild_command_definition(catalog: &CommandCatalog<'_>, name: &str) -> Result<Value, Error> {
+    let command = catalog.get(name).ok_or(Error::Configuration)?;
+    Ok(json!({"type":1,"name":command.name,"description":command.description}))
+}
+
+/// Read back an argument-free guild command matching the requested scope.
+/// Names or IDs from another application, guild, or command type do not match.
+pub fn guild_command_registration_id<'a>(
+    result: &'a Value,
+    application: &str,
+    guild: &str,
+    name: &str,
+) -> Option<&'a str> {
+    if result["type"] != 1
+        || result["name"] != name
+        || id(&result["application_id"]) != Some(application)
+        || id(&result["guild_id"]) != Some(guild)
+        || !(result["options"].is_null() || result["options"].as_array().is_some_and(Vec::is_empty))
+    {
+        return None;
+    }
+    id(&result["id"])
+}
+
 impl Discord {
     /// Send a one-shot private reply to an admitted command. This takes
     /// ownership of the event and never retries. Send promptly: the local
@@ -150,7 +175,7 @@ impl Discord {
         if !valid_id(guild_id) {
             return Err(Error::Configuration);
         }
-        let command = catalog.get(name).ok_or(Error::Configuration)?;
+        let definition = guild_command_definition(catalog, name)?;
         let mut auth = HeaderValue::from_str(&format!("Bot {}", self.token))
             .map_err(|_| Error::Configuration)?;
         auth.set_sensitive(true);
@@ -161,21 +186,12 @@ impl Discord {
                     self.api, self.bot_id,
                 ))
                 .header(AUTHORIZATION, auth)
-                .json(&json!({
-                    "type": 1,
-                    "name": command.name,
-                    "description": command.description,
-                })),
+                .json(&definition),
         )
         .await?;
-        if result["type"] != 1
-            || result["name"] != command.name
-            || id(&result["application_id"]) != Some(self.bot_id.as_str())
-            || id(&result["guild_id"]) != Some(guild_id)
-        {
-            return Err(Error::Payload);
-        }
-        id(&result["id"]).map(str::to_owned).ok_or(Error::Payload)
+        guild_command_registration_id(&result, &self.bot_id, guild_id, name)
+            .map(str::to_owned)
+            .ok_or(Error::Payload)
     }
 }
 

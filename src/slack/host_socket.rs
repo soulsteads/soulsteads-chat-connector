@@ -90,6 +90,32 @@ pub struct SlackHostAcknowledged {
     pub files: Option<SlackTextFiles>,
 }
 
+fn menu_nonce_is_valid(nonce: &str) -> bool {
+    nonce.len() == 32 && nonce.bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
+/// Encode the Slack block ID that carries a verified ephemeral message's
+/// thread. With no thread, only a provider D-channel ID is accepted.
+pub fn slack_host_menu_block_id(
+    prefix: &str,
+    channel: &str,
+    thread: &str,
+    nonce: &str,
+) -> Option<String> {
+    let valid_route =
+        slack_host_timestamp(thread) || (thread.is_empty() && direct_channel(channel));
+    if !valid_route
+        || !slack_host_id(channel)
+        || !menu_nonce_is_valid(nonce)
+        || prefix.is_empty()
+        || prefix.len() > 128
+        || !prefix.bytes().all(|byte| byte.is_ascii_graphic())
+    {
+        return None;
+    }
+    Some(format!("{prefix}{thread}:{nonce}"))
+}
+
 impl SlackHostDelivery {
     pub fn message(&self) -> Option<&SlackHostMessage> {
         self.message.as_ref()
@@ -162,7 +188,7 @@ impl SlackHostDelivery {
             return None;
         }
         let channel = field(container, "channel_id")?;
-        if body["channel"]["id"] != channel {
+        if !slack_host_id(channel) || body["channel"]["id"] != channel {
             return None;
         }
         let message = field(container, "message_ts").filter(|id| slack_host_timestamp(id))?;
@@ -175,10 +201,7 @@ impl SlackHostDelivery {
             .strip_prefix(block_prefix)?
             .split_once(':')?;
         let direct = allow_direct && thread.is_empty() && direct_channel(channel);
-        if (!direct && !slack_host_timestamp(thread))
-            || nonce.len() != 32
-            || !nonce.bytes().all(|b| b.is_ascii_hexdigit())
-        {
+        if (!direct && !slack_host_timestamp(thread)) || !menu_nonce_is_valid(nonce) {
             return None;
         }
         for ptr in ["/container/thread_ts", "/message/thread_ts"] {

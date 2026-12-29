@@ -31,6 +31,7 @@ pub use socket::{
     SlackHostAcknowledged, SlackHostChoice, SlackHostDelivery, SlackHostFrame, SlackHostMessage,
     SlackHostSlash, SlackHostSocket, SlackSocketChoice, SlackSocketDecision, SlackSocketEvent,
     SlackSocketMode, SlackSocketReaction, decode_host_message, slack_host_id,
+    slack_host_menu_block_id,
 };
 
 pub struct Slack {

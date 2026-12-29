@@ -22,7 +22,9 @@ pub use choices::{
     ChoiceIntent, ComponentInteraction, DiscordChoice, DiscordChoiceMenu, DiscordChoiceStyle,
     DiscordMenuSpec,
 };
-pub use commands::{ApplicationCommand, GatewayEvent};
+pub use commands::{
+    ApplicationCommand, GatewayEvent, guild_command_definition, guild_command_registration_id,
+};
 pub use host_gateway::events::{HostMessage, HostReadyIdentity, HostTypedGatewayEvent};
 pub use host_gateway::{
     HostGateway, HostGatewayError, HostGatewayEvent, HostGatewayIdentify, HostGatewayPhase,
@@ -599,7 +601,8 @@ impl Reply for Discord {
     }
 }
 
-fn valid_id(value: &str) -> bool {
+/// A canonical, positive Discord snowflake supplied as text.
+pub fn valid_id(value: &str) -> bool {
     !value.starts_with('0')
         && !value.is_empty()
         && value.bytes().all(|b| b.is_ascii_digit())

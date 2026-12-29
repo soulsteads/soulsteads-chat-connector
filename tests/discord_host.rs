@@ -60,6 +60,12 @@ fn host_interaction_does_not_substitute_occurrence_for_registration_guild() {
     for registration in [Some("72001"), None, Some("72002")] {
         packet["d"]["data"]["guild_id"] = json!(registration);
         let dispatch = HostInteractionTransport::decode_dispatch(&packet).unwrap();
+        assert_eq!(
+            dispatch.matches_registration("70001", "72001", "73001"),
+            registration == Some("72001")
+        );
+        assert!(!dispatch.matches_registration("70001", "72001", "73002"));
+        assert!(!dispatch.matches_registration("70002", "72001", "73001"));
         assert_eq!(dispatch.guild_id, "72001");
         assert_eq!(dispatch.channel_id, "71002");
         assert_eq!(dispatch.id, 4_194_304_001);

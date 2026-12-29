@@ -1,5 +1,8 @@
 //! Telegram inline keyboards for host-owned approvals and model choices.
-use super::{ApprovalPreview, BotApi, BotApiError, BotApiReply, BotMessageContext, BotOperation};
+use super::{
+    ApprovalPreview, BotApi, BotApiError, BotApiReply, BotCallback, BotMessageContext,
+    BotOperation, BotScalar,
+};
 use serde_json::{Value, json};
 
 #[derive(Clone, Copy)]
@@ -45,6 +48,93 @@ impl BotMessageReceipt {
                 .map(Value::take)
                 .unwrap_or(Value::Null),
         }
+    }
+}
+
+/// A Telegram chat and optional forum topic proven by the provider message.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct BotMenuChat {
+    pub id: i64,
+    pub topic: Option<i64>,
+    pub private: bool,
+}
+
+/// A verified wire identity for a bot-authored menu message.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct BotMenuMessage {
+    pub chat: BotMenuChat,
+    pub id: i64,
+}
+
+fn positive_id(value: Option<&BotScalar>) -> Option<i64> {
+    value?.as_i64().filter(|id| *id > 0)
+}
+
+impl BotMenuMessage {
+    pub fn from_bot(message: &BotMessageContext, bot: &str) -> Option<Self> {
+        if message.sender.is_bot != Some(true)
+            || positive_id(message.sender.id.as_ref())?.to_string() != bot
+        {
+            return None;
+        }
+        let id = message.chat_id.as_ref()?.as_i64()?;
+        let private = match message.chat_type.as_deref()? {
+            "private" if id > 0 => true,
+            "group" | "supergroup" if id < 0 => false,
+            _ => return None,
+        };
+        let topic = match (message.thread_id_present, message.is_topic_message) {
+            (false, false) => None,
+            (true, true) => Some(positive_id(message.thread_id.as_ref())?),
+            _ => return None,
+        };
+        Some(Self {
+            chat: BotMenuChat { id, topic, private },
+            id: positive_id(message.message_id.as_ref())?,
+        })
+    }
+}
+
+impl BotMessageReceipt {
+    pub fn bot_menu_message(&self, bot: &str) -> Option<BotMenuMessage> {
+        self.acknowledged
+            .then(|| BotMenuMessage::from_bot(&self.message, bot))
+            .flatten()
+    }
+}
+
+/// A wire callback from the bot's accessible keyboard. Hosts still bind the
+/// choice data, actor, exact destination and message to their pending menu.
+pub struct BotMenuChoice<'a> {
+    pub menu: BotMenuMessage,
+    pub actor: i64,
+    pub data: &'a str,
+}
+
+impl BotCallback {
+    pub fn menu_callback_id(&self) -> Option<&str> {
+        self.id.as_deref().filter(|id| {
+            !id.is_empty() && id.len() <= 256 && id.bytes().all(|byte| byte.is_ascii_graphic())
+        })
+    }
+
+    pub fn inline_menu_choice(&self, bot: &str) -> Option<BotMenuChoice<'_>> {
+        self.menu_callback_id()?;
+        let data = self
+            .data
+            .as_deref()
+            .filter(|data| !data.is_empty() && data.len() <= 64)?;
+        let message = self.message.as_ref()?;
+        message.date.filter(|date| *date > 0)?;
+        if self.sender.is_bot != Some(false) {
+            return None;
+        }
+        let menu = BotMenuMessage::from_bot(message, bot)?;
+        let actor = positive_id(self.sender.id.as_ref())?;
+        if menu.chat.private && actor != menu.chat.id {
+            return None;
+        }
+        Some(BotMenuChoice { menu, actor, data })
     }
 }
 

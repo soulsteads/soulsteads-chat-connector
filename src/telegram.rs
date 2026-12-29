@@ -12,7 +12,10 @@ mod commands;
 mod deferred;
 mod host_commands;
 mod host_inbound;
-pub use host_commands::{BotCommand, BotCommandList, BotCommandScope, BotCommandSource};
+pub use host_commands::{
+    BotCommand, BotCommandList, BotCommandScope, BotCommandSource, BotPrivateMenuOutcome,
+    BotPrivateMenuScope,
+};
 mod host_menu;
 mod host_text;
 mod media;
@@ -29,7 +32,10 @@ pub use host_inbound::{
     BotMessageContext, BotMessageText, BotReplyContext, BotScalar, BotSender, BotUpdate,
     BotUpdateBatch,
 };
-pub use host_menu::{BotInlineButton, BotMenu, BotMenuPreview, BotMenuReply, BotMessageReceipt};
+pub use host_menu::{
+    BotInlineButton, BotMenu, BotMenuChat, BotMenuChoice, BotMenuMessage, BotMenuPreview,
+    BotMenuReply, BotMessageReceipt,
+};
 pub use host_text::{BotText, BotTextEntity, BotTextFormat};
 pub(crate) use media::TelegramAttachment;
 pub use reactions::{

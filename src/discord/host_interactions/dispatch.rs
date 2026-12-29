@@ -60,6 +60,18 @@ impl HostInteraction {
         }
     }
 
+    /// Verify the invocation, registration guild, application and exact
+    /// installed command ID. Hosts still decide whether the actor and
+    /// physical conversation may use this registered command.
+    pub fn matches_registration(&self, application: &str, guild: &str, command: &str) -> bool {
+        self.application_id == application
+            && self.guild_id == guild
+            && self.command().is_some_and(|invocation| {
+                invocation.registration_guild.as_deref() == Some(guild)
+                    && invocation.command_id == command
+            })
+    }
+
     pub fn string_select(&self) -> Option<&HostStringSelect> {
         match &self.kind {
             HostInteractionKind::StringSelect(select) => Some(select),

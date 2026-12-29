@@ -2,7 +2,9 @@
 
 use axum::{Json, Router, extract::Path, routing::post};
 use serde_json::{Value, json};
-use soulsteads_chat_connector::telegram::{BotApi, BotMenu};
+use soulsteads_chat_connector::telegram::{
+    BotApi, BotCommand, BotMenu, BotPrivateMenuOutcome, BotPrivateMenuScope, BotUpdate,
+};
 
 #[tokio::test]
 async fn typed_poll_retains_batch_order_sparse_coordinates_and_callback_fields() {
@@ -189,5 +191,123 @@ async fn typed_command_scope_preserves_numeric_chat_and_exact_readback() {
     assert!(!read.is_empty());
     assert!(!read.matches(&commands));
     api.write(source, &commands).await.unwrap();
+    peer.abort();
+}
+
+#[test]
+fn menu_choice_requires_exact_bot_privacy_actor_and_topic() {
+    let base = json!({"callback_query":{"id":"opaque","data":"handle","from":{"id":42,"is_bot":false},
+        "message":{"message_id":7,"chat":{"id":42,"type":"private"},"date":1,
+            "from":{"id":99,"is_bot":true}}}});
+    let update = BotUpdate::decode(&base);
+    let choice = update
+        .callback
+        .as_ref()
+        .unwrap()
+        .inline_menu_choice("99")
+        .unwrap();
+    assert_eq!(
+        (choice.actor, choice.menu.chat.id, choice.menu.id),
+        (42, 42, 7)
+    );
+    assert!(choice.menu.chat.private);
+    assert_eq!(choice.menu.chat.topic, None);
+    assert_eq!(choice.data, "handle");
+
+    for (path, value) in [
+        ("/callback_query/message/from/id", json!(98)),
+        ("/callback_query/message/date", json!(0)),
+        ("/callback_query/from/id", json!(43)),
+        ("/callback_query/from/is_bot", json!(true)),
+        ("/callback_query/message/chat/type", json!("channel")),
+    ] {
+        let mut bad = base.clone();
+        *bad.pointer_mut(path).unwrap() = value;
+        assert!(
+            BotUpdate::decode(&bad)
+                .callback
+                .unwrap()
+                .inline_menu_choice("99")
+                .is_none()
+        );
+    }
+    let mut topic = base;
+    topic["callback_query"]["message"]["message_thread_id"] = json!(12);
+    assert!(
+        BotUpdate::decode(&topic)
+            .callback
+            .unwrap()
+            .inline_menu_choice("99")
+            .is_none()
+    );
+    topic["callback_query"]["message"]["is_topic_message"] = json!(true);
+    let update = BotUpdate::decode(&topic);
+    assert_eq!(
+        update
+            .callback
+            .unwrap()
+            .inline_menu_choice("99")
+            .unwrap()
+            .menu
+            .chat
+            .topic,
+        Some(12)
+    );
+}
+
+#[tokio::test]
+async fn private_registration_reads_all_inherited_scopes_then_writes_and_confirms_once() {
+    use std::sync::{Arc, Mutex};
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let calls = seen.clone();
+    let (base, peer) = fixture(move |method, body| {
+        let mut calls = calls.lock().unwrap();
+        calls.push((method.to_owned(), body));
+        match calls.len() {
+            1..=6 => json!({"ok":true,"result":[]}),
+            7 => json!({"ok":true,"result":true}),
+            8 | 9 => json!({"ok":true,"result":[{"command":"help","description":"Read help"}]}),
+            _ => panic!("unexpected registration request"),
+        }
+    })
+    .await;
+    let api = BotApi::new(&base, "fixture");
+    let menu = api.command_menu().unwrap();
+    let target = BotPrivateMenuScope::new(42, "en").unwrap();
+    assert!(BotPrivateMenuScope::new(42, "en-US").is_none());
+    assert!(BotPrivateMenuScope::new(42, "zz").is_none());
+    let commands = [BotCommand {
+        name: "help",
+        description: "Read help",
+    }];
+    assert_eq!(
+        menu.install_private_if_absent(&target, &commands)
+            .await
+            .unwrap(),
+        BotPrivateMenuOutcome::Installed
+    );
+    assert_eq!(
+        menu.install_private_if_absent(&target, &commands)
+            .await
+            .unwrap(),
+        BotPrivateMenuOutcome::Preserved
+    );
+    let calls = seen.lock().unwrap();
+    let reads = [
+        json!({"scope":{"type":"chat","chat_id":42},"language_code":"en"}),
+        json!({"scope":{"type":"chat","chat_id":42}}),
+        json!({"scope":{"type":"all_private_chats"},"language_code":"en"}),
+        json!({"scope":{"type":"all_private_chats"}}),
+        json!({"scope":{"type":"default"},"language_code":"en"}),
+        json!({"scope":{"type":"default"}}),
+    ];
+    for (call, query) in calls[..6].iter().zip(&reads) {
+        assert_eq!(call, &("getMyCommands".into(), query.clone()));
+    }
+    let mut write = reads[0].clone();
+    write["commands"] = json!([{"command":"help","description":"Read help"}]);
+    assert_eq!(calls[6], ("setMyCommands".into(), write));
+    assert_eq!(calls[7], ("getMyCommands".into(), reads[0].clone()));
+    assert_eq!(calls[8], ("getMyCommands".into(), reads[0].clone()));
     peer.abort();
 }

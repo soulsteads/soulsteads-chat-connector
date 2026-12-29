@@ -3,7 +3,9 @@
 use axum::{Json, Router, http::HeaderMap, routing::post};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
-use soulsteads_chat_connector::slack::{SlackHostFrame, SlackWebApi, decode_host_message};
+use soulsteads_chat_connector::slack::{
+    SlackHostFrame, SlackWebApi, decode_host_message, slack_host_menu_block_id,
+};
 use std::time::Duration;
 use tokio::{net::TcpListener, sync::oneshot, time::timeout};
 use tokio_tungstenite::{accept_async, tungstenite::Message};
@@ -500,4 +502,25 @@ async fn slack_bot_probe_is_bounded_and_app_errors_stay_sanitized() {
         );
     }
     server.abort();
+}
+
+#[test]
+fn private_blocks_use_the_same_scoped_route_as_callback_decoding() {
+    let nonce = "00112233445566778899aabbccddeeff";
+    assert_eq!(
+        slack_host_menu_block_id("menu:", "CROOM", "42.000001", nonce).unwrap(),
+        format!("menu:42.000001:{nonce}")
+    );
+    assert_eq!(
+        slack_host_menu_block_id("menu:", "DROOM", "", nonce).unwrap(),
+        format!("menu::{nonce}")
+    );
+    for (channel, thread, nonce) in [
+        ("CROOM", "", nonce),
+        ("GROOM", "", nonce),
+        ("CROOM", "wrong-thread", nonce),
+        ("CROOM", "42.000001", "short"),
+    ] {
+        assert!(slack_host_menu_block_id("menu:", channel, thread, nonce).is_none());
+    }
 }

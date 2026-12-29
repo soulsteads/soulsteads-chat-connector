@@ -8,6 +8,27 @@ use std::{borrow::Cow, collections::BTreeMap};
 
 pub const HOST_CALLBACK_MAX_BYTES: usize = 16 * 1024;
 
+/// Decoded provider IDs for a custom command or ephemeral menu action.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct HostConversation<'a> {
+    pub user: &'a str,
+    pub channel: &'a str,
+    pub root: &'a str,
+}
+
+impl<'a> HostConversation<'a> {
+    pub fn from_wire(user: &'a str, channel: &'a str, root: &'a str) -> Option<Self> {
+        (super::valid_id(user)
+            && super::valid_id(channel)
+            && (root.is_empty() || super::valid_id(root)))
+        .then_some(Self {
+            user,
+            channel,
+            root,
+        })
+    }
+}
+
 pub struct HostSlashForm<'a>(BTreeMap<Cow<'a, str>, Cow<'a, str>>);
 
 impl<'a> HostSlashForm<'a> {
@@ -56,6 +77,11 @@ impl<'a> HostSlashForm<'a> {
     /// An empty root is a channel-composer invocation; absence is malformed.
     pub fn root_id(&self) -> Result<&str, Error> {
         self.field("root_id")
+    }
+
+    pub fn conversation(&self) -> Result<HostConversation<'_>, Error> {
+        HostConversation::from_wire(self.user_id()?, self.channel_id()?, self.root_id()?)
+            .ok_or(Error::Payload)
     }
 
     pub fn team_id(&self) -> Result<&str, Error> {
@@ -114,6 +140,10 @@ pub struct HostPickContext {
 }
 
 impl HostPick {
+    pub fn conversation(&self) -> Option<HostConversation<'_>> {
+        HostConversation::from_wire(&self.user_id, &self.channel_id, &self.context.root)
+    }
+
     pub fn decode(bytes: &[u8]) -> Result<Self, Error> {
         if bytes.len() > HOST_CALLBACK_MAX_BYTES {
             return Err(Error::Payload);

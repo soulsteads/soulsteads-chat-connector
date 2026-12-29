@@ -144,6 +144,22 @@ fn sanitize(text: &str) -> Cow<'_, str> {
     }
 }
 
+/// Render literal text in a Discord or Mattermost Markdown message, without
+/// interpreting embedded formatting, links, or mentions.
+pub fn markdown_literal(text: &str) -> String {
+    let mut output = String::new();
+    for character in text.chars() {
+        if "\\`*_{}[]<>#+.!~|".contains(character) {
+            output.push('\\');
+        }
+        output.push(character);
+        if character == '@' {
+            output.push('\u{200b}');
+        }
+    }
+    output
+}
+
 fn escape_html(text: &str) -> String {
     text.replace('&', "&amp;")
         .replace('<', "&lt;")
