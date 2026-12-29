@@ -13,7 +13,7 @@ use std::{
     sync::Arc,
     time::{Duration, Instant},
 };
-use tokio::sync::{Mutex, watch};
+use tokio::sync::{Mutex, RwLock, watch};
 use whatsapp_rust::{
     Jid,
     bot::{Bot, MessageContext},
@@ -373,7 +373,7 @@ fn quote_target(context: &MessageContext) -> Option<QuoteTarget> {
 /// Opaque, prepared SDK state. No network starts until explicitly run.
 pub struct LinkedDevice {
     bot: Bot,
-    pairing: Arc<PairingGate>,
+    callbacks: Arc<CallbackGate>,
 }
 
 /// Read one invitation using the already linked device. This handle does not
@@ -495,22 +495,36 @@ fn selectable_group(
     Ok(id)
 }
 
-// Pairing callbacks cannot outlive the explicit host run. On stop, cancel
-// an in-flight callback future and drain its delivery lock before reporting
-// Stopped. A host callback is responsible for any tasks it independently
-// launches.
-struct PairingGate {
+// The SDK dispatches callbacks on detached tasks. Keep text and reactions
+// concurrent so that a pending request can still receive an approval.
+// Closing the gate cancels host futures and drains all outstanding readers.
+struct CallbackGate {
     enabled: watch::Sender<bool>,
-    delivery: Mutex<()>,
+    in_flight: RwLock<()>,
+    pairing: Mutex<()>,
 }
 
-impl PairingGate {
+impl CallbackGate {
     fn new() -> Arc<Self> {
         let (enabled, _) = watch::channel(false);
         Arc::new(Self {
             enabled,
-            delivery: Mutex::new(()),
+            in_flight: RwLock::new(()),
+            pairing: Mutex::new(()),
         })
+    }
+
+    async fn while_active(&self, callback: impl Future<Output = ()>) {
+        let _delivery = self.in_flight.read().await;
+        let mut enabled = self.enabled.subscribe();
+        if !*enabled.borrow() {
+            return;
+        }
+        tokio::select! {
+            biased;
+            _ = enabled.wait_for(|enabled| !*enabled) => {},
+            _ = callback => {},
+        }
     }
 
     async fn deliver<F, Fut>(&self, code: String, valid_for: Duration, pairing: Arc<F>)
@@ -518,26 +532,20 @@ impl PairingGate {
         F: Fn(PairingQr) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = ()> + Send + 'static,
     {
-        let _delivery = self.delivery.lock().await;
-        let mut enabled = self.enabled.subscribe();
-        if !*enabled.borrow() {
-            return;
-        }
-        let Some(qr) = render_qr(&code, valid_for) else {
-            return;
-        };
-        tokio::select! {
-            biased;
-            _ = enabled.wait_for(|enabled| !*enabled) => {},
-            _ = async move { pairing(qr).await } => {},
-        }
+        let _pairing = self.pairing.lock().await;
+        self.while_active(async move {
+            if let Some(qr) = render_qr(&code, valid_for) {
+                pairing(qr).await;
+            }
+        })
+        .await;
     }
 }
 
-struct ActivePairing(Arc<PairingGate>);
+struct ActiveCallbacks(Arc<CallbackGate>);
 
-impl ActivePairing {
-    fn new(gate: Arc<PairingGate>) -> Self {
+impl ActiveCallbacks {
+    fn new(gate: Arc<CallbackGate>) -> Self {
         gate.enabled.send_replace(true);
         Self(gate)
     }
@@ -548,11 +556,11 @@ impl ActivePairing {
 
     async fn stop(&self) {
         self.disable();
-        let _delivery = self.0.delivery.lock().await;
+        let _drained = self.0.in_flight.write().await;
     }
 }
 
-impl Drop for ActivePairing {
+impl Drop for ActiveCallbacks {
     fn drop(&mut self) {
         self.disable();
     }
@@ -731,25 +739,35 @@ impl LinkedDevice {
         if let Some(version) = version {
             builder = builder.with_version(version);
         }
+        let gate = CallbackGate::new();
         if let Some(receive) = receive {
             let receive = Arc::new(receive);
+            let gate = gate.clone();
             builder = builder.on_message(move |context| {
                 let receive = receive.clone();
-                dispatch_message(context, move |message, reply| receive(message, reply))
+                let gate = gate.clone();
+                async move {
+                    gate.while_active(dispatch_message(context, move |message, reply| {
+                        receive(message, reply)
+                    }))
+                    .await;
+                }
             });
         }
         if let Some(react) = react {
+            let gate = gate.clone();
             let tracker = Arc::new(ReactionTracker::default());
             builder = builder.on_message(move |context| {
                 let react = react.clone();
                 let tracker = tracker.clone();
+                let gate = gate.clone();
                 async move {
-                    dispatch_reaction(context, &tracker, &react).await;
+                    gate.while_active(dispatch_reaction(context, &tracker, &react))
+                        .await;
                 }
             });
         }
         let pairing = Arc::new(pairing);
-        let gate = PairingGate::new();
         let callback_gate = gate.clone();
         let bot = builder
             .on_qr_code(move |code, valid_for| {
@@ -760,12 +778,17 @@ impl LinkedDevice {
             .build()
             .await
             .map_err(|_| Error::Preparation)?;
-        Ok(Self { bot, pairing: gate })
+        Ok(Self {
+            bot,
+            callbacks: gate,
+        })
     }
 
     /// Explicitly connect the approved linked device. Stop on true or when
     /// the host drops its shutdown sender, flushing the native SDK first.
-    /// An initial stop never starts the SDK.
+    /// An initial stop never starts the SDK. Before reporting [`Health::Stopped`],
+    /// cancel outstanding pairing, text and reaction callbacks and wait for
+    /// their futures to drop. Hosts own any tasks spawned by those callbacks.
     pub async fn run(self, shutdown: watch::Receiver<bool>, observe: impl FnMut(Health)) {
         self.run_inner(shutdown, observe, false).await;
     }
@@ -791,7 +814,7 @@ impl LinkedDevice {
             return;
         }
         observe(Health::AwaitingConnection);
-        let active_pairing = ActivePairing::new(self.pairing);
+        let active_callbacks = ActiveCallbacks::new(self.callbacks);
         let client = self.bot.client();
         // Drive the SDK on this task rather than waiting on a detached
         // handshake after the host has requested disconnect.
@@ -805,7 +828,7 @@ impl LinkedDevice {
                     biased;
                     result = shutdown.changed() => {
                         if result.is_err() || *shutdown.borrow() {
-                            active_pairing.disable();
+                            active_callbacks.disable();
                             client.disconnect().await;
                             break;
                         }
@@ -826,7 +849,7 @@ impl LinkedDevice {
             }
         }
         // The local run future is dropped before reporting Stopped.
-        active_pairing.stop().await;
+        active_callbacks.stop().await;
         observe(Health::Stopped);
     }
 }
@@ -979,7 +1002,7 @@ mod tests {
     #[tokio::test]
     async fn pairing_callback_only_runs_while_host_session_is_active() {
         use std::sync::atomic::{AtomicUsize, Ordering};
-        let gate = PairingGate::new();
+        let gate = CallbackGate::new();
         let attempts = Arc::new(AtomicUsize::new(0));
         let ended = Arc::new(AtomicUsize::new(0));
         struct Ended(Arc<AtomicUsize>);
@@ -1012,7 +1035,7 @@ mod tests {
         )
         .await;
         assert_eq!(attempts.load(Ordering::SeqCst), 0);
-        let active = ActivePairing::new(gate.clone());
+        let active = ActiveCallbacks::new(gate.clone());
         let pending = tokio::spawn({
             let gate = gate.clone();
             let callback = callback.clone();
@@ -1036,6 +1059,91 @@ mod tests {
         )
         .await;
         assert_eq!(attempts.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn shutdown_drains_concurrent_text_and_reaction_callbacks_and_rejects_late_work() {
+        use whatsapp_rust::wacore::types::message::{MessageInfo, MessageSource};
+        let (_root, directory) = directory();
+        let device = LinkedDevice::prepare(&directory, |_| async {})
+            .await
+            .unwrap();
+        let info = MessageInfo {
+            source: MessageSource {
+                chat: "12025550101:2@s.whatsapp.net".parse().unwrap(),
+                sender: "12025550101:3@s.whatsapp.net".parse().unwrap(),
+                is_from_me: true,
+                ..Default::default()
+            },
+            id: "callback-id".into(),
+            ..Default::default()
+        };
+        let context =
+            |message: &wa::Message| MessageContext::from_parts(message, &info, device.bot.client());
+        let text = context(&wa::Message::text("waiting"));
+        let reaction = context(&wa::Message {
+            reaction_message: wa::message::ReactionMessage {
+                key: wa::MessageKey {
+                    from_me: Some(true),
+                    id: Some("approval-id".into()),
+                    ..Default::default()
+                }
+                .into(),
+                text: Some("✅".into()),
+                ..Default::default()
+            }
+            .into(),
+            ..Default::default()
+        });
+        let gate = device.callbacks.clone();
+        let active = ActiveCallbacks::new(gate.clone());
+        // The senders stay alive until their host futures are dropped.
+        let (entered, mut started) = tokio::sync::mpsc::unbounded_channel();
+        let hold = move || {
+            let entered = entered.clone();
+            async move {
+                let (live, done) = tokio::sync::oneshot::channel::<()>();
+                entered.send(done).unwrap();
+                std::future::pending::<()>().await;
+                drop(live);
+            }
+        };
+        let text_task = tokio::spawn({
+            let gate = gate.clone();
+            let hold = hold.clone();
+            async move {
+                gate.while_active(dispatch_message(text, move |_, _| hold()))
+                    .await;
+            }
+        });
+        let reaction_task = tokio::spawn({
+            let gate = gate.clone();
+            let callback: ReactionCallback = Arc::new(move |_, _| Box::pin(hold()));
+            async move {
+                gate.while_active(dispatch_reaction(
+                    reaction,
+                    &ReactionTracker::default(),
+                    &callback,
+                ))
+                .await;
+            }
+        });
+        tokio::time::timeout(Duration::from_secs(3), async {
+            let mut first = started.recv().await.unwrap();
+            let mut second = started.recv().await.unwrap();
+            active.stop().await;
+            use tokio::sync::oneshot::error::TryRecvError::Closed;
+            assert_eq!(first.try_recv(), Err(Closed));
+            assert_eq!(second.try_recv(), Err(Closed));
+            text_task.await.unwrap();
+            reaction_task.await.unwrap();
+            gate.while_active(async {
+                panic!("late delivery reached host");
+            })
+            .await;
+        })
+        .await
+        .unwrap();
     }
 
     #[test]

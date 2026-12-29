@@ -32,7 +32,10 @@ short-lived `PairingQr` event; the host must keep the SVG private and ask
 the authorized owner to complete pairing in WhatsApp. Do not log, publish,
 or transmit the QR to ordinary chat. No pairing-code login is exposed by
 this API. If the host requests shutdown, the SDK disconnects and flushes
-its state. Health means the local SDK reports both connected and logged
+its state. Before reporting `Health::Stopped`, the connector cancels pending
+pairing, message and reaction callbacks and waits for their futures to drop.
+The host owns any tasks it starts independently inside those callbacks.
+Health means the local SDK reports both connected and logged
 in; neither having a database nor generating a QR establishes a login.
 
 This source preview is not a replacement for the existing Cloud API.
