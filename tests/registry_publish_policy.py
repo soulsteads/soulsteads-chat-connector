@@ -14,7 +14,7 @@ SHA = "a" * 40
 DIGEST = "b" * 64
 ENV = {
     "EXPECTED_SHA": SHA,
-    "EXPECTED_VERSION": "0.2.1",
+    "EXPECTED_VERSION": "0.3.0",
     "NATIVE_RUN_ID": "12345",
     "NATIVE_RUN_ATTEMPT": "2",
     "GITHUB_EVENT_NAME": "workflow_dispatch",
@@ -59,7 +59,7 @@ class PolicyTests(unittest.TestCase):
                 P["request_from"](dict(ENV, **{key: value}))
         for key, value in (("GITHUB_EVENT_NAME", "pull_request"), ("GITHUB_RUN_ATTEMPT", "2"),
                            ("GITHUB_REPOSITORY", "fork/example"),
-                           ("GITHUB_REPOSITORY_ID", "42"), ("GITHUB_REF", "refs/tags/v0.2.1"),
+                           ("GITHUB_REPOSITORY_ID", "42"), ("GITHUB_REF", "refs/tags/v0.3.0"),
                            ("GITHUB_WORKFLOW_REF", "other.yml@main"), ("GITHUB_SHA", "b" * 40),
                            ("GITHUB_WORKFLOW_SHA", "b" * 40)):
             with self.subTest(key=key), self.assertRaises(ValueError):
@@ -147,7 +147,7 @@ class PolicyTests(unittest.TestCase):
             P["native_artifact"](REQUEST, RUN, {"total_count": 2, "artifacts": [ARTIFACT, ARTIFACT]})
 
     def test_aggregate_digest_and_every_payload(self):
-        names = P["RELEASE"]["expected_names"]("v0.2.1")
+        names = P["RELEASE"]["expected_names"]("v0.3.0")
         payloads = {name: f"synthetic fixture bytes: {name}".encode() for name in names}
         manifest = "".join(f"{sha256(payloads[name]).hexdigest()}  {name}\n" for name in names).encode()
         with tempfile.TemporaryDirectory() as temporary:
@@ -181,14 +181,14 @@ class PolicyTests(unittest.TestCase):
                 P["verify_local_crate"](crate, DIGEST)
 
     def test_registry_index_and_consumer_lock_are_exact(self):
-        entry = {"name": P["PRODUCT"], "vers": "0.2.1", "cksum": DIGEST, "yanked": False}
+        entry = {"name": P["PRODUCT"], "vers": "0.3.0", "cksum": DIGEST, "yanked": False}
         P["verify_index"](json.dumps(entry).encode(), DIGEST)
         with self.assertRaises(ValueError):
             P["verify_index"](json.dumps(dict(entry, cksum="")).encode(), "")
         for key, value in [("name", "other"), ("vers", "0.2.0"), ("cksum", "0" * 64), ("yanked", True)]:
             with self.subTest(key=key), self.assertRaises(ValueError):
                 P["verify_index"](json.dumps(dict(entry, **{key: value})).encode(), DIGEST)
-        lock_entry = {"name": P["PRODUCT"], "version": "0.2.1", "checksum": DIGEST,
+        lock_entry = {"name": P["PRODUCT"], "version": "0.3.0", "checksum": DIGEST,
                       "source": "registry+https://github.com/rust-lang/crates.io-index"}
         P["verify_consumer_lock"]({"package": [lock_entry]}, DIGEST)
         with self.assertRaises(ValueError):

@@ -8,7 +8,7 @@ on:
         type: string
         required: true
       expected_version:
-        description: First registry version (0.2.1)
+        description: First registry version (0.3.0)
         type: string
         required: true
       native_run_id:
@@ -178,7 +178,7 @@ jobs:
           publish = false
 
           [dependencies]
-          soulsteads-chat-connector = { version = "=0.2.1", default-features = false, features = ["telegram"] }
+          soulsteads-chat-connector = { version = "=0.3.0", default-features = false, features = ["telegram"] }
           TOML
           cat > "$consumer/src/main.rs" <<'RUST'
           use soulsteads_chat_connector::{Error, telegram::{Telegram, TelegramReadiness}};

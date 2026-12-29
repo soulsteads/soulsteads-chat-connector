@@ -3,7 +3,7 @@
 The native SDK release workflow packages and verifies GitHub release assets; it
 does not publish crates.io packages. The separate **First crates.io publication**
 workflow is intentionally manual, restricted to the upstream `main` branch and
-version 0.2.1. Do not claim this version is available until its registry index,
+version 0.3.0. Do not claim this version is available until its registry index,
 archive checksum and fresh locked consumer have been verified.
 
 ## Protected upload capability (optional)
@@ -57,7 +57,7 @@ not imply that the workflow token can perform the same check.
    jobs. Use the ID and latest successful attempt of that exact run, not a PR
    workflow or an older release.
 3. Run **First crates.io publication** manually on main using the same full
-   SHA, version `0.2.1`, native workflow run ID and attempt. The anonymous
+   SHA, version `0.3.0`, native workflow run ID and attempt. The anonymous
    qualification job verifies the official GitHub artifact ZIP digest and all
    seven payload checksums, re-packages the crate using pinned Rust 1.100.0,
    compares the crate digest, executes the SDK consumer checks, and runs
@@ -84,7 +84,7 @@ checksum as evidence, not a failed credential gate as authorization. A trusted
 maintainer must independently review the exact native release aggregate and
 checkout the same current main commit from the upstream repository on a trusted
 computer. Confirm it is clean and still the current main SHA and that
-Cargo.toml and Cargo.lock identify 0.2.1. Use Rust 1.100.0 and the qualification
+Cargo.toml and Cargo.lock identify 0.3.0. Use Rust 1.100.0 and the qualification
 summary's SHA-256 of the **source crate**, not the ZIP artifact digest. Set the
 nonsecret `EXPECTED_CRATE_SHA256` environment variable to that digest. Run
 these checks before entering any registry credential, in a trusted isolated
@@ -92,9 +92,9 @@ Cargo session without registry-token environment variables:
 
 ```sh
 cargo package --locked --all-features --registry crates-io
-python3 -B scripts/registry-publish-policy.py check-package target/package/soulsteads-chat-connector-0.2.1.crate
-bash scripts/check-default-sdk.sh target/package/soulsteads-chat-connector-0.2.1.crate
-bash scripts/check-consumer.sh target/package/soulsteads-chat-connector-0.2.1.crate
+python3 -B scripts/registry-publish-policy.py check-package target/package/soulsteads-chat-connector-0.3.0.crate
+bash scripts/check-default-sdk.sh target/package/soulsteads-chat-connector-0.3.0.crate
+bash scripts/check-consumer.sh target/package/soulsteads-chat-connector-0.3.0.crate
 cargo publish --dry-run --locked --all-features --registry crates-io
 python3 -B scripts/registry-publish-policy.py check-unpublished
 ```

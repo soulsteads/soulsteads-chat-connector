@@ -21,7 +21,7 @@ PRODUCT = "soulsteads-chat-connector"
 REPO = f"soulsteads/{PRODUCT}"
 REPO_ID = 1500199827
 WORKFLOW_ID = 461904646  # Native SDK release in this repository.
-VERSION = "0.2.1"  # First publish only; later releases use a separate trusted publisher.
+VERSION = "0.3.0"  # First publish only; later releases use a separate trusted publisher.
 ENVIRONMENT = "crates-io-first-publish"
 SECRET_NAME = "CHAT_CONNECTOR_FIRST_PUBLISH_TOKEN"
 NATIVE_WORKFLOW = ".github/workflows/release.yml"
@@ -56,7 +56,7 @@ def request_from(env):
     request = Publication(*(env.get(key, "") for key in (
         "EXPECTED_SHA", "EXPECTED_VERSION", "NATIVE_RUN_ID", "NATIVE_RUN_ATTEMPT")))
     require(re.fullmatch(r"[0-9a-f]{40}", request.sha), "Expected a full commit SHA.")
-    require(request.version == VERSION, "This workflow is restricted to first publication of v0.2.1.")
+    require(request.version == VERSION, "This workflow is restricted to first publication of v0.3.0.")
     for value in (request.run_id, request.attempt):
         require(re.fullmatch(r"[1-9][0-9]{0,18}", value), "Expected a positive native run ID and attempt.")
     return request
@@ -261,7 +261,7 @@ def check_secret_scope():
 
 
 def public_request(url):
-    return Request(url, headers={"User-Agent": "soulsteads-chat-connector-release/0.2.1"})
+    return Request(url, headers={"User-Agent": "soulsteads-chat-connector-release/0.3.0"})
 
 
 def check_unpublished():

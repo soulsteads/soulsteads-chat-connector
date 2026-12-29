@@ -132,18 +132,20 @@ default = []
 matrix-encryption = ["soulsteads-chat-connector/matrix-native-encryption"]
 
 [dependencies]
-soulsteads-chat-connector = { path = "../crate", default-features = false, features = ["bot-http", "discord", "mattermost", "slack-socket-mode", "telegram", "matrix-native-gateway", "whatsapp-linked-device"] }
+soulsteads-chat-connector = { path = "../crate", default-features = false, features = ["bot-http", "chat-selection", "discord", "matrix", "mattermost", "slack-socket-mode", "telegram", "matrix-native-gateway", "whatsapp-linked-device"] }
 TOML
 cat > "$host/src/lib.rs" <<'RS'
 // Compile against the same SDK-facing handles a host uses, without ever
 // opening an account or starting a connection.
 pub use soulsteads_chat_connector::{
+    chat_selection::{ChatReference, discovery::{discover_chats, ChatPage, DiscoveryConnection}},
+    chat_choice::{approval_reaction, parse_reply},
     discord::{HostGateway, HostPosts as DiscordPosts},
     matrix_native::{MatrixClient, MatrixRoom},
     mattermost::{HostPosts as MattermostPosts, HostSocket},
     slack::{SlackHostSocket, SlackWebApi},
     telegram::BotApi,
-    whatsapp_linked_device::{LinkedDevice, Reply},
+    whatsapp_linked_device::{GroupSelector, LinkedDevice, Reply},
 };
 RS
 cp "$crate/Cargo.lock" "$host/Cargo.lock"

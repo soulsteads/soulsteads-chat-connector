@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.3.0 (unreleased)
+
+- Move the host transports, scoped replies, activity formatting and native
+  menu wire formats used by Agent Messaging into the standalone SDK. Hosts
+  retain control over sessions, approved senders, tool decisions and storage.
+- Add Slack Socket Mode, Matrix gateway support with separately enabled
+  encryption, and linked-device WhatsApp delivery, quotes and reactions.
+  Keep the existing Matrix REST and WhatsApp Business adapters available.
+- Add the optional `chat-selection` API for read-only chat lookup, invite
+  resolution and bounded discovery. Return an explicit error when a link
+  cannot identify one chat or the provider cannot list conversations.
+- Qualify the default crate, individual provider features and the combined
+  host APIs in independent consumers of the Cargo archive. The first
+  registry release is pending.
+
 ## 0.2.1
 
 - Add an explicit, read-only Telegram polling readiness check that verifies the

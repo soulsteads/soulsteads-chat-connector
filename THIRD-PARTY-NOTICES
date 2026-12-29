@@ -1,4 +1,4 @@
-soulsteads-chat-connector 0.2.1 - third-party notices
+soulsteads-chat-connector 0.3.0 - third-party notices
 
 These notices cover the locked default and all-provider library
 closures, including the optional native SDKs, and the web developer
@@ -6,9 +6,9 @@ fixtures with their build/test dependencies on Linux and macOS x86-64
 and ARM64. Pinned upstream sources supplement missing archive notices;
 AWS-LC supplemental material is included at the exact archive revisions.
 
-Cargo.toml SHA-256: 1a0d16a0033ff7f71518820c2e001ed74c7254a17476d32ae7df692add1f1b8e
-Cargo.lock SHA-256: 4dc1d9f1561ee4fe395fef17cac1a1e899072694d8aee3e55f09ce9bd269f459
-Distinct crates across the selected builds: 390
+Cargo.toml SHA-256: d231182e59eaace8473f6dc7a9821aeab6cfe47b2262c076573d8bebddd21733
+Cargo.lock SHA-256: 97b213815946749d0ceaf64d6f99dd2c0d138efce6ac06d6ed79c20b38dccce1
+Distinct crates across the selected builds: 391
 
 DEPENDENCY INDEX
 
@@ -2729,6 +2729,15 @@ unicode-normalization-0.1.26
   LICENSE-APACHE: text SHA-256 a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2
   LICENSE-MIT: text SHA-256 7b63ecd5f1902af1b63729947373683c32745c16a10e8e6292e2e2dcd7e90ae0
   LICENSE-UNICODE: text SHA-256 f7db81051789b729fea528a63ec4c938fdcb93d9d61d97dc8cc2e9df6d47f2a1
+
+unicode-segmentation-1.13.3
+  Declared terms: MIT OR Apache-2.0
+  Selections: x86_64-unknown-linux-gnu (providers), x86_64-unknown-linux-gnu (web-fixtures), aarch64-unknown-linux-gnu (providers), aarch64-unknown-linux-gnu (web-fixtures), x86_64-apple-darwin (providers), x86_64-apple-darwin (web-fixtures), aarch64-apple-darwin (providers), aarch64-apple-darwin (web-fixtures)
+  Locked source: https://static.crates.io/crates/unicode-segmentation/unicode-segmentation-1.13.3.crate
+  Archive SHA-256: c6f5d3c3b1bf09027a88a6bc961fc00497d651009560b5463668dc81b0fa87a8
+  COPYRIGHT: text SHA-256 23860c2a7b5d96b21569afedf033469bab9fe14a1b24a35068b8641c578ce24d
+  LICENSE-APACHE: text SHA-256 a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2
+  LICENSE-MIT: text SHA-256 7b63ecd5f1902af1b63729947373683c32745c16a10e8e6292e2e2dcd7e90ae0
 
 universal-hash-0.6.1
   Declared terms: MIT OR Apache-2.0

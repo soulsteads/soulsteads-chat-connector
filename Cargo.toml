@@ -1,13 +1,18 @@
 [package]
 name = "soulsteads-chat-connector"
-version = "0.2.1"
+version = "0.3.0"
 edition = "2024"
 license = "Apache-2.0"
 authors = ["Scott Glover"]
 repository = "https://github.com/soulsteads/soulsteads-chat-connector"
-description = "Typed incoming messages and thread-safe replies for chat platforms"
+description = "Chat SDK for Telegram, Slack, Discord, Matrix, Mattermost and WhatsApp with scoped replies, menus and room discovery"
+keywords = ["chat", "bot", "messaging", "webhook", "sdk"]
+categories = ["api-bindings", "asynchronous"]
 readme = "README.md"
-exclude = ["platform/", ".gitmodules"]
+exclude = ["platform/", ".gitmodules", ".github/", "AGENTS.md"]
+
+[package.metadata.docs.rs]
+all-features = true
 
 [features]
 default = []

@@ -55,13 +55,13 @@ proxy or enter private input.
 
 ## Use the registry SDK
 
-The registry distribution starts with version 0.2.1 once
-[crates.io lists that version](https://crates.io/crates/soulsteads-chat-connector/0.2.1).
+The registry distribution starts with version 0.3.0 once
+[crates.io lists that version](https://crates.io/crates/soulsteads-chat-connector/0.3.0).
 Check the listing before using this dependency:
 
 ```toml
 [dependencies]
-soulsteads-chat-connector = { version = "0.2.1", default-features = false, features = ["telegram"] }
+soulsteads-chat-connector = { version = "0.3.0", default-features = false, features = ["telegram"] }
 ```
 
 Choose only the provider features you need. If that version has not reached the
@@ -70,17 +70,17 @@ as described below and in the [Rust quickstart](RUST-QUICKSTART.md).
 
 ## Use the standalone source SDK
 
-Download `soulsteads-chat-connector-0.2.1.crate` and verify its row in
+Download `soulsteads-chat-connector-0.3.0.crate` and verify its row in
 `SHA256SUMS`. Extract it next to your application and point Cargo to that
 source directory.
 
 ```sh
-tar -xzf soulsteads-chat-connector-0.2.1.crate
+tar -xzf soulsteads-chat-connector-0.3.0.crate
 ```
 
 ```toml
 [dependencies]
-soulsteads-chat-connector = { path = "../soulsteads-chat-connector-0.2.1", default-features = false }
+soulsteads-chat-connector = { path = "../soulsteads-chat-connector-0.3.0", default-features = false }
 ```
 
 Use the shared API described in [Connect an app](CONNECT-AN-APP.md).
@@ -89,7 +89,7 @@ adapter. The archive provides project source and a lockfile. A new Rust
 environment needs its ordinary crates.io dependencies before it can build
 offline. From the unpacked source, with that cache populated and the original
 crate file available, run
-`bash scripts/check-default-sdk.sh ../soulsteads-chat-connector-0.2.1.crate`.
+`bash scripts/check-default-sdk.sh ../soulsteads-chat-connector-0.3.0.crate`.
 The check compiles a separate Rust caller against the public command catalog
 and makes no provider calls.
 

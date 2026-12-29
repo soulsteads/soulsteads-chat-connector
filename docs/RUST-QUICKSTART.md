@@ -34,14 +34,14 @@ a room name or URL typed in chat. Your app owns sender and room admission,
 deduplication, queueing, and what the agent does with a message.
 
 Enable only the provider features you use. The versioned registry SDK is
-available for use once [crates.io lists v0.2.1](https://crates.io/crates/soulsteads-chat-connector/0.2.1).
+available for use once [crates.io lists v0.3.0](https://crates.io/crates/soulsteads-chat-connector/0.3.0).
 Check that listing before adding it. **Your app needs no Slack, Discord, Telegram, or other chat SDK.** Provider clients, payloads, and formatting stay in this crate. Set up each provider you enable, then keep agent-facing delivery on `Chat` and the shared `Message` and `Turn` types. Your app still owns authentication, network hosting, and action permissions.
 
-Once version 0.2.1 is listed, add this to your app's `Cargo.toml`:
+Once version 0.3.0 is listed, add this to your app's `Cargo.toml`:
 
 ```toml
 [dependencies]
-soulsteads-chat-connector = { version = "0.2.1", default-features = false, features = ["telegram"] }
+soulsteads-chat-connector = { version = "0.3.0", default-features = false, features = ["telegram"] }
 ```
 
 Until registry publication is confirmed, a reviewed Git revision or the

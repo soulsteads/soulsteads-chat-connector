@@ -71,8 +71,21 @@ curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads/main/install.
 
 ## Use it in your app
 
-See the [SDK and developer fixture release guide](docs/RELEASES.md) for
-native packages and the standalone Cargo source archive.
+The default crate requires no platform SDK. Enable features individually.
+The [Rust quickstart](docs/RUST-QUICKSTART.md) covers a pinned Git dependency,
+the standalone source archive and the planned 0.3.0 registry release.
+
+| For this integration | Enable |
+| --- | --- |
+| Bot polling, webhooks, Gateway and chat replies | `telegram`, `slack`, `discord`, `mattermost`, `matrix` or `whatsapp` |
+| Slack Socket Mode | `slack-socket-mode` |
+| Matrix SDK gateway, with optional end-to-end encryption | `matrix-native-gateway` and optionally `matrix-native-encryption` |
+| WhatsApp through an existing linked device on Unix | `whatsapp-linked-device` |
+| [Resolve chat links or list accessible channels](docs/CHAT-SELECTION.md) | `chat-selection` |
+| In-process chat and formatted replies | `web` |
+
+The [SDK release guide](docs/RELEASES.md) covers native packages and
+independent checks of the source archive.
 
 [Add the crate and enable the providers you need](docs/RUST-QUICKSTART.md#use-it-in-your-app) · [Connect a provider](docs/CONNECT-AN-APP.md) · [All guides](docs/README.md)
 
