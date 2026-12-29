@@ -41,6 +41,16 @@ Soulsteads Chat Connector — это SDK на Rust для подключения
 
 [Запустите пример для Telegram](docs/RUST-QUICKSTART.md#try-it), чтобы выделенный бот ответил на личный ping от одного разрешённого пользователя.
 
+**Совместимость с Linux**
+
+- **Проверено:** Ubuntu x86-64 и ARM64: тесты пакетов v0.2.1 пройдены. Arch x86-64: установка v0.2.0 и проверка версии v0.2.1 пройдены.
+- **Требования:** glibc 2.34+, Bash, curl, tar, coreutils и сертификаты CA. Ожидается работа в Omarchy, но отдельно она не проверялась.
+- **Установка:** Только фиксированная стабильная версия локальных тестовых инструментов разработчика. Службы не запускаются, crate не публикуется.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads/main/install.sh | bash -s -- chat-connector
+```
+
 <a name="provider-setup"></a>
 ## Настройка провайдеров
 

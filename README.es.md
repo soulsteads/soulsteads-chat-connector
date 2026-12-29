@@ -41,6 +41,16 @@ Explora los indicadores de escritura, las actualizaciones de herramientas y las 
 
 [Ejecuta el ejemplo de Telegram](docs/RUST-QUICKSTART.md#try-it) para que un bot dedicado responda a un ping privado de un único usuario autorizado.
 
+**Compatibilidad con Linux**
+
+- **Probado:** Ubuntu x86-64 y ARM64: pruebas de paquetes v0.2.1 superadas. Arch x86-64: instalación de v0.2.0 y comprobación de versión v0.2.1 superadas.
+- **Requisitos:** glibc 2.34+, Bash, curl, tar, coreutils y certificados CA. Se espera que Omarchy funcione, pero no se ha probado por separado.
+- **Instalación:** Solo la versión estable fijada de las herramientas locales de prueba. No inicia servicios ni publica crates.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads/main/install.sh | bash -s -- chat-connector
+```
+
 <a name="provider-setup"></a>
 ## Configuración de proveedores
 
