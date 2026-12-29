@@ -487,3 +487,12 @@ pub enum TypingOutcome {
 pub trait Typing {
     fn typing(&self, to: &Message) -> impl Future<Output = Result<TypingOutcome, Error>> + Send;
 }
+
+#[cfg(any(feature = "telegram", feature = "chat-selection"))]
+fn bounded_chat_label(value: Option<&str>) -> Option<String> {
+    let cleaned: String = value?.chars().take(512).filter(|ch| {
+        !ch.is_control() && !matches!(ch, '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{206f}')
+    }).take(96).collect();
+    let trimmed = cleaned.trim();
+    (!trimmed.is_empty()).then(|| trimmed.to_owned())
+}

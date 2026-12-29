@@ -239,6 +239,75 @@ pub struct GroupSelector(std::sync::Weak<whatsapp_rust::Client>);
 
 #[cfg(feature = "chat-selection")]
 impl GroupSelector {
+    /// List groups for this active linked device. Participants, descriptions,
+    /// contacts, and chat history are excluded.
+    pub async fn discover_chats(
+        &self,
+        cursor: Option<&crate::chat_selection::discovery::ChatCursor>,
+    ) -> Result<
+        crate::chat_selection::discovery::ChatPage,
+        crate::chat_selection::discovery::DiscoveryError,
+    > {
+        use crate::chat_selection::{
+            discovery::{ChatKind, DiscoveredChat, DiscoveryError, whatsapp_after, whatsapp_page},
+            whatsapp_group_id,
+        };
+        use whatsapp_rust::{
+            Jid, Server,
+            request::InfoQuery,
+            wacore::{
+                iq::{
+                    groups::{GROUP_IQ_NAMESPACE, GroupParticipatingIq, GroupParticipatingRequest},
+                    spec::IqSpec,
+                },
+                protocol::ProtocolNode,
+            },
+            wacore_binary::NodeContent,
+        };
+        let after = whatsapp_after(cursor, &self.0)?;
+        let client = self
+            .0
+            .upgrade()
+            .filter(|client| client.is_connected() && client.is_logged_in())
+            .ok_or(DiscoveryError::LinkedDeviceRequired)?;
+        let inventory = GroupParticipatingRequest {
+            include_participants: false,
+            include_description: false,
+        };
+        let request = InfoQuery::get(
+            GROUP_IQ_NAMESPACE,
+            Jid::new("", Server::Group),
+            Some(NodeContent::Nodes(vec![inventory.into_node()])),
+        );
+        let response = tokio::time::timeout(Duration::from_secs(5), client.send_iq(request))
+            .await
+            .map_err(|_| DiscoveryError::LookupFailed)?
+            .map_err(|_| DiscoveryError::LookupFailed)?;
+        let groups = GroupParticipatingIq::new()
+            .parse_response(response.get())
+            .map_err(|_| DiscoveryError::LookupFailed)?
+            .groups;
+        if groups.len() > 2_000 {
+            return Err(DiscoveryError::LookupFailed);
+        }
+        let rooms = groups
+            .into_iter()
+            .filter_map(|group| {
+                let id = group.id.to_string();
+                (!group.is_parent_group
+                    && !group.is_suspended
+                    && !group.is_hidden_group
+                    && whatsapp_group_id(&id))
+                .then(|| DiscoveredChat {
+                    id,
+                    label: crate::bounded_chat_label(Some(group.subject.as_str())),
+                    kind: ChatKind::Group,
+                })
+            })
+            .collect();
+        Ok(whatsapp_page(rooms, after, &self.0))
+    }
+
     pub(crate) async fn resolve_code(
         &self,
         code: &str,

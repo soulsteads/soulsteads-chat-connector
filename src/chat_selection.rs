@@ -7,6 +7,7 @@ use crate::Provider;
 use percent_encoding::percent_decode_str;
 use url::{Host, Url};
 
+pub mod discovery;
 mod lookup;
 #[cfg(test)]
 mod tests;

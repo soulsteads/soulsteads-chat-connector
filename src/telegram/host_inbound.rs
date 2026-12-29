@@ -141,6 +141,7 @@ pub struct BotMessageText {
     /// A caption remains attachment provenance even if `text` also occurs.
     pub has_caption: bool,
     mentions: MentionMetadata,
+    chat_title: Option<String>,
 }
 
 impl BotMessageText {
@@ -166,6 +167,12 @@ pub struct BotInboundMessage {
 }
 
 impl BotInboundMessage {
+    /// A bounded display title for group and channel chats. Private user
+    /// names are never exposed through this accessor.
+    pub fn chat_title(&self) -> Option<&str> {
+        self.text.chat_title.as_deref()
+    }
+
     pub fn decode(value: &Value) -> Self {
         let caption = value["caption"].as_str();
         let (text, entities) = match value["text"].as_str() {
@@ -186,6 +193,12 @@ impl BotInboundMessage {
                 has_caption: caption.is_some(),
                 // The host path historically has no standalone SDK mention cap.
                 mentions: MentionMetadata::decode(text, entities, usize::MAX),
+                chat_title: matches!(
+                    value["chat"]["type"].as_str(),
+                    Some("group" | "supergroup" | "channel")
+                )
+                .then(|| crate::bounded_chat_label(value["chat"]["title"].as_str()))
+                .flatten(),
             },
             attachments: BotInboundAttachment::decode_all(value),
         }

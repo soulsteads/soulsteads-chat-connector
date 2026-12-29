@@ -15,7 +15,7 @@ acp = ["formatting", "dep:serde_json"]
 web = ["formatting", "dep:serde", "dep:tokio"]
 formatting = ["dep:pulldown-cmark", "dep:url"]
 bot-http = ["dep:reqwest", "reqwest/multipart", "dep:serde_json", "dep:tokio", "dep:url"]
-chat-selection = ["bot-http", "dep:percent-encoding"]
+chat-selection = ["bot-http", "dep:percent-encoding", "dep:serde"]
 mattermost = ["bot-http", "formatting", "dep:serde", "websocket", "dep:subtle", "dep:reqwest", "dep:serde_json", "dep:futures-util"]
 matrix = ["formatting", "dep:reqwest", "dep:serde_json", "dep:uuid"]
 # Dedicated native session restoration remains plaintext-only.
