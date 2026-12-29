@@ -3,13 +3,13 @@
 #![forbid(unsafe_code)]
 use std::future::Future;
 
-pub mod chat_choice;
 pub mod access;
 #[cfg(feature = "formatting")]
 pub mod activity;
 mod attachment;
 #[cfg(feature = "bot-http")]
 pub mod bot_http;
+pub mod chat_choice;
 #[cfg(feature = "chat-selection")]
 pub mod chat_selection;
 pub mod commands;

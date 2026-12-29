@@ -7,7 +7,8 @@ use std::{sync::Arc, time::Duration};
 mod activity;
 mod rich_text;
 pub use activity::{
-    SlackActivity, SlackActivityMessage, SlackToolPage, SlackToolRow, activity_text, render_activity,
+    SlackActivity, SlackActivityMessage, SlackToolPage, SlackToolRow, activity_text,
+    render_activity,
 };
 pub use rich_text::{SlackRichTextBlock, SlackRichTextSection, SlackRichTextSpan};
 

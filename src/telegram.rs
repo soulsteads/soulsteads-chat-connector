@@ -16,9 +16,9 @@ pub use host_commands::{
     BotCommand, BotCommandList, BotCommandScope, BotCommandSource, BotPrivateMenuOutcome,
     BotPrivateMenuScope,
 };
+mod host_activity;
 mod host_menu;
 mod host_text;
-mod host_activity;
 mod media;
 mod reactions;
 mod reply_text;
@@ -29,6 +29,7 @@ pub use choices::{
     TelegramPendingMenu,
 };
 pub use commands::TelegramCommandScope;
+pub use host_activity::{BotActivity, BotToolLine, BotToolPage};
 pub use host_inbound::{
     BotCallback, BotIdentity, BotInboundAttachment, BotInboundMessage, BotLegacyMessage,
     BotMessageContext, BotMessageText, BotReplyContext, BotScalar, BotSender, BotUpdate,
@@ -39,13 +40,12 @@ pub use host_menu::{
     BotMenuReply, BotMessageReceipt,
 };
 pub use host_text::{BotText, BotTextEntity, BotTextFormat};
-pub use host_activity::{BotActivity, BotToolLine, BotToolPage};
-pub use reply_text::{BotReplyChunk, prepare_host_reply};
 pub(crate) use media::TelegramAttachment;
 pub use reactions::{
     TelegramApprovalBatch, TelegramApprovalDecision, TelegramApprovalEvent,
     TelegramApprovalReaction, TelegramPendingReactionApproval,
 };
+pub use reply_text::{BotReplyChunk, prepare_host_reply};
 
 /// Host-managed Bot API wire access. Unlike [`Telegram`], this returns raw
 /// provider values, does not track an offset, and does not admit events or arm
