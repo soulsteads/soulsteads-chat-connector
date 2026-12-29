@@ -13,6 +13,7 @@ use std::{
 };
 use tokio::sync::{Mutex, watch};
 use whatsapp_rust::{
+    Jid,
     bot::{Bot, MessageContext},
     download::MediaType,
     transport::{TokioWebSocketTransportFactory, TransportFactory},
@@ -98,6 +99,16 @@ pub struct TextMessage {
     pub text: String,
     pub from_me: bool,
     pub group: bool,
+    pub quote: Option<QuoteTarget>,
+}
+
+/// Quoted-message metadata is a correlation hint. Authorize the incoming
+/// sender and match the ID against an outstanding prompt in this exact chat.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum QuoteTarget {
+    SameChat(String),
+    /// The quote is malformed, cross-chat, or delivered during offline sync.
+    Unusable,
 }
 
 /// Reply to the original message's chat without exposing the native client.
@@ -188,13 +199,13 @@ where
     F: FnOnce(TextMessage, Reply) -> Fut,
     Fut: Future<Output = ()>,
 {
-    let Some(text) = context.message.conversation.as_deref().or_else(|| {
-        context
-            .message
-            .extended_text_message
-            .as_option()
-            .and_then(|text| text.text.as_deref())
-    }) else {
+    let extended = context.message.extended_text_message.as_option();
+    let Some(text) = context
+        .message
+        .conversation
+        .as_deref()
+        .or_else(|| extended.and_then(|text| text.text.as_deref()))
+    else {
         return;
     };
     let source = &context.info.source;
@@ -221,8 +232,42 @@ where
         text: text.to_owned(),
         from_me: source.is_from_me,
         group: source.is_group,
+        quote: quote_target(&context),
     };
     receive(message, Reply(context)).await;
+}
+
+fn quote_target(context: &MessageContext) -> Option<QuoteTarget> {
+    let quote = context
+        .message
+        .extended_text_message
+        .as_option()?
+        .context_info
+        .as_option()?;
+    if quote.stanza_id.is_none() && quote.quoted_message.is_unset() && quote.remote_jid.is_none() {
+        return None;
+    }
+    let info = &context.info;
+    let same_chat = quote.remote_jid.as_deref().is_none_or(|remote| {
+        remote
+            .parse::<Jid>()
+            .is_ok_and(|remote| remote.is_same_chat_as(&info.source.chat))
+    });
+    let valid_id =
+        |id: &str| (1..=128).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_graphic());
+    if info.is_offline
+        || info.unavailable_request_id.is_some()
+        || !valid_id(&info.id)
+        || !same_chat
+        || quote.quoted_message.is_unset()
+        || context.message.conversation.is_some()
+    {
+        return Some(QuoteTarget::Unusable);
+    }
+    Some(match quote.stanza_id.as_deref().filter(|id| valid_id(id)) {
+        Some(id) => QuoteTarget::SameChat(id.to_owned()),
+        None => QuoteTarget::Unusable,
+    })
 }
 
 /// Opaque, prepared SDK state. No network starts until explicitly run.
@@ -1037,6 +1082,7 @@ mod tests {
         assert_eq!(empty.id, "inbound-fixture-id");
         assert!(empty.from_me);
         assert!(!empty.group);
+        assert_eq!(empty.quote, None);
         assert_eq!(received.try_recv().unwrap().0.text, "extended text");
         assert!(
             received.try_recv().is_err(),
@@ -1055,6 +1101,76 @@ mod tests {
                 .await,
             Err(ReplyError::Upload)
         );
+    }
+
+    #[tokio::test]
+    async fn linked_text_exposes_only_live_same_chat_quote_targets() {
+        use whatsapp_rust::wacore::types::message::{MessageInfo, MessageSource};
+
+        let (_root, directory) = directory();
+        let device = LinkedDevice::prepare(&directory, |_| async {})
+            .await
+            .unwrap();
+        let mut info = MessageInfo {
+            source: MessageSource {
+                chat: "12025550101:2@s.whatsapp.net".parse().unwrap(),
+                sender: "12025550101:3@s.whatsapp.net".parse().unwrap(),
+                ..Default::default()
+            },
+            id: "inbound-selection-id".into(),
+            ..Default::default()
+        };
+        let make_quote = |remote: Option<&str>, stanza_id: &str| {
+            wa::Message::text_with_context(
+                "!pick AB12 2",
+                wa::ContextInfo {
+                    stanza_id: Some(stanza_id.into()),
+                    remote_jid: remote.map(str::to_owned),
+                    quoted_message: wa::Message::text("original menu").into(),
+                    ..Default::default()
+                },
+            )
+        };
+        let (sent, mut received) = tokio::sync::mpsc::unbounded_channel();
+        for (remote, stanza, offline, expected) in [
+            (
+                None,
+                "menu-id",
+                false,
+                QuoteTarget::SameChat("menu-id".into()),
+            ),
+            (
+                Some("12025550101:5@s.whatsapp.net"),
+                "menu-id",
+                false,
+                QuoteTarget::SameChat("menu-id".into()),
+            ),
+            (
+                Some("12025550199@s.whatsapp.net"),
+                "menu-id",
+                false,
+                QuoteTarget::Unusable,
+            ),
+            (Some("invalid"), "menu-id", false, QuoteTarget::Unusable),
+            (None, "menu id", false, QuoteTarget::Unusable),
+            (None, "menu-id", true, QuoteTarget::Unusable),
+        ] {
+            info.is_offline = offline;
+            let message = make_quote(remote, stanza);
+            let sent = sent.clone();
+            dispatch_message(
+                MessageContext::from_parts(&message, &info, device.bot.client()),
+                move |message, _| async move {
+                    sent.send(message).unwrap();
+                },
+            )
+            .await;
+            let message = received.try_recv().unwrap();
+            assert_eq!(message.quote, Some(expected));
+            assert_eq!(message.id, "inbound-selection-id");
+            assert_eq!(message.sender_user, "12025550101");
+            assert_eq!(message.text, "!pick AB12 2");
+        }
     }
 
     #[tokio::test]

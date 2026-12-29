@@ -76,10 +76,21 @@ async fn gateway_routes_joined_room_messages_and_threaded_delivery_over_real_htt
                     json!({"joined":{"@bot:local":{},"@alice:local":{}}})
                 } else if path.ends_with("sync") {
                     let n = syncs.fetch_add(1, Ordering::SeqCst);
+                    let reaction = match n {
+                        0 => "$historical-reaction",
+                        1 | 2 => "$incoming-reaction",
+                        _ => "$after-unsubscribe",
+                    };
                     json!({"next_batch":format!("batch-{n}"), "rooms":{"join":{"!room:local":{"state":{"events":[
                         {"type":"m.room.create","event_id":"$create","origin_server_ts":1,"state_key":"","sender":"@bot:local","content":{"creator":"@bot:local","room_version":"10"}},
                         {"type":"m.room.member","event_id":"$member","origin_server_ts":1,"state_key":"@bot:local","sender":"@bot:local","content":{"membership":"join"}}
                     ]},"timeline":{"events":[
+                        reaction_event(reaction, "@alice:local", "$menu", "1️⃣"),
+                        reaction_event("$self-reaction", "@bot:local", "$menu", "1️⃣"),
+                        reaction_event("$oversized-reaction", "@alice:local", "$menu", &"x".repeat(65)),
+                        reaction_event("$invalid-target", "@alice:local", "no-event-sigil", "1️⃣"),
+                        reaction_event("$invalid-sender", "someone", "$menu", "1️⃣"),
+                        {"type":"m.reaction","event_id":"$redacted-reaction","origin_server_ts":5,"sender":"@alice:local","content":{},"unsigned":{"redacted_because":{"type":"m.room.redaction","event_id":"$redaction","sender":"@alice:local","origin_server_ts":6,"redacts":"$redacted-reaction","content":{}}}},
                         {"type":"m.room.message","event_id":format!("$incoming-{n}"),"origin_server_ts":2,"sender":"@alice:local","content":{"msgtype":"m.text","body":"fixture input","m.relates_to":{"rel_type":"m.thread","event_id":"$root","m.in_reply_to":{"event_id":"$prior"},"is_falling_back":true}}},
                         {"type":"m.room.message","event_id":"$plain-file","origin_server_ts":3,"sender":"@alice:local","content":{"msgtype":"m.file","body":"file caption","filename":"test.md","url":"mxc://remote.example/fixture","info":{"mimetype":"text/markdown","size":17}}},
                         {"type":"m.room.message","event_id":"$encrypted-file","origin_server_ts":4,"sender":"@alice:local","content":{"msgtype":"m.file","body":"test.txt","url":"mxc://remote.example/not-allowed","file":{"url":"mxc://remote.example/encrypted","v":"v2","key":{"kty":"oct","key_ops":["encrypt","decrypt"],"alg":"A256CTR","k":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","ext":true},"iv":"AAAAAAAAAAAAAAAAAAAAAA","hashes":{"sha256":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}}}}
@@ -138,8 +149,27 @@ async fn gateway_routes_joined_room_messages_and_threaded_delivery_over_real_htt
         ("test.txt", "test.txt")
     );
     drop(subscription);
+    let (reaction_sender, mut reactions) = tokio::sync::mpsc::unbounded_channel();
+    let reaction_subscription = client.on_room_reaction(move |room, reaction| {
+        let reaction_sender = reaction_sender.clone();
+        async move {
+            reaction_sender.send((room, reaction)).unwrap();
+        }
+    });
     client.sync_once().await.unwrap();
     assert!(incoming.try_recv().is_err());
+    let (reaction_room, reaction) = reactions.try_recv().unwrap();
+    assert_eq!(reaction_room.room_id(), "!room:local");
+    assert_eq!(reaction.event_id.as_str(), "$incoming-reaction");
+    assert_eq!(reaction.target.as_str(), "$menu");
+    assert_eq!(reaction.sender.as_str(), "@alice:local");
+    assert_eq!(reaction.key, "1️⃣");
+    assert!(reactions.try_recv().is_err());
+    client.sync_once().await.unwrap();
+    assert!(reactions.try_recv().is_err(), "replayed event ID");
+    drop(reaction_subscription);
+    client.sync_once().await.unwrap();
+    assert!(reactions.try_recv().is_err(), "dropped subscription");
 
     assert_eq!(room.joined_member_count().await.unwrap(), 2);
     client
@@ -275,5 +305,28 @@ async fn gateway_routes_joined_room_messages_and_threaded_delivery_over_real_htt
     assert!(matches!(send, Err(Error::Transport)));
     assert!(matches!(edit, Err(Error::Transport)));
     assert!(matches!(upload, Err(Error::Transport)));
+
+    assert!(matches!(
+        room.send_reaction(&reaction.target, "\n").await,
+        Err(Error::Payload)
+    ));
+    let sent = room.send_reaction(&reaction.target, "1️⃣").await.unwrap();
+    assert_eq!(sent.as_str(), "$out-12");
+    {
+        let writes = writes.lock().unwrap();
+        assert_eq!(writes.len(), 12);
+        assert!(writes[11].0.contains("/send/m.reaction/"));
+        assert_eq!(
+            writes[11].1,
+            json!({"m.relates_to":{"rel_type":"m.annotation","event_id":"$menu","key":"1️⃣"}})
+        );
+    }
     peer.abort();
+}
+
+fn reaction_event(event_id: &str, sender: &str, target: &str, key: &str) -> Value {
+    json!({
+        "type":"m.reaction", "event_id":event_id, "origin_server_ts":5, "sender":sender,
+        "content":{"m.relates_to":{"rel_type":"m.annotation","event_id":target,"key":key}}
+    })
 }

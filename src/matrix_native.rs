@@ -31,7 +31,7 @@ mod gateway;
 pub use gateway::{
     GatewaySettings, MAX_TEXT_FILE_BYTES, MatrixClient, MatrixRoom, Mentions, OpenedGateway,
     OwnedEventId, RoomFile, RoomMessage, RoomMessageEventContent, RoomMessageSubscription,
-    SessionToken, SyncBatch, TextFileError, ThreadReply,
+    RoomReaction, RoomReactionSubscription, SessionToken, SyncBatch, TextFileError, ThreadReply,
 };
 
 #[cfg(all(

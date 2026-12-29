@@ -35,7 +35,9 @@ use serde_json::{Value, json};
 use std::{fmt, future::Future, path::Path, time::Duration};
 
 mod media;
+mod reaction;
 pub use media::{MAX_TEXT_FILE_BYTES, RoomFile, TextFileError};
+pub use reaction::{RoomReaction, RoomReactionSubscription};
 
 /// Only a token recovered from the host's existing credential store may fall
 /// back to password login, and then only for invalid tokens or wrong users.
@@ -219,7 +221,7 @@ impl MatrixClient {
                         }
                     }
                 });
-        RoomMessageSubscription {
+        RoomEventSubscription {
             client: self.0.clone(),
             handle: Some(handle),
         }
@@ -246,12 +248,14 @@ pub struct SyncBatch {
     pub invited_rooms: Vec<String>,
 }
 
-pub struct RoomMessageSubscription {
+pub type RoomMessageSubscription = RoomEventSubscription;
+
+pub struct RoomEventSubscription {
     client: Client,
     handle: Option<EventHandlerHandle>,
 }
 
-impl Drop for RoomMessageSubscription {
+impl Drop for RoomEventSubscription {
     fn drop(&mut self) {
         if let Some(handle) = self.handle.take() {
             self.client.remove_event_handler(handle);
