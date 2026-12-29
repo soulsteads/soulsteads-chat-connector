@@ -1,6 +1,6 @@
 //! Socket Mode transport for hosts which own queue admission and policy.
 use super::super::host_api::{
-    SlackHostError as Error, SlackIdentity, SlackTextFiles, SlackWebApi, field,
+    SlackHostError as Error, SlackIdentity, SlackTextFiles, SlackWebApi, direct_channel, field,
     slack_host_timestamp,
 };
 use super::{Frame, SinkExt, Socket, StreamExt, WebSocketConfig, websocket};
@@ -115,6 +115,39 @@ impl SlackHostDelivery {
         block_prefix: &str,
         handle_prefix: &str,
     ) -> Option<SlackHostChoice> {
+        self.ephemeral_choice(block_prefix, handle_prefix, false, |action| {
+            if action["type"] != "static_select" || action["action_id"] != action_id {
+                return None;
+            }
+            field(&action["selected_option"], "value")
+        })
+    }
+
+    /// Decode a private button with the exact namespace and its embedded
+    /// handle. The host still binds the returned actor and message to a pending
+    /// prompt and enforces expiry, authorization, and one-use selection.
+    pub fn button_choice(
+        &self,
+        action_prefix: &str,
+        block_prefix: &str,
+        handle_prefix: &str,
+    ) -> Option<SlackHostChoice> {
+        self.ephemeral_choice(block_prefix, handle_prefix, true, |action| {
+            let handle = field(action, "value")?;
+            let action_id = field(action, "action_id")?
+                .strip_prefix(action_prefix)?
+                .strip_prefix(':')?;
+            (action["type"] == "button" && action_id == handle).then_some(handle)
+        })
+    }
+
+    fn ephemeral_choice(
+        &self,
+        block_prefix: &str,
+        handle_prefix: &str,
+        allow_direct: bool,
+        selected: impl for<'a> FnOnce(&'a Value) -> Option<&'a str>,
+    ) -> Option<SlackHostChoice> {
         let (body, identity) = self.interaction.as_ref()?;
         let app = identity.app_id()?;
         let container = &body["container"];
@@ -136,30 +169,33 @@ impl SlackHostDelivery {
         let [action] = body["actions"].as_array()?.as_slice() else {
             return None;
         };
-        if action["type"] != "static_select" || action["action_id"] != action_id {
-            return None;
-        }
         // Slack can omit the message object for ephemeral actions. Bind the
         // thread to the block ID and refuse contradictions when it is present.
         let (thread, nonce) = field(action, "block_id")?
             .strip_prefix(block_prefix)?
             .split_once(':')?;
-        if !slack_host_timestamp(thread)
+        let direct = allow_direct && thread.is_empty() && direct_channel(channel);
+        if (!direct && !slack_host_timestamp(thread))
             || nonce.len() != 32
             || !nonce.bytes().all(|b| b.is_ascii_hexdigit())
         {
             return None;
         }
-        for (ptr, expected) in [
-            ("/container/thread_ts", thread),
-            ("/message/thread_ts", thread),
-            ("/message/ts", message),
-        ] {
-            if body.pointer(ptr).is_some_and(|value| value != expected) {
+        for ptr in ["/container/thread_ts", "/message/thread_ts"] {
+            if body
+                .pointer(ptr)
+                .is_some_and(|value| direct || value != thread)
+            {
                 return None;
             }
         }
-        let handle = field(&action["selected_option"], "value").filter(|handle| {
+        if body
+            .pointer("/message/ts")
+            .is_some_and(|value| value != message)
+        {
+            return None;
+        }
+        let handle = selected(action).filter(|handle| {
             handle.starts_with(handle_prefix) && handle.len() <= 64 && handle.is_ascii()
         })?;
         Some(SlackHostChoice {

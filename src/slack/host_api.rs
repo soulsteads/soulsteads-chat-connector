@@ -101,6 +101,13 @@ pub struct SlackSelectMenu<'a> {
     pub options: &'a [(&'a str, &'a str)],
 }
 
+/// Up to five private buttons. Each option is a plain label and opaque handle.
+pub struct SlackButtonMenu<'a> {
+    pub block_id: &'a str,
+    pub action_prefix: &'a str,
+    pub options: &'a [(&'a str, &'a str)],
+}
+
 /// Opaque attachments from an authenticated socket event. Not independently
 /// forgeable from a URL in the consuming host.
 pub struct SlackTextFiles {
@@ -335,19 +342,97 @@ impl<'a> SlackWebApi<'a> {
         text: &str,
         menu: Option<SlackSelectMenu<'_>>,
     ) -> Result<Option<String>, SlackHostError> {
+        let elements = menu.map(|menu| {
+            let options: Vec<_> = menu.options.iter().map(|(label, value)|
+                json!({"text":{"type":"plain_text","text":label},"value":value})).collect();
+            (
+                menu.block_id,
+                json!([
+                    {"type":"static_select","action_id":menu.action_id,
+                    "placeholder":{"type":"plain_text","text":menu.placeholder},"options":options}
+                ]),
+            )
+        });
+        self.post_ephemeral_content(channel, thread, user, text, elements)
+            .await
+    }
+
+    /// Send native buttons to one user. A confirmed provider message timestamp
+    /// is required before the host may arm a pending selection.
+    pub async fn post_ephemeral_buttons(
+        &self,
+        channel: &str,
+        thread: &str,
+        user: &str,
+        text: &str,
+        menu: SlackButtonMenu<'_>,
+    ) -> Result<String, SlackHostError> {
+        let valid = |field: &str, max: usize| {
+            !field.trim().is_empty()
+                && field.encode_utf16().count() <= max
+                && !field.chars().any(char::is_control)
+        };
+        if (thread.is_empty() && !direct_channel(channel))
+            || (!thread.is_empty() && !slack_host_timestamp(thread))
+            || text.trim().is_empty()
+            || text.encode_utf16().count() > 3000
+            || text
+                .chars()
+                .any(|c| c.is_control() && !matches!(c, '\n' | '\t'))
+            || !valid(menu.block_id, 255)
+            || !valid(menu.action_prefix, 128)
+            || menu.options.is_empty()
+            || menu.options.len() > 5
+            || menu.options.iter().enumerate().any(|(i, (label, value))| {
+                !valid(label, 75)
+                    || !valid(value, 64)
+                    || !value.is_ascii()
+                    || menu.options[..i]
+                        .iter()
+                        .any(|(_, previous)| previous == value)
+            })
+        {
+            return Err(SlackHostError::Protocol(
+                "Slack private buttons are invalid",
+            ));
+        }
+        let elements: Vec<_> = menu
+            .options
+            .iter()
+            .map(|(label, value)| {
+                json!({"type":"button","action_id":format!("{}:{value}",menu.action_prefix),
+                   "text":{"type":"plain_text","text":label},"value":value})
+            })
+            .collect();
+        self.post_ephemeral_content(
+            channel,
+            thread,
+            user,
+            text,
+            Some((menu.block_id, elements.into())),
+        )
+        .await?
+        .ok_or(SlackHostError::Protocol(
+            "Slack button message receipt missing",
+        ))
+    }
+
+    async fn post_ephemeral_content(
+        &self,
+        channel: &str,
+        thread: &str,
+        user: &str,
+        text: &str,
+        blocks: Option<(&str, Value)>,
+    ) -> Result<Option<String>, SlackHostError> {
         let mut body = json!({"channel":channel,"user":user,"text":escape_slack_text(text),
             "parse":"none","link_names":false,"mrkdwn":false});
         destination(&mut body, thread);
-        let expects_receipt = menu.is_some();
-        if let Some(menu) = menu {
-            let options: Vec<_> = menu.options.iter().map(|(label, value)|
-                json!({"text":{"type":"plain_text","text":label},"value":value})).collect();
+        let expects_receipt = blocks.is_some();
+        if let Some((block_id, elements)) = blocks {
             body["blocks"] = json!([
                 {"type":"section","text":{"type":"plain_text","text":text}},
-                {"type":"actions","block_id":menu.block_id,"elements":[
-                    {"type":"static_select","action_id":menu.action_id,
-                    "placeholder":{"type":"plain_text","text":menu.placeholder},"options":options}
-                ]}
+                {"type":"actions","block_id":block_id,"elements":elements}
             ]);
         }
         let endpoint = "chat.postEphemeral";
@@ -357,7 +442,7 @@ impl<'a> SlackWebApi<'a> {
             .prepare(endpoint, &body)?
             .send()
             .await
-            .map_err(|_| SlackHostError::Protocol("Slack private model reply not confirmed"))?;
+            .map_err(|_| SlackHostError::Protocol("Slack private reply not confirmed"))?;
         let status = response.status();
         let body = response.json().await?;
         check_response(endpoint, status, &body)?;
@@ -528,6 +613,15 @@ impl<'a> SlackRenderedMessage<'a> {
         }
         body
     }
+}
+
+pub(super) fn direct_channel(channel: &str) -> bool {
+    channel.strip_prefix('D').is_some_and(|id| {
+        !id.is_empty()
+            && id
+                .bytes()
+                .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit())
+    })
 }
 
 fn destination(body: &mut Value, thread: &str) {

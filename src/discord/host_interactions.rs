@@ -149,6 +149,43 @@ impl HostCallback {
         .await
     }
 
+    /// Send a row of private buttons with host-selected opaque IDs. The
+    /// caller must validate the returned receipt before arming the buttons.
+    pub async fn private_buttons<'a>(
+        &self,
+        text: &str,
+        options: impl IntoIterator<Item = (&'a str, &'a str)>,
+    ) -> Option<HostCallbackResponse> {
+        if text.trim().is_empty() || text.encode_utf16().count() > 2_000 {
+            return None;
+        }
+        let mut ids = Vec::new();
+        let mut buttons = Vec::new();
+        for (label, id) in options {
+            if buttons.len() == 5
+                || !select_field(label)
+                || label.encode_utf16().count() > 80
+                || !select_field(id)
+                || ids.contains(&id)
+            {
+                return None;
+            }
+            ids.push(id);
+            buttons.push(json!({"type":2,"style":2,"label":label,"custom_id":id}));
+        }
+        if buttons.is_empty() {
+            return None;
+        }
+        self.send(
+            json!({"type":4,"data":{
+                "content":text,"flags":EPHEMERAL,"allowed_mentions":{"parse":[]},
+                "components":[{"type":1,"components":buttons}]
+            }}),
+            true,
+        )
+        .await
+    }
+
     /// Defer the component update once. Only an exact Discord 204 confirms
     /// acknowledgment; the caller decides whether and how to act on it.
     pub async fn defer_update(&self) -> bool {

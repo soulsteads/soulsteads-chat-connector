@@ -1,4 +1,4 @@
-//! Wire-only decoding for the native command and string-select shapes.
+//! Wire-only decoding for native commands and interactive message components.
 use super::{HostInteractionTransport, message_is_private, select_field, valid_interaction_token};
 use crate::discord::id;
 use serde_json::Value;
@@ -22,6 +22,7 @@ pub struct HostInteraction {
 pub enum HostInteractionKind {
     Command(HostSlashCommand),
     StringSelect(HostStringSelect),
+    Button(HostButton),
 }
 
 /// An argument-free chat-input command. The registration guild remains
@@ -35,6 +36,13 @@ pub struct HostSlashCommand {
 pub struct HostStringSelect {
     pub custom_id: String,
     pub value: String,
+    pub message_id: String,
+    pub message_channel_id: String,
+    pub message_is_private: bool,
+}
+
+pub struct HostButton {
+    pub custom_id: String,
     pub message_id: String,
     pub message_channel_id: String,
     pub message_is_private: bool,
@@ -55,6 +63,13 @@ impl HostInteraction {
     pub fn string_select(&self) -> Option<&HostStringSelect> {
         match &self.kind {
             HostInteractionKind::StringSelect(select) => Some(select),
+            _ => None,
+        }
+    }
+
+    pub fn button(&self) -> Option<&HostButton> {
+        match &self.kind {
+            HostInteractionKind::Button(button) => Some(button),
             _ => None,
         }
     }
@@ -87,6 +102,18 @@ impl HostInteractionTransport {
                 HostInteractionKind::StringSelect(HostStringSelect {
                     custom_id: details["custom_id"].as_str()?.to_owned(),
                     value: value
+                        .as_str()
+                        .filter(|value| select_field(value))?
+                        .to_owned(),
+                    message_id: id(&message["id"])?.to_owned(),
+                    message_channel_id: id(&message["channel_id"])?.to_owned(),
+                    message_is_private: message_is_private(message),
+                })
+            }
+            3 if details["component_type"] == 2 && details["values"].is_null() => {
+                let message = &data["message"];
+                HostInteractionKind::Button(HostButton {
+                    custom_id: details["custom_id"]
                         .as_str()
                         .filter(|value| select_field(value))?
                         .to_owned(),

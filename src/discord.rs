@@ -29,7 +29,7 @@ pub use host_gateway::{
     HostGatewaySession, host_gateway_address,
 };
 pub use host_interactions::dispatch::{
-    HostInteraction, HostInteractionKind, HostSlashCommand, HostStringSelect,
+    HostButton, HostInteraction, HostInteractionKind, HostSlashCommand, HostStringSelect,
 };
 pub use host_interactions::{
     HostCallback, HostInteractionTransport, HostOriginalMessage, private_in,

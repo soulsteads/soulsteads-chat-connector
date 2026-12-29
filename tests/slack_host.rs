@@ -179,9 +179,28 @@ async fn verified_socket_binds_app_and_acks_only_after_host_acceptance() {
                 "channel":{"id":"CROOM"},"user":{"id":"UOWNER"},
                 "container":{"type":"message","is_ephemeral":true,"channel_id":"CROOM",
                              "message_ts":"43.000001","thread_ts":"42.000001"},
-                "actions":[{"type":"static_select","action_id":"choose","block_id":"host-specific:opaque",
+                "actions":[{"type":"static_select","action_id":"choose","block_id":format!("host-specific:42.000001:{}", "a".repeat(32)),
                             "selected_option":{"value":"fixture:handle"}}]
             }}))).await.unwrap();
+            for (channel, thread, supplied_thread, action_id) in [
+                ("CROOM", "42.000001", Some("42.000001"), "approval:handle:fixture"),
+                ("DROOM", "", None, "approval:handle:fixture"),
+                ("CROOM", "", None, "approval:handle:fixture"),
+                ("DROOM", "", Some("42.000001"), "approval:handle:fixture"),
+                ("DROOM", "", None, "approval:handle:other"),
+            ] {
+                let mut callback = json!({"type":"interactive","envelope_id":"button","payload":{
+                    "type":"block_actions","api_app_id":"AAPP","team":{"id":"TTEAM"},
+                    "channel":{"id":channel},"user":{"id":"UOWNER"},
+                    "container":{"type":"message","is_ephemeral":true,"channel_id":channel,"message_ts":"43.000001"},
+                    "actions":[{"type":"button","action_id":action_id,"value":"handle:fixture",
+                        "block_id":format!("approval:{thread}:{}", "a".repeat(32))}]
+                }});
+                if let Some(supplied_thread) = supplied_thread {
+                    callback["payload"]["container"]["thread_ts"] = json!(supplied_thread);
+                }
+                wire.send(text(callback)).await.unwrap();
+            }
             wire.close(None).await.unwrap();
             let mut second = accept_async(ws.accept().await.unwrap().0).await.unwrap();
             second
@@ -232,10 +251,20 @@ async fn verified_socket_binds_app_and_acks_only_after_host_acceptance() {
         let SlackHostFrame::Delivery(choice) = socket.next().await.unwrap() else {
             panic!("missing select delivery");
         };
-        assert!(
-            choice.menu_choice("choose", "host-specific:", "fixture:").is_some(),
-            "Slack block IDs are opaque to the transport"
-        );
+        assert!(choice.menu_choice("choose", "host-specific:", "fixture:").is_some());
+        for expected in [Some(("CROOM", "42.000001")), Some(("DROOM", "")), None, None, None] {
+            let SlackHostFrame::Delivery(delivery) = socket.next().await.unwrap() else {
+                panic!("missing button delivery")
+            };
+            let choice = delivery.button_choice("approval", "approval:", "handle:");
+            assert_eq!(choice.as_ref().map(|choice| (choice.channel.as_str(), choice.thread.as_str())), expected);
+            if let Some(choice) = choice {
+                assert_eq!(choice.user, "UOWNER");
+                assert_eq!(choice.message, "43.000001");
+                assert_eq!(choice.handle, "handle:fixture");
+                assert_eq!(choice.installation, "TTEAM:AAPP:UBOT");
+            }
+        }
         assert!(matches!(
             socket.next().await.unwrap(),
             SlackHostFrame::Disconnected
@@ -253,6 +282,71 @@ async fn verified_socket_binds_app_and_acks_only_after_host_acceptance() {
     })
     .await
     .unwrap();
+}
+
+#[tokio::test]
+async fn private_buttons_require_provider_receipt_and_preserve_thread_scope() {
+    use soulsteads_chat_connector::slack::SlackButtonMenu;
+
+    let http = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let origin = format!("http://{}", http.local_addr().unwrap());
+    let (sent, mut received) = tokio::sync::mpsc::channel(4);
+    let app = Router::new().route(
+        "/api/chat.postEphemeral",
+        post(move |Json(body): Json<Value>| {
+            let sent = sent.clone();
+            async move {
+                let provide_receipt = body["channel"] != "DNORECEIPT";
+                sent.send(body).await.unwrap();
+                Json(if provide_receipt {
+                    json!({"ok":true,"message_ts":"43.001000"})
+                } else {
+                    json!({"ok":true})
+                })
+            }
+        }),
+    );
+    let server = tokio::spawn(async move { axum::serve(http, app).await.unwrap() });
+    let api = SlackWebApi::new(&origin, "bot-fixture").unwrap();
+    let menu = || SlackButtonMenu {
+        block_id: "approval-block",
+        action_prefix: "approval",
+        options: &[("Allow once", "handle:a"), ("Deny", "handle:d")],
+    };
+    assert!(
+        api.post_ephemeral_buttons("CROOM", "", "UOWNER", "Review", menu())
+            .await
+            .is_err()
+    );
+    for (channel, thread) in [("CROOM", "42.000001"), ("DROOM", ""), ("DNORECEIPT", "")] {
+        let receipt = api
+            .post_ephemeral_buttons(channel, thread, "UOWNER", "Review\n<@LITERAL>", menu())
+            .await;
+        assert_eq!(
+            receipt.ok().as_deref(),
+            (channel != "DNORECEIPT").then_some("43.001000")
+        );
+        let body = received.try_recv().unwrap();
+        assert_eq!(body["channel"], channel);
+        assert_eq!(body["user"], "UOWNER");
+        assert_eq!(body["text"], "Review\n&lt;@LITERAL&gt;");
+        assert_eq!(
+            body["thread_ts"].as_str(),
+            (!thread.is_empty()).then_some(thread)
+        );
+        assert_eq!(
+            body["blocks"],
+            json!([
+                {"type":"section","text":{"type":"plain_text","text":"Review\n<@LITERAL>"}},
+                {"type":"actions","block_id":"approval-block","elements":[
+                    {"type":"button","action_id":"approval:handle:a","value":"handle:a","text":{"type":"plain_text","text":"Allow once"}},
+                    {"type":"button","action_id":"approval:handle:d","value":"handle:d","text":{"type":"plain_text","text":"Deny"}}
+                ]}
+            ])
+        );
+    }
+    assert!(received.try_recv().is_err());
+    server.abort();
 }
 
 #[tokio::test]

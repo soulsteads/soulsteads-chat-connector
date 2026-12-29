@@ -81,14 +81,31 @@ fn host_interaction_does_not_substitute_occurrence_for_registration_guild() {
 }
 
 #[test]
-fn host_decoder_leaves_command_option_admission_to_the_caller() {
+fn host_decoder_refuses_options_on_argument_free_commands() {
     let mut packet = interaction();
     packet["d"]["data"]["options"] = json!([{"type":3,"name":"query","value":"fixture"}]);
-    let decoded = HostInteractionTransport::decode_dispatch(&packet);
-    assert!(
-        decoded.is_some(),
-        "valid wire options are not a transport refusal"
-    );
+    assert!(HostInteractionTransport::decode_dispatch(&packet).is_none());
+}
+
+#[test]
+fn host_button_decoder_keeps_original_scope_and_receipt() {
+    let mut packet = interaction();
+    packet["d"]["type"] = json!(3);
+    packet["d"]["data"] = json!({"component_type":2,"custom_id":"fixture:approve"});
+    packet["d"]["message"] = json!({"id":"80001","channel_id":"71003","flags":68});
+    let dispatch = HostInteractionTransport::decode_dispatch(&packet).unwrap();
+    let button = dispatch.button().unwrap();
+    assert_eq!(button.custom_id, "fixture:approve");
+    assert_eq!(button.message_id, "80001");
+    assert_eq!(button.message_channel_id, "71003");
+    assert_eq!(dispatch.channel_id, "71002");
+    assert_eq!(dispatch.user_id, "74001");
+    assert!(button.message_is_private);
+    assert!(dispatch.string_select().is_none());
+    packet["d"]["data"]["values"] = json!(["unexpected"]);
+    assert!(HostInteractionTransport::decode_dispatch(&packet).is_none());
+    packet["d"]["data"] = json!({"component_type":2,"custom_id":"fixture\ncontrol"});
+    assert!(HostInteractionTransport::decode_dispatch(&packet).is_none());
 }
 
 #[test]
@@ -184,10 +201,27 @@ async fn host_private_picker_and_defer_wire_are_one_shot() {
     assert!(!not_confirmed.defer_update().await);
     assert!(not_confirmed.attempted());
     assert!(!not_confirmed.defer_update().await);
+    let buttons = transport.callback(&base, 4, "picker", deadline).unwrap();
+    assert!(
+        buttons
+            .private_buttons("review", [("Allow", "a"), ("Deny", "a")])
+            .await
+            .is_none()
+    );
+    assert!(!buttons.attempted());
+    let receipt = buttons
+        .private_buttons("review", [("Allow", "a"), ("Deny", "d")])
+        .await
+        .unwrap();
+    assert_eq!(
+        receipt.private_message_id("71002").await.as_deref(),
+        Some("18446744073709551615")
+    );
+    assert!(!buttons.private_text("no duplicate").await);
     server.abort();
 
     let calls = calls.lock().unwrap();
-    assert_eq!(calls.len(), 3);
+    assert_eq!(calls.len(), 4);
     assert_eq!(calls[0].0.query(), Some("with_response=true"));
     assert_eq!(
         calls[0].1,
@@ -198,10 +232,21 @@ async fn host_private_picker_and_defer_wire_are_one_shot() {
             }]}]
         }})
     );
-    for (uri, body) in &calls[1..] {
+    for (uri, body) in &calls[1..3] {
         assert_eq!(uri.query(), None);
         assert_eq!(*body, json!({"type":6}));
     }
+    assert_eq!(calls[3].0.query(), Some("with_response=true"));
+    assert_eq!(
+        calls[3].1,
+        json!({"type":4,"data":{
+            "content":"review","flags":64,"allowed_mentions":{"parse":[]},
+            "components":[{"type":1,"components":[
+                {"type":2,"style":2,"label":"Allow","custom_id":"a"},
+                {"type":2,"style":2,"label":"Deny","custom_id":"d"}
+            ]}]
+        }})
+    );
 }
 
 #[tokio::test]
