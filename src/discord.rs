@@ -46,6 +46,11 @@ pub use reactions::{
     DiscordApprovalDecision, DiscordApprovalReaction, DiscordPendingReactionApproval,
 };
 
+/// Prepare ordinary host replies within the Discord message budget.
+pub fn split_host_reply(text: &str) -> Vec<String> {
+    crate::format::split_markdown(text, 1900)
+}
+
 const GATEWAY: &str = "wss://gateway.discord.gg/?v=10&encoding=json";
 const API: &str = "https://discord.com/api/v10";
 const FRAME_LIMIT: usize = 2 * 1024 * 1024;

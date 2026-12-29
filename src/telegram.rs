@@ -18,8 +18,10 @@ pub use host_commands::{
 };
 mod host_menu;
 mod host_text;
+mod host_activity;
 mod media;
 mod reactions;
+mod reply_text;
 pub(crate) use address::MentionMetadata;
 pub use address::TelegramAddress;
 pub use choices::{
@@ -37,6 +39,8 @@ pub use host_menu::{
     BotMenuReply, BotMessageReceipt,
 };
 pub use host_text::{BotText, BotTextEntity, BotTextFormat};
+pub use host_activity::{BotActivity, BotToolLine, BotToolPage};
+pub use reply_text::{BotReplyChunk, prepare_host_reply};
 pub(crate) use media::TelegramAttachment;
 pub use reactions::{
     TelegramApprovalBatch, TelegramApprovalDecision, TelegramApprovalEvent,

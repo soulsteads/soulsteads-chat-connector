@@ -29,6 +29,30 @@ pub fn notice_payload(body: &str, html: Option<&str>) -> Value {
     }
 }
 
+/// Return the message without its compatibility quote when the event
+/// contains a rich fallback and explicitly replies to a message.
+pub fn strip_rich_reply_fallback(body: &str, rich_fallback: bool, explicit_reply: bool) -> &str {
+    if !rich_fallback || !explicit_reply {
+        return body;
+    }
+    let mut lines = body.split_inclusive('\n');
+    let mut offset = 0;
+    let mut saw_quote = false;
+    for line in lines.by_ref() {
+        let content = line.strip_suffix('\n').unwrap_or(line);
+        if content.starts_with("> ") {
+            saw_quote = true;
+            offset += line.len();
+        } else if saw_quote && content.is_empty() {
+            offset += line.len();
+            return &body[offset..];
+        } else {
+            return body;
+        }
+    }
+    body
+}
+
 /// One successful incremental sync. The caller should checkpoint
 /// `next_batch` only after durably handling the messages and any gaps.
 #[derive(Debug)]
@@ -546,3 +570,24 @@ mod tests;
 #[cfg(test)]
 #[path = "../tests/connector_fixtures/matrix_tool.rs"]
 mod connector_tool_contract;
+
+#[cfg(test)]
+mod rich_reply_tests {
+    use super::strip_rich_reply_fallback;
+
+    #[test]
+    fn only_an_explicit_rich_reply_loses_its_compatibility_quote() {
+        let reply = "> <@sender:example.org> Quote\n> Second line\n\nActual reply\n\n> user quote";
+        assert_eq!(
+            strip_rich_reply_fallback(reply, true, true),
+            "Actual reply\n\n> user quote"
+        );
+        assert_eq!(strip_rich_reply_fallback(reply, true, false), reply);
+        assert_eq!(strip_rich_reply_fallback(reply, false, true), reply);
+        let missing_separator = "> Quote\nSecond line";
+        assert_eq!(
+            strip_rich_reply_fallback(missing_separator, true, true),
+            missing_separator
+        );
+    }
+}

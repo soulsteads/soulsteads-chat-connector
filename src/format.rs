@@ -6,6 +6,11 @@ use crate::Provider;
 use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
 use std::{borrow::Cow, fmt::Write};
 
+mod markdown_split;
+#[cfg(any(feature = "telegram", feature = "slack-socket-mode"))]
+pub(crate) mod reply_markup;
+pub use markdown_split::split_markdown;
+
 /// The wire syntax used by the destination's connector.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[non_exhaustive]

@@ -20,9 +20,28 @@ The formatter handles emphasis, code, headings, lists and HTTP(S) links. It
 keeps raw HTML and native mention tokens literal, filters unsafe link schemes, and applies
 the destination's syntax. Matrix also gets a plain fallback. Heading and table
 layouts are simplified on narrow chat clients; this is not an arbitrary HTML
-renderer. Formatting does not change provider length limits, add automatic
+renderer. `format::render` does not change provider length limits, add automatic
 splitting, or grant the sender permission to invoke tools. Preserve the
 connector's own mention and link-preview settings.
+
+## Migrate a host-managed reply path
+
+Hosts that already send their own provider requests can prepare the same wire
+text as Agent Messaging before invoking a Connector API. These helpers
+prepare text only. The host selects the recipient and thread, decides which
+fallbacks are safe after an explicit refusal, and checks delivery receipts.
+
+| Existing host preparation | Connector API |
+| --- | --- |
+| Telegram reply Markdown and long-message splitting | `telegram::prepare_host_reply` returns ordered chunks with plain text and optional Telegram HTML. It budgets visible text and raw markup separately, preserves code and graphemes where they fit, and supplies plain text for an overlong markup wrapper. |
+| Telegram tool status and output | `telegram::BotActivity::literal`, `page`, or `group` builds text and entities from display fields the host already approved. Call `chunks` for long pages and output. Pass each chunk's entities to `BotTextFormat::Entities`; the Bot API encoder converts byte ranges to UTF-16 offsets. |
+| Slack and Discord ordinary reply chunks | `slack::split_host_reply` and `discord::split_host_reply` preserve fenced code and links that fit in one message. Slack splits before converting to mrkdwn and escaping literal text. Hosts with their own UTF-16 budget can use `format::split_markdown`. |
+| Plain body of a Matrix reply | `matrix::strip_rich_reply_fallback` removes the compatibility quote only when the caller has both a rich fallback and an explicit reply relation. |
+
+For Telegram, send the optional HTML when present and keep the same chunk's
+plain text available for an explicit formatting rejection. A missing reply
+target and a missing acknowledgement are separate delivery outcomes. Handle
+them in the host's existing routing and receipt flow.
 
 ## Show tool progress without exposing logs
 

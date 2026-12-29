@@ -23,7 +23,7 @@ pub use host_api::{
     SlackActivity, SlackActivityMessage, SlackButtonMenu, SlackHostError, SlackIdentity,
     SlackRenderedMessage, SlackRichTextBlock, SlackRichTextSection, SlackRichTextSpan, SlackSelectMenu,
     SlackTextFiles, SlackToolPage, SlackToolRow, SlackWebApi, activity_text, escape_slack_text,
-    render_activity, slack_host_timestamp,
+    render_activity, slack_host_timestamp, split_host_reply,
 };
 pub use menus::{MenuChoice, MenuStyle, PostedMenu};
 pub use slash::{SlackSlashCommand, slack_slash_manifest_fragment};

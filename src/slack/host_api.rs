@@ -11,6 +11,18 @@ pub use activity::{
 };
 pub use rich_text::{SlackRichTextBlock, SlackRichTextSection, SlackRichTextSpan};
 
+/// Prepare ordinary host replies. Split source before rendering so Slack
+/// entity escaping cannot cut a markup entity at a message boundary.
+pub fn split_host_reply(text: &str) -> Vec<String> {
+    crate::format::split_markdown(text, 3900)
+        .into_iter()
+        .map(|chunk| {
+            crate::format::reply_markup::render(&chunk, crate::format::Syntax::SlackMrkdwn)
+                .unwrap_or_else(|| escape_slack_text(&chunk))
+        })
+        .collect()
+}
+
 const FILE_LIMIT: usize = 256 * 1024;
 const MAX_FILES: usize = 4;
 
@@ -677,4 +689,17 @@ fn check_response(method: &'static str, status: u16, body: &Value) -> Result<(),
         status,
         reason,
     })
+}
+
+#[cfg(test)]
+mod host_reply_tests {
+    use super::split_host_reply;
+
+    #[test]
+    fn fallback_escapes_literal_mentions_after_source_chunking() {
+        let input = format!("{}<@U1>", "&".repeat(3900));
+        let chunks = split_host_reply(&input);
+        assert_eq!(chunks, ["&amp;".repeat(3900), "&lt;@U1&gt;".into()]);
+        assert_eq!(split_host_reply("**Ready** & more"), ["*Ready* &amp; more"]);
+    }
 }
