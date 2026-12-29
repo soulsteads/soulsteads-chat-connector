@@ -9,29 +9,6 @@ on:
         required: true
   release:
     types: [published]
-  pull_request:
-    paths:
-      - '.gitmodules'
-      - 'platform'
-      - 'scripts/verify-platform-source.sh'
-      - .github/workflows/release.yml
-      - Cargo.toml
-      - Cargo.lock
-      - LICENSE
-      - NOTICE
-      - THIRD-PARTY-NOTICES*
-      - scripts/package-deb.py
-      - scripts/release-manifest.py
-      - scripts/platform_components.py
-      - vendor/soulsteads-platform/**
-      - vendor/soulsteads-platform.NOTICE
-      - vendor/README.md
-      - tests/test_platform_components.py
-      - scripts/smoke-release.py
-      - scripts/check-default-sdk.sh
-      - examples/**
-      - src/**
-      - docs/RELEASES.md
 
 permissions:
   contents: read

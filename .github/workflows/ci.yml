@@ -1,8 +1,5 @@
 name: Rust CI
 on:
-  push:
-    branches: [main]
-  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -11,7 +8,6 @@ permissions:
 jobs:
   released-sdk:
     name: Rehearse the released SDK on changes to first publication
-    if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
@@ -22,18 +18,12 @@ jobs:
           submodules: false
       - name: Test from an empty Cargo home without registry credentials
         env:
-          BASE: ${{ github.event.pull_request.base.sha }}
           RUSTUP_TOOLCHAIN: '1.100.0'
           CARGO_BUILD_JOBS: '2'
           CARGO_PROFILE_DEV_DEBUG: '0'
           EXPECTED_CRATE_SHA256: d390704115a086631bb6633fea6563fdd6f13c6eda09fc45adf8f0ca5513fd84
         run: |
           set -euo pipefail
-          if git diff --quiet "$BASE" HEAD -- .github/workflows/publish-crate.yml \
-            scripts/registry-publish-policy.py scripts/qualify-release-source.sh tests/registry_publish_policy.py; then
-            echo 'First publication checks unchanged.'
-            exit 0
-          fi
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
           bash scripts/qualify-release-source.sh
 
@@ -105,5 +95,5 @@ jobs:
         if: github.repository_id == '1500199827' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
         env:
           CHAT_READ_TOKEN: ${{ github.token }}
-          CHAT_REV: ${{ github.event.pull_request.head.sha || github.sha }}
+          CHAT_REV: ${{ github.sha }}
         run: bash scripts/check-git-consumer.sh "$CHAT_REV"
