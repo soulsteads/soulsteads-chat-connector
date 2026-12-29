@@ -20,6 +20,8 @@ Soulsteads Chat Connector is a Rust SDK for connecting your own app to Slack, Te
 
 *Shown: the [local web-provider test bench](docs/TEST-HARNESS.md) with a deterministic test agent, not a standalone chat app.*
 
+[Build and test the container image](docs/container-image.md)
+
 ## What you can build
 
 - **One help assistant for two audiences.** Let your team ask questions in
