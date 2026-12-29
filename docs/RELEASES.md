@@ -1,5 +1,10 @@
 # Chat Connector SDK and developer tools
 
+Routine PRs run the preflight. Dispatch the native release workflow on the
+tested main revision to qualify Linux and macOS and collect the four-platform
+assets. This workflow covers the developer tools. The Rust SDK uses the
+separate crates.io publication procedure.
+
 The SDK is a Rust library. Its default features are empty. Enable the provider
 features your application uses. The host application supplies authentication,
 network hosting, and permissions. The native packages contain two developer
