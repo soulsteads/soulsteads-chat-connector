@@ -8,7 +8,10 @@
 !Cargo.lock
 !src/**
 !examples/*.rs
-!examples/*/*.rs
+# Podman needs explicit parent paths for nested example entry points.
+!examples/agent_harness_fixture/*.rs
+!examples/slack_inbox/*.rs
+!examples/support/*.rs
 !examples/web_provider_fixture/**
 !tests/multi_provider.rs
 !tests/web_host_provider.rs
