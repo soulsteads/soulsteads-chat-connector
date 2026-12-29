@@ -171,8 +171,10 @@ async fn authenticated_lookups_use_only_fixed_read_paths_and_require_one_matchin
             let room = match (parts.method.as_str(), path, auth) {
                 ("POST", "/bot1:fixture/getChat", None) => {
                     let bytes = axum::body::to_bytes(body, 1024).await.unwrap();
-                    assert_eq!(serde_json::from_slice::<Value>(&bytes).unwrap(), json!({"chat_id":"@public_chat"}));
-                    json!({"ok": true, "result":{"id":-1000000001234_i64,"type":"supergroup","username":"PUBLIC_CHAT"}})
+                    let body = serde_json::from_slice::<Value>(&bytes).unwrap();
+                    assert!(matches!(body["chat_id"].as_str(), Some("@public_chat" | "@alternate" | "@unrelated")));
+                    json!({"ok": true, "result":{"id":-1000000001234_i64,"type":"supergroup",
+                        "username":"PUBLIC_CHAT","active_usernames":["ALTERNATE"]}})
                 }
                 ("POST", "/api/auth.test", Some("Bearer fixture")) => {
                     json!({"ok":true,"team_id":"T1234","user_id":"U1234","url":"https://ops.slack.com/"})
@@ -218,6 +220,20 @@ async fn authenticated_lookups_use_only_fixed_read_paths_and_require_one_matchin
             None,
             "1:fixture",
             Ok("-1000000001234"),
+        ),
+        (
+            Provider::Telegram,
+            "https://t.me/alternate",
+            None,
+            "1:fixture",
+            Ok("-1000000001234"),
+        ),
+        (
+            Provider::Telegram,
+            "https://t.me/unrelated",
+            None,
+            "1:fixture",
+            Err(SelectionError::LookupFailed),
         ),
         (
             Provider::Slack,
@@ -295,7 +311,7 @@ async fn authenticated_lookups_use_only_fixed_read_paths_and_require_one_matchin
         let result = lookup::resolve(reference.destination, Some(token), Some(origin)).await;
         assert_eq!(result.as_deref().map_err(|error| *error), expected);
     }
-    assert_eq!(calls.lock().unwrap().len(), 17);
+    assert_eq!(calls.lock().unwrap().len(), 19);
     assert_eq!(
         ChatReference::parse(
             Provider::Mattermost,

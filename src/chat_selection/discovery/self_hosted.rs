@@ -1,5 +1,7 @@
 use super::{ChatKind, ChatPage, DiscoveryError, Position, Reader, bounded_rooms, label, row};
 use crate::chat_selection::{matrix_id, mattermost_id};
+use serde_json::Value;
+use std::{collections::BTreeMap, time::Duration};
 use tokio::task::JoinSet;
 
 pub(super) async fn matrix(
@@ -74,10 +76,25 @@ pub(super) async fn mattermost(
         Some(Position::Mattermost { after }) => Some(after.as_str()),
         _ => return Err(DiscoveryError::InvalidCursor),
     };
-    let channels = reader
-        .get(&["api", "v4", "users", "me", "channels"])
-        .await?;
+    let (channels, teams) = tokio::join!(
+        reader.get(&["api", "v4", "users", "me", "channels"]),
+        tokio::time::timeout(
+            Duration::from_secs(2),
+            reader.get(&["api", "v4", "users", "me", "teams"])
+        )
+    );
+    let channels = channels?;
     let channels = channels.as_array().ok_or(DiscoveryError::LookupFailed)?;
+    let teams = teams.ok().and_then(Result::ok).unwrap_or(Value::Null);
+    let team_names: BTreeMap<_, _> = teams
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|team| {
+            let id = team["id"].as_str().filter(|id| mattermost_id(id))?;
+            Some((id, mattermost_title(team)?))
+        })
+        .collect();
     let mut items = Vec::new();
     let mut partial = false;
     for channel in channels {
@@ -88,7 +105,8 @@ pub(super) async fn mattermost(
             partial = true;
             continue;
         };
-        let kind = match (channel["type"].as_str(), channel["team_id"].as_str()) {
+        let team_id = channel["team_id"].as_str();
+        let kind = match (channel["type"].as_str(), team_id) {
             (Some("O" | "P"), Some(team)) if mattermost_id(team) => ChatKind::Channel,
             (Some("D"), Some("")) => ChatKind::Direct,
             (Some("G"), Some("")) => ChatKind::GroupDirect,
@@ -99,13 +117,18 @@ pub(super) async fn mattermost(
         };
         // Private conversation display names can contain participant IDs.
         let title = (kind == ChatKind::Channel)
-            .then(|| {
-                channel["display_name"]
-                    .as_str()
-                    .or_else(|| channel["name"].as_str())
-            })
+            .then(|| mattermost_title(channel))
             .flatten();
-        items.push(row(id, title, kind));
+        let team = team_id.and_then(|id| team_names.get(id));
+        let label = match (team, title) {
+            (Some(team), Some(title)) => Some(format!("{team} • {title}")),
+            (_, title) => title,
+        };
+        items.push(super::DiscoveredChat {
+            id: id.to_owned(),
+            label,
+            kind,
+        });
     }
     let (rooms, more) = bounded_rooms(items, after);
     let next_cursor = rooms.last().filter(|_| more).map(|room| {
@@ -118,4 +141,8 @@ pub(super) async fn mattermost(
         next_cursor,
         partial,
     })
+}
+
+fn mattermost_title(value: &Value) -> Option<String> {
+    label(value["display_name"].as_str()).or_else(|| label(value["name"].as_str()))
 }

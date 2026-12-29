@@ -42,17 +42,29 @@ pub(super) async fn page(
         .as_array()
         .filter(|list| list.len() <= 2)
         .ok_or(DiscoveryError::LookupFailed)?;
-    let Some(guild) = guilds.first() else {
+    let mut guilds = guilds
+        .iter()
+        .map(|guild| {
+            let id = guild["id"].as_str().filter(|value| numeric_id(value))?;
+            Some((id.parse::<u64>().ok()?, id, guild))
+        })
+        .collect::<Option<Vec<_>>>()
+        .ok_or(DiscoveryError::LookupFailed)?;
+    guilds.sort_unstable_by_key(|(numeric, _, _)| *numeric);
+    let Some(&(numeric, guild, listed_guild)) = guilds.first() else {
         return Ok(ChatPage {
             partial: true,
             ..ChatPage::default()
         });
     };
-    let listed_guild_name = label(guild["name"].as_str());
-    let guild = guild["id"]
-        .as_str()
-        .filter(|value| numeric_id(value))
-        .ok_or(DiscoveryError::LookupFailed)?;
+    let listed_guild_name = label(listed_guild["name"].as_str());
+    if prior_guild
+        .and_then(|prior| prior.parse::<u64>().ok())
+        .is_some_and(|prior| prior >= numeric)
+        || guilds.get(1).is_some_and(|(next, _, _)| *next == numeric)
+    {
+        return Err(DiscoveryError::InvalidCursor);
+    }
     if expected_guild.is_some_and(|expected| expected != guild) {
         return Err(DiscoveryError::InvalidCursor);
     }
@@ -73,8 +85,13 @@ pub(super) async fn page(
         Err(_) => return Ok(result),
     };
     let guild_name = guild_name.or(listed_guild_name);
-    let channels = get(reader, &["guilds", guild, "channels"]).await?;
-    let channels = channels.as_array().ok_or(DiscoveryError::LookupFailed)?;
+    let channels = get(reader, &["guilds", guild, "channels"]).await;
+    let Some(channels) = channels.as_ref().ok().and_then(Value::as_array) else {
+        if result.next_cursor.is_some() {
+            return Ok(result);
+        }
+        return Err(DiscoveryError::LookupFailed);
+    };
     let candidates = channels
         .iter()
         .filter_map(|channel| {

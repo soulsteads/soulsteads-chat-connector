@@ -70,6 +70,38 @@ async fn slack_keeps_narrow_scopes_and_pages_only_the_saved_bots_rooms() {
 }
 
 #[tokio::test]
+async fn slack_preserves_incomplete_scope_across_pages_and_rejects_cursor_cycles() {
+    let fixture = Fixture::start(|request| async move {
+        assert_eq!(request.uri().path(), "/api/users.conversations");
+        let query = parse_query(&request);
+        let parameter = |key| query.iter().find(|(field, _)| field == key).map(|(_, value)| value.as_str());
+        Json(match (parameter("types"), parameter("cursor")) {
+            (Some("public_channel"), None) => json!({"ok":false,"error":"missing_scope"}),
+            (Some("private_channel"), None) => json!({"ok":true,"channels":[{"id":"G101"}],"response_metadata":{"next_cursor":"cursor-a"}}),
+            (Some("private_channel"), Some("cursor-a")) => json!({"ok":true,"channels":[{"id":"G102"}],"response_metadata":{"next_cursor":"cursor-b"}}),
+            (Some("private_channel"), Some("cursor-b")) => json!({"ok":true,"channels":[{"id":"G103"}],"response_metadata":{"next_cursor":"cursor-a"}}),
+            _ => panic!("unexpected chat list query"),
+        })
+    }).await;
+    let first = fixture.page(Provider::Slack, None, false).await.unwrap();
+    assert_eq!(first.rooms, [row("G101", None, ChatKind::Channel)]);
+    assert!(first.partial);
+    let second = fixture
+        .page(Provider::Slack, first.next_cursor.as_ref(), false)
+        .await
+        .unwrap();
+    assert_eq!(second.rooms, [row("G102", None, ChatKind::Channel)]);
+    assert!(second.partial);
+    assert_eq!(
+        fixture
+            .page(Provider::Slack, second.next_cursor.as_ref(), false)
+            .await
+            .err(),
+        Some(DiscoveryError::LookupFailed)
+    );
+}
+
+#[tokio::test]
 async fn discord_filters_hidden_channels_by_verified_member_and_effective_permissions() {
     let fixture = Fixture::start(|request| async move {
         assert_eq!(request.method(), "GET");
@@ -124,6 +156,7 @@ async fn saved_matrix_and_mattermost_list_joined_rooms_without_members_or_histor
                 {"id":"a1234567890123456789012345","type":"D","team_id":"","display_name":"sensitive person"},
                 {"id":"z1234567890123456789012345","type":"O","team_id":"b1234567890123456789012345","delete_at":1,"display_name":"archived"}
             ])).into_response(),
+            "/prefix/api/v4/users/me/teams" => StatusCode::FORBIDDEN.into_response(),
             "/prefix/_matrix/client/v3/joined_rooms" => Json(json!({"joined_rooms":["!desk:example.org","!quiet:example.org"]})).into_response(),
             path if path.ends_with("desk:example.org/state/m.room.name") => Json(json!({"name":"Desk"})).into_response(),
             path if path.ends_with("quiet:example.org/state/m.room.name") => StatusCode::NOT_FOUND.into_response(),
@@ -163,6 +196,105 @@ async fn saved_matrix_and_mattermost_list_joined_rooms_without_members_or_histor
     )
     .await;
     assert_eq!(exact.err(), Some(DiscoveryError::ManualSelectionRequired));
+}
+
+#[tokio::test]
+async fn discord_finishes_each_guild_and_skips_a_guild_with_an_unavailable_channel_list() {
+    let fixture = Fixture::start(|request| async move {
+        assert_eq!(request.headers()["authorization"], "Bot fixture");
+        let path = request.uri().path();
+        let body = match path {
+            "/api/v10/users/@me" => json!({"id":"90","bot":true}),
+            "/api/v10/users/@me/guilds" => match parse_query(&request).iter().find(|(key, _)| key == "after").map(|(_, value)| value.as_str()) {
+                None => json!([{"id":"110"},{"id":"100"}]),
+                Some("100") => json!([{"id":"110"},{"id":"120"}]),
+                Some("110") => json!([{"id":"120"}]),
+                _ => panic!("unexpected guild continuation"),
+            },
+            "/api/v10/guilds/110/channels" => return StatusCode::FORBIDDEN.into_response(),
+            "/api/v10/guilds/100/channels" => json!((200..226).map(|id| {
+                json!({"id":id.to_string(),"name":"shared","type":0,"permission_overwrites":[]})
+            }).collect::<Vec<_>>()),
+            "/api/v10/guilds/120/channels" => json!([{"id":"390","name":"shared","type":0,"permission_overwrites":[]}]),
+            path if path.ends_with("/members/90") => json!({"user":{"id":"90"},"roles":[]}),
+            path if path.starts_with("/api/v10/guilds/") => {
+                let id = path.rsplit('/').next().unwrap();
+                json!({"id":id,"name":format!("Team {id}"),"owner_id":"99","roles":[{"id":id,"permissions":"1024"}]})
+            },
+            _ => panic!("unexpected Discord API path"),
+        };
+        Json(body).into_response()
+    }).await;
+    let first = fixture.page(Provider::Discord, None, false).await.unwrap();
+    assert_eq!(first.rooms.len(), PAGE_SIZE);
+    assert_eq!(
+        first.rooms[0],
+        row("200", Some("Team 100 • #shared"), ChatKind::Channel)
+    );
+    let remainder = fixture
+        .page(Provider::Discord, first.next_cursor.as_ref(), false)
+        .await
+        .unwrap();
+    assert_eq!(
+        remainder
+            .rooms
+            .iter()
+            .map(|room| room.id.as_str())
+            .collect::<Vec<_>>(),
+        ["224", "225"]
+    );
+    let unavailable = fixture
+        .page(Provider::Discord, remainder.next_cursor.as_ref(), false)
+        .await
+        .unwrap();
+    assert!(unavailable.rooms.is_empty() && unavailable.partial);
+    let last = fixture
+        .page(Provider::Discord, unavailable.next_cursor.as_ref(), false)
+        .await
+        .unwrap();
+    assert_eq!(
+        last.rooms,
+        [row("390", Some("Team 120 • #shared"), ChatKind::Channel)]
+    );
+    assert!(last.next_cursor.is_none());
+}
+
+#[tokio::test]
+async fn mattermost_labels_channels_by_team_and_paginates_the_combined_inventory() {
+    let fixture = Fixture::start(|request| async move {
+        assert_eq!(request.headers()["authorization"], "Bearer fixture");
+        let atlas = "a1234567890123456789012345";
+        let beacon = "b1234567890123456789012345";
+        Json(match request.uri().path() {
+            "/prefix/api/v4/users/me/teams" => json!([
+                {"id":atlas,"display_name":"Atlas\u{202e}"},
+                {"id":beacon,"display_name":" ","name":"beacon"}
+            ]),
+            "/prefix/api/v4/users/me/channels" => json!((0..25).rev().map(|index| {
+                let team = if index < 24 { atlas } else { beacon };
+                json!({"id":format!("c{index:025}"),"team_id":team,"type":"O","display_name":"General"})
+            }).collect::<Vec<_>>()),
+            _ => panic!("chat listing requested unrelated records"),
+        })
+    }).await;
+    let first = fixture
+        .page(Provider::Mattermost, None, true)
+        .await
+        .unwrap();
+    assert_eq!(first.rooms.len(), PAGE_SIZE);
+    assert!(
+        first
+            .rooms
+            .iter()
+            .all(|room| room.label.as_deref() == Some("Atlas • General"))
+    );
+    let next = fixture
+        .page(Provider::Mattermost, first.next_cursor.as_ref(), true)
+        .await
+        .unwrap();
+    assert_eq!(next.rooms.len(), 1);
+    assert_eq!(next.rooms[0].label.as_deref(), Some("beacon • General"));
+    assert!(next.next_cursor.is_none());
 }
 
 #[tokio::test]

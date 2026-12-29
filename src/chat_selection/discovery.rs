@@ -80,7 +80,8 @@ pub struct ChatCursor {
 enum Position {
     Slack {
         category: usize,
-        token: Option<String>,
+        tokens: Vec<String>,
+        incomplete: bool,
     },
     Discord {
         after_guild: Option<String>,

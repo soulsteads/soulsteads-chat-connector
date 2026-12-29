@@ -128,10 +128,19 @@ impl Lookup<'_> {
         )
         .await?;
         let room = &response["result"];
+        let matches_username = room["username"]
+            .as_str()
+            .into_iter()
+            .chain(
+                room["active_usernames"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str),
+            )
+            .any(|active| active.eq_ignore_ascii_case(username));
         if response["ok"] != true
-            || !room["username"]
-                .as_str()
-                .is_some_and(|active| active.eq_ignore_ascii_case(username))
+            || !matches_username
             || !matches!(
                 room["type"].as_str(),
                 Some("supergroup" | "channel" | "group")

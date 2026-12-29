@@ -12,23 +12,26 @@ pub(super) async fn page(
     reader: &Reader<'_>,
     position: Option<&Position>,
 ) -> Result<ChatPage, DiscoveryError> {
-    let (start, starting_token) = match position {
-        None => (0, None),
-        Some(Position::Slack { category, token }) => (*category, token.as_deref()),
+    let (start, starting_tokens, mut partial) = match position {
+        None => (0, &[][..], false),
+        Some(Position::Slack {
+            category,
+            tokens,
+            incomplete,
+        }) => (*category, tokens.as_slice(), *incomplete),
         _ => return Err(DiscoveryError::InvalidCursor),
     };
-    let mut partial = false;
     for (category, (kind, chat_kind)) in TYPES.iter().enumerate().skip(start) {
-        let token = if category == start {
-            starting_token
+        let tokens = if category == start {
+            starting_tokens
         } else {
-            None
+            &[]
         };
         let mut request = reader
             .request(&["api", "users.conversations"], false)?
             .query(&[("types", *kind), ("exclude_archived", "true")])
             .query(&[("limit", PAGE_SIZE)]);
-        if let Some(token) = token {
+        if let Some(token) = tokens.last() {
             request = request.query(&[("cursor", token)]);
         }
         let response = read(request).await?;
@@ -81,18 +84,22 @@ pub(super) async fn page(
                 || !next
                     .bytes()
                     .all(|c| c.is_ascii_alphanumeric() || b"+/=._-".contains(&c))
-                || Some(next) == token
+                || tokens.iter().any(|token| token == next)
             {
                 return Err(DiscoveryError::LookupFailed);
             }
+            let mut tokens = tokens.to_vec();
+            tokens.push(next.to_owned());
             Some(reader.cursor(Position::Slack {
                 category,
-                token: Some(next.to_owned()),
+                tokens,
+                incomplete: partial,
             }))
         } else if category + 1 < TYPES.len() {
             Some(reader.cursor(Position::Slack {
                 category: category + 1,
-                token: None,
+                tokens: Vec::new(),
+                incomplete: partial,
             }))
         } else {
             None

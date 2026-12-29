@@ -205,6 +205,20 @@ impl BotInboundMessage {
     }
 }
 
+#[test]
+fn discovery_title_excludes_private_names_and_strips_control_characters() {
+    let message = |kind| {
+        BotInboundMessage::decode(&serde_json::json!({
+            "chat":{"type":kind,"title":"Team\u{202e}\n Ops","first_name":"Private name"},
+            "text":"message content"
+        }))
+    };
+    for kind in ["channel", "group", "supergroup"] {
+        assert_eq!(message(kind).chat_title(), Some("Team Ops"));
+    }
+    assert_eq!(message("private").chat_title(), None);
+}
+
 #[derive(Debug)]
 pub struct BotInboundAttachment {
     pub kind: &'static str,

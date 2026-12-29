@@ -393,9 +393,8 @@ impl GroupSelector {
         crate::chat_selection::discovery::ChatPage,
         crate::chat_selection::discovery::DiscoveryError,
     > {
-        use crate::chat_selection::{
-            discovery::{ChatKind, DiscoveredChat, DiscoveryError, whatsapp_after, whatsapp_page},
-            whatsapp_group_id,
+        use crate::chat_selection::discovery::{
+            ChatKind, DiscoveredChat, DiscoveryError, whatsapp_after, whatsapp_page,
         };
         use whatsapp_rust::{
             Jid, Server,
@@ -438,12 +437,14 @@ impl GroupSelector {
         let rooms = groups
             .into_iter()
             .filter_map(|group| {
-                let id = group.id.to_string();
-                (!group.is_parent_group
-                    && !group.is_suspended
-                    && !group.is_hidden_group
-                    && whatsapp_group_id(&id))
-                .then(|| DiscoveredChat {
+                let id = selectable_group(
+                    group.id.to_string(),
+                    group.is_parent_group,
+                    group.is_hidden_group,
+                    group.is_suspended,
+                )
+                .ok()?;
+                Some(DiscoveredChat {
                     id,
                     label: crate::bounded_chat_label(Some(group.subject.as_str())),
                     kind: ChatKind::Group,
@@ -457,7 +458,7 @@ impl GroupSelector {
         &self,
         code: &str,
     ) -> Result<String, crate::chat_selection::SelectionError> {
-        use crate::chat_selection::{SelectionError, whatsapp_group_id};
+        use crate::chat_selection::SelectionError;
         let client = self
             .0
             .upgrade()
@@ -468,15 +469,30 @@ impl GroupSelector {
             .await
             .map_err(|_| SelectionError::LookupFailed)?
             .map_err(|_| SelectionError::LookupFailed)?;
-        if result.is_parent_group {
-            return Err(SelectionError::AmbiguousInvitation);
-        }
-        let id = result.id.to_string();
-        if result.is_suspended || !whatsapp_group_id(&id) {
-            return Err(SelectionError::LookupFailed);
-        }
-        Ok(id)
+        selectable_group(
+            result.id.to_string(),
+            result.is_parent_group,
+            result.is_hidden_group,
+            result.is_suspended,
+        )
     }
+}
+
+#[cfg(feature = "chat-selection")]
+fn selectable_group(
+    id: String,
+    parent: bool,
+    hidden: bool,
+    suspended: bool,
+) -> Result<String, crate::chat_selection::SelectionError> {
+    use crate::chat_selection::{SelectionError, whatsapp_group_id};
+    if parent {
+        return Err(SelectionError::AmbiguousInvitation);
+    }
+    if hidden || suspended || !whatsapp_group_id(&id) {
+        return Err(SelectionError::LookupFailed);
+    }
+    Ok(id)
 }
 
 // Pairing callbacks cannot outlive the explicit host run. On stop, cancel
@@ -1170,6 +1186,69 @@ mod tests {
         .unwrap();
         assert_eq!(session.bot.client().pn(), profile.pn);
         assert_eq!(fs::metadata(&database).unwrap().ino(), original.ino());
+    }
+
+    #[cfg(feature = "chat-selection")]
+    #[tokio::test]
+    async fn group_selection_refuses_unavailable_devices_and_binds_pages_to_one_device() {
+        use crate::chat_selection::{
+            SelectionError,
+            discovery::{ChatKind, DiscoveredChat, DiscoveryError, whatsapp_after, whatsapp_page},
+        };
+        let id = "120363000000012345@g.us".to_string();
+        assert_eq!(
+            selectable_group(id.clone(), false, false, false),
+            Ok(id.clone())
+        );
+        assert_eq!(
+            selectable_group(id.clone(), true, false, false),
+            Err(SelectionError::AmbiguousInvitation)
+        );
+        assert_eq!(
+            selectable_group(id.clone(), false, true, false),
+            Err(SelectionError::LookupFailed)
+        );
+        assert_eq!(
+            selectable_group(id, false, false, true),
+            Err(SelectionError::LookupFailed)
+        );
+
+        let (_first_root, first_path) = directory();
+        let (_second_root, second_path) = directory();
+        let first = LinkedDevice::prepare(&first_path, |_| async {})
+            .await
+            .unwrap();
+        let second = LinkedDevice::prepare(&second_path, |_| async {})
+            .await
+            .unwrap();
+        let first = first.group_selector();
+        let second = second.group_selector();
+        let inventory = || {
+            (1..=25)
+                .rev()
+                .map(|index| DiscoveredChat {
+                    id: format!("12036300000{index:02}@g.us"),
+                    label: Some(format!("Group {index}")),
+                    kind: ChatKind::Group,
+                })
+                .collect()
+        };
+        let first_page = whatsapp_page(inventory(), None, &first.0);
+        assert_eq!(first_page.rooms.len(), 24);
+        assert!(first_page.partial);
+        let cursor = first_page.next_cursor.as_ref();
+        let after = whatsapp_after(cursor, &first.0).unwrap();
+        let last = whatsapp_page(inventory(), after, &first.0);
+        assert_eq!(last.rooms[0].label.as_deref(), Some("Group 25"));
+        assert!(last.next_cursor.is_none() && last.partial);
+        assert_eq!(
+            second.discover_chats(cursor).await.err(),
+            Some(DiscoveryError::InvalidCursor)
+        );
+        assert_eq!(
+            first.discover_chats(cursor).await.err(),
+            Some(DiscoveryError::LinkedDeviceRequired)
+        );
     }
 
     #[tokio::test]
