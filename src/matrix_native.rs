@@ -29,10 +29,16 @@ mod plaintext_build_guard {
 mod gateway;
 #[cfg(feature = "matrix-native-gateway")]
 pub use gateway::{
-    GatewaySettings, MAX_TEXT_FILE_BYTES, MatrixClient, MatrixRoom, Mentions, OpenedGateway,
-    OwnedEventId, RoomFile, RoomMessage, RoomMessageEventContent, RoomMessageSubscription,
-    RoomReaction, RoomReactionSubscription, SessionToken, SyncBatch, TextFileError, ThreadReply,
+    GatewaySettings, MAX_TEXT_FILE_BYTES, MatrixClient, MatrixRoom, MatrixText, MatrixTextThread,
+    Mentions, OpenedGateway, OwnedEventId, RoomFile, RoomMessage, RoomMessageEventContent,
+    RoomMessageSubscription, RoomReaction, RoomReactionSubscription, SessionToken, SyncBatch,
+    TextFileError, ThreadReply,
 };
+
+#[cfg(feature = "matrix-native-gateway")]
+mod typing;
+#[cfg(feature = "matrix-native-gateway")]
+pub use typing::{TypingClient, TypingGuard, TypingManager};
 
 #[cfg(all(
     unix,

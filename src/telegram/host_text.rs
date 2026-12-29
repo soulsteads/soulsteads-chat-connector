@@ -1,5 +1,5 @@
 //! Telegram message wire shape for hosts that own rendering and delivery policy.
-use super::{BotApi, BotApiError, BotApiReply, BotOperation};
+use super::{ApiRejection, BotApi, BotApiError, BotApiReply, BotOperation};
 use serde_json::{Value, json};
 
 #[derive(Clone, PartialEq, Eq)]
@@ -28,6 +28,13 @@ pub struct BotText<'a> {
     pub reply_to: Option<i64>,
     pub disable_link_preview: bool,
     pub format: BotTextFormat<'a>,
+}
+
+/// Each fallback is opt-in and is used only after an exact provider rejection.
+#[derive(Clone, Copy, Default)]
+pub struct BotTextFallback {
+    pub invalid_html_to_plain: bool,
+    pub missing_reply_to_unanchored: bool,
 }
 
 fn apply_format(
@@ -79,6 +86,43 @@ impl BotApi<'_> {
         }
         apply_format(&mut body, message.text, message.format)?;
         self.call(BotOperation::SendMessage, body).await
+    }
+
+    /// Send one prepared chunk, preserving the returned acknowledgement. The caller
+    /// owns chunk ordering and must retain successes if a later chunk fails.
+    /// `plain` is the host-prepared equivalent of an HTML message.
+    pub async fn send_text_with_fallback<'a>(
+        &self,
+        mut message: BotText<'a>,
+        plain: &'a str,
+        fallback: BotTextFallback,
+    ) -> Result<BotApiReply, BotApiError> {
+        loop {
+            match self.send_text(message).await {
+                Err(error)
+                    if fallback.invalid_html_to_plain
+                        && matches!(message.format, BotTextFormat::Html)
+                        && error.rejection() == Some(ApiRejection::InvalidFormatting) =>
+                {
+                    message.text = plain;
+                    message.format = BotTextFormat::Plain;
+                }
+                Err(error)
+                    if fallback.missing_reply_to_unanchored
+                        && message.reply_to.is_some()
+                        && error.rejection() == Some(ApiRejection::ReplyTargetMissing) =>
+                {
+                    message.reply_to = None;
+                    // Match the host's established fallback: the unanchored
+                    // retry uses the prepared plain text after HTML.
+                    if matches!(message.format, BotTextFormat::Html) {
+                        message.text = plain;
+                        message.format = BotTextFormat::Plain;
+                    }
+                }
+                result => return result,
+            }
+        }
     }
 
     pub async fn edit_text(

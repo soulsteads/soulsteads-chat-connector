@@ -136,3 +136,45 @@ async fn crypto_device_key_and_sync_cursor_survive_reopening_the_same_store() {
     );
     peer.abort();
 }
+
+#[test]
+fn sdk_neutral_text_builds_content_and_validates_thread() {
+    let text = MatrixText {
+        body: "hello",
+        html: Some("<b>hello</b>"),
+        notice: true,
+        suppress_mentions: true,
+    };
+    let content = serde_json::to_value(text.content()).unwrap();
+    assert_eq!(content["msgtype"], "m.notice");
+    assert_eq!(content["body"], "hello");
+    assert_eq!(content["formatted_body"], "<b>hello</b>");
+    assert!(content.get("m.mentions").is_some());
+    assert!(
+        text_thread(Some(MatrixTextThread {
+            root: "bad",
+            fallback: "$ok"
+        }))
+        .is_err()
+    );
+    let ids = text_thread(Some(MatrixTextThread {
+        root: "$root",
+        fallback: "$reply",
+    }))
+    .unwrap()
+    .unwrap();
+    let edit = replacement_content(
+        &"$target".try_into().unwrap(),
+        text.content(),
+        Some(ThreadReply {
+            root: &ids.0,
+            fallback: &ids.1,
+        }),
+    )
+    .unwrap();
+    assert_eq!(edit["m.relates_to"]["event_id"], "$target");
+    assert_eq!(
+        edit["m.new_content"]["m.relates_to"]["m.in_reply_to"]["event_id"],
+        "$reply"
+    );
+}

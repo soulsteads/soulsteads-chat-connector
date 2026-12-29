@@ -311,3 +311,119 @@ async fn private_registration_reads_all_inherited_scopes_then_writes_and_confirm
     assert_eq!(calls[8], ("getMyCommands".into(), reads[0].clone()));
     peer.abort();
 }
+
+#[tokio::test]
+async fn text_fallback_requires_opt_in_and_only_retries_known_rejections() {
+    use soulsteads_chat_connector::telegram::{BotText, BotTextFallback, BotTextFormat};
+    use std::sync::{Arc, Mutex};
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let capture = seen.clone();
+    let (base, peer) = error_fixture(move |_, body| {
+        let mut seen = capture.lock().unwrap();
+        seen.push(body.clone());
+        match seen.len() {
+            1 => json!({"ok":false,"error_code":400,"description":"Bad Request: can't parse entities: unsupported start tag"}),
+            2 => json!({"ok":false,"error_code":400,"description":"Bad Request: message to be replied not found"}),
+            _ => json!({"ok":true,"result":{"message_id":17}}),
+        }
+    }).await;
+    let bot = BotApi::new(&base, "fixture");
+    let message = BotText {
+        chat: "42",
+        text: "<b>hello</b>",
+        topic: Some(5),
+        reply_to: Some(8),
+        disable_link_preview: true,
+        format: BotTextFormat::Html,
+    };
+    let reply = bot
+        .send_text_with_fallback(
+            message,
+            "hello",
+            BotTextFallback {
+                invalid_html_to_plain: true,
+                missing_reply_to_unanchored: true,
+            },
+        )
+        .await
+        .unwrap();
+    assert!(reply.acknowledged);
+    let seen = seen.lock().unwrap();
+    assert_eq!(seen.len(), 3);
+    assert_eq!(seen[0]["parse_mode"], "HTML");
+    assert_eq!(seen[1]["text"], "hello");
+    assert_eq!(seen[1]["reply_to_message_id"], 8);
+    assert!(seen[2].get("reply_to_message_id").is_none());
+    assert_eq!(seen[2]["message_thread_id"], 5);
+    assert_eq!(seen[2]["chat_id"], "42");
+    peer.abort();
+}
+
+#[tokio::test]
+async fn text_fallback_never_retries_disabled_or_unacknowledged_results() {
+    use soulsteads_chat_connector::telegram::{BotText, BotTextFallback, BotTextFormat};
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
+    let count = Arc::new(AtomicUsize::new(0));
+    let capture = count.clone();
+    let (base, peer) = error_fixture(move |_, _| {
+        match capture.fetch_add(1, Ordering::SeqCst) {
+            0 => json!({"ok":false,"error_code":400,"description":"Bad Request: message to be replied not found"}),
+            _ => json!({"result":{"message_id":4}}),
+        }
+    }).await;
+    let bot = BotApi::new(&base, "fixture");
+    let message = BotText {
+        chat: "42",
+        text: "hello",
+        topic: None,
+        reply_to: Some(8),
+        disable_link_preview: false,
+        format: BotTextFormat::Plain,
+    };
+    assert!(
+        bot.send_text_with_fallback(message, "hello", BotTextFallback::default())
+            .await
+            .is_err()
+    );
+    let reply = bot
+        .send_text_with_fallback(
+            message,
+            "hello",
+            BotTextFallback {
+                invalid_html_to_plain: true,
+                missing_reply_to_unanchored: true,
+            },
+        )
+        .await
+        .unwrap();
+    assert!(!reply.acknowledged);
+    assert_eq!(count.load(Ordering::SeqCst), 2);
+    peer.abort();
+}
+
+async fn error_fixture(
+    response: impl Fn(&str, Value) -> Value + Clone + Send + Sync + 'static,
+) -> (String, tokio::task::JoinHandle<()>) {
+    let app = Router::new().route(
+        "/botfixture/{method}",
+        post(move |Path(method): Path<String>, Json(body): Json<Value>| {
+            let response = response.clone();
+            async move {
+                let value = response(&method, body);
+                let status = if value["ok"] == false {
+                    axum::http::StatusCode::BAD_REQUEST
+                } else {
+                    axum::http::StatusCode::OK
+                };
+                (status, Json(value))
+            }
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let peer = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    (base, peer)
+}

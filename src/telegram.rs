@@ -39,7 +39,7 @@ pub use host_menu::{
     BotInlineButton, BotMenu, BotMenuChat, BotMenuChoice, BotMenuMessage, BotMenuPreview,
     BotMenuReply, BotMessageReceipt,
 };
-pub use host_text::{BotText, BotTextEntity, BotTextFormat};
+pub use host_text::{BotText, BotTextEntity, BotTextFallback, BotTextFormat};
 pub(crate) use media::TelegramAttachment;
 pub use reactions::{
     TelegramApprovalBatch, TelegramApprovalDecision, TelegramApprovalEvent,

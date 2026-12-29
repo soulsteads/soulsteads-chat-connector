@@ -389,6 +389,50 @@ fn replacement_content(
     Ok(edit)
 }
 
+/// Host-provided message content without Matrix SDK types.
+pub struct MatrixText<'a> {
+    pub body: &'a str,
+    pub html: Option<&'a str>,
+    pub notice: bool,
+    /// Include an explicit empty mentions object.
+    pub suppress_mentions: bool,
+}
+
+impl MatrixText<'_> {
+    fn content(&self) -> RoomMessageEventContent {
+        let content = match (self.notice, self.html) {
+            (true, Some(html)) => RoomMessageEventContent::notice_html(self.body, html),
+            (true, None) => RoomMessageEventContent::notice_plain(self.body),
+            (false, Some(html)) => RoomMessageEventContent::text_html(self.body, html),
+            (false, None) => RoomMessageEventContent::text_plain(self.body),
+        };
+        if self.suppress_mentions {
+            content.add_mentions(Mentions::new())
+        } else {
+            content
+        }
+    }
+}
+
+/// Thread IDs are validated before any network operation.
+pub struct MatrixTextThread<'a> {
+    pub root: &'a str,
+    pub fallback: &'a str,
+}
+
+fn text_thread(
+    thread: Option<MatrixTextThread<'_>>,
+) -> Result<Option<(OwnedEventId, OwnedEventId)>, Error> {
+    thread
+        .map(|thread| {
+            Ok((
+                thread.root.try_into().map_err(|_| Error::Payload)?,
+                thread.fallback.try_into().map_err(|_| Error::Payload)?,
+            ))
+        })
+        .transpose()
+}
+
 impl MatrixRoom {
     pub fn room_id(&self) -> &str {
         self.0.room_id().as_str()
@@ -432,6 +476,34 @@ impl MatrixRoom {
             }
         }
         Ok(())
+    }
+
+    /// Send a text or notice through the same encryption and thread checks as `send_message`.
+    pub async fn send_text(
+        &self,
+        text: MatrixText<'_>,
+        thread: Option<MatrixTextThread<'_>>,
+    ) -> Result<String, Error> {
+        let ids = text_thread(thread)?;
+        let thread = ids
+            .as_ref()
+            .map(|(root, fallback)| ThreadReply { root, fallback });
+        Ok(self.send_message(text.content(), thread).await?.to_string())
+    }
+
+    /// Replace a text or notice, retaining an optional host-selected thread.
+    pub async fn edit_text(
+        &self,
+        target: &str,
+        text: MatrixText<'_>,
+        thread: Option<MatrixTextThread<'_>>,
+    ) -> Result<(), Error> {
+        let target = target.try_into().map_err(|_| Error::Payload)?;
+        let ids = text_thread(thread)?;
+        let thread = ids
+            .as_ref()
+            .map(|(root, fallback)| ThreadReply { root, fallback });
+        self.edit_message(&target, text.content(), thread).await
     }
 
     pub async fn send_message(
