@@ -1,0 +1,104 @@
+name: Qualify v0.3.0 root build entrypoint
+on:
+  push:
+    branches: [qa/connector-v030-root-build]
+permissions:
+  contents: read
+jobs:
+  root-build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      RUSTUP_TOOLCHAIN: '1.100.0'
+      CARGO_BUILD_JOBS: '2'
+      CARGO_TERM_COLOR: never
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: c2e849d48042e76bca682f05923e3995002ee60e
+          persist-credentials: false
+          submodules: false
+      - name: Verify exact stable source and canonical pinned build helper
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == c2e849d48042e76bca682f05923e3995002ee60e ]]
+          [[ "$(git rev-parse HEAD^{tree})" == 247a69b2eed45c7afcd1ec4b3791191b8930c018 ]]
+          [[ -z "$(git status --porcelain)" ]]
+          bash scripts/verify-platform-source.sh
+          bash -n build.sh
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+          rustc --version
+          cargo --version
+      - name: Actual cold and warm SDK build and no-clobber source crate install
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset CARGO_REGISTRY_TOKEN CARGO_REGISTRIES_CRATES_IO_TOKEN CARGO_INCREMENTAL
+          umask 077
+          scratch=$(mktemp -d "$RUNNER_TEMP/connector-build-qa.XXXXXXXX")
+          trap 'rm -rf -- "$scratch"' EXIT
+          export CARGO_HOME="$scratch/cargo"
+          export CARGO_TARGET_DIR="$scratch/target"
+          [[ ! -e "$CARGO_TARGET_DIR" ]]
+          ./build.sh --help
+          if ./build.sh --unexpected; then exit 1; fi
+          [[ ! -e "$CARGO_TARGET_DIR" ]]
+          fingerprint() {
+            python3 - "$1" <<'PY'
+          import hashlib, os, stat, sys
+          from pathlib import Path
+          p = Path(sys.argv[1])
+          s = p.lstat()
+          assert stat.S_ISREG(s.st_mode)
+          with p.open("rb") as stream:
+              h = hashlib.file_digest(stream, "sha256").hexdigest()
+          print(s.st_ino, s.st_nlink, stat.S_IMODE(s.st_mode), s.st_size, s.st_mtime_ns, h)
+          PY
+          }
+          start=$SECONDS
+          ./build.sh
+          printf 'Cold default build: %ss\n' "$((SECONDS-start))"
+          lib="$CARGO_TARGET_DIR/release/libsoulsteads_chat_connector.rlib"
+          [[ -f "$lib" && ! -L "$lib" && -s "$lib" ]]
+          [[ ! -e "$CARGO_TARGET_DIR/package" ]]
+          cold=$(fingerprint "$lib")
+          start=$SECONDS
+          ./build.sh
+          printf 'Warm default build: %ss\n' "$((SECONDS-start))"
+          [[ "$(fingerprint "$lib")" == "$cold" ]]
+          [[ ! -e "$CARGO_TARGET_DIR/package" ]]
+          name=soulsteads-chat-connector-0.3.0.crate
+          dest="$scratch/installed"
+          ./build.sh --install-dir "$dest"
+          crate="$dest/$name"
+          [[ "$(stat -c '%a %h' "$crate")" == "644 1" ]]
+          [[ "$(find "$dest" -mindepth 1 -maxdepth 1 -printf '%f\n')" == "$name" ]]
+          printf '%s  %s\n' 'd390704115a086631bb6633fea6563fdd6f13c6eda09fc45adf8f0ca5513fd84' "$crate" | sha256sum --strict -c -
+          python3 - "$crate" <<'PY'
+          import json, sys, tarfile, tomllib
+          with tarfile.open(sys.argv[1], "r:gz") as t:
+              root = "soulsteads-chat-connector-0.3.0/"
+              vcs = json.load(t.extractfile(root + ".cargo_vcs_info.json"))
+              package = tomllib.loads(t.extractfile(root + "Cargo.toml.orig").read().decode())["package"]
+              assert vcs["git"]["sha1"] == "c2e849d48042e76bca682f05923e3995002ee60e"
+              assert not vcs["git"].get("dirty", False)
+              assert package["name"] == "soulsteads-chat-connector" and package["version"] == "0.3.0"
+          PY
+          before=$(fingerprint "$crate")
+          ./build.sh --install-dir "$dest"
+          [[ "$(fingerprint "$crate")" == "$before" ]]
+          [[ "$(find "$dest" -mindepth 1 -maxdepth 1 -printf '%f\n')" == "$name" ]]
+          mkdir -m 700 "$scratch/conflict"
+          sentinel="$scratch/conflict/$name"
+          printf 'unrelated synthetic file\n' > "$sentinel"
+          chmod 0644 "$sentinel"
+          [[ "$(stat -c '%a %h' "$sentinel")" == "644 1" ]]
+          conflict_before=$(fingerprint "$sentinel")
+          if ./build.sh --install-dir "$scratch/conflict" > "$scratch/refusal.log" 2>&1; then
+            echo 'Expected no-clobber refusal.' >&2; exit 1
+          fi
+          grep -F 'Existing destination differs; refusing replacement' "$scratch/refusal.log"
+          [[ "$(fingerprint "$sentinel")" == "$conflict_before" ]]
+          [[ "$(find "$scratch/conflict" -mindepth 1 -maxdepth 1 -printf '%f\n')" == "$name" ]]
+          [[ -z "$(git status --porcelain)" ]]
+          printf '%s\n' 'PASS: root build cold/warm reuse, exact released source crate, identical repeat and no-clobber refusal.'
