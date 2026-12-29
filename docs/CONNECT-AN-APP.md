@@ -27,6 +27,18 @@ If your environment's Git configuration works but Cargo's Git fetch fails,
 `CARGO_NET_GIT_FETCH_WITH_CLI=true cargo build` can use the normal Git client.
 Never put Git or chat credentials in `Cargo.toml`.
 
+From a reviewed Connector source checkout, the root build entry point compiles
+the default provider-free Rust SDK with the locked dependency graph:
+
+```bash
+./build.sh
+./build.sh --install-dir ./packages
+```
+
+The build retains Cargo's cache. The optional install requires Python 3 and
+copies a versioned source `.crate` package for local use, not a CLI or a
+registry publication. Provider features remain opt-in for consuming apps.
+
 ## 2. Try a complete reply flow
 
 Paste this into `src/main.rs` and run `cargo run`. It creates an app-owned
