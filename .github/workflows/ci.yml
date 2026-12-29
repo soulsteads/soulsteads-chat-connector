@@ -9,6 +9,34 @@ permissions:
   contents: read
 
 jobs:
+  released-sdk:
+    name: Rehearse the released SDK on changes to first publication
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          submodules: false
+      - name: Test from an empty Cargo home without registry credentials
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          RUSTUP_TOOLCHAIN: '1.100.0'
+          CARGO_BUILD_JOBS: '2'
+          CARGO_PROFILE_DEV_DEBUG: '0'
+          EXPECTED_CRATE_SHA256: d390704115a086631bb6633fea6563fdd6f13c6eda09fc45adf8f0ca5513fd84
+        run: |
+          set -euo pipefail
+          if git diff --quiet "$BASE" HEAD -- .github/workflows/publish-crate.yml \
+            scripts/registry-publish-policy.py scripts/qualify-release-source.sh tests/registry_publish_policy.py; then
+            echo 'First publication checks unchanged.'
+            exit 0
+          fi
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+          bash scripts/qualify-release-source.sh
+
   rust:
     # Native protobuf/SQLite SDK builds need bounded compiler memory.
     env:

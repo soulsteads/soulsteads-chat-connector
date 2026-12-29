@@ -22,6 +22,13 @@ REPO = f"soulsteads/{PRODUCT}"
 REPO_ID = 1500199827
 WORKFLOW_ID = 461904646  # Native SDK release in this repository.
 VERSION = "0.3.0"  # First publish only; later releases use a separate trusted publisher.
+# Cargo records the checkout revision in .cargo_vcs_info.json. The reviewed SDK
+# must remain byte-identical even when the publishing workflow itself changes.
+RELEASE_ID = "502169126"
+RELEASE_SHA = "c2e849d48042e76bca682f05923e3995002ee60e"
+RELEASE_TAG_OBJECT = "3223f80037f36a81a8a18769591eea27a9389708"
+RELEASE_CRATE_SHA256 = "d390704115a086631bb6633fea6563fdd6f13c6eda09fc45adf8f0ca5513fd84"
+NATIVE_RUN = ("52494174365", "1")
 ENVIRONMENT = "crates-io-first-publish"
 SECRET_NAME = "CHAT_CONNECTOR_FIRST_PUBLISH_TOKEN"
 NATIVE_WORKFLOW = ".github/workflows/release.yml"
@@ -75,6 +82,38 @@ def validate_context(request, env, checkout, remote, package):
             "Workflow, checkout, expected SHA and current upstream main must match.")
     require(package.get("name") == PRODUCT and package.get("version") == request.version,
             "The package name/version does not match the publication request.")
+
+
+def release_request(workflow):
+    require(workflow.version == VERSION and (workflow.run_id, workflow.attempt) == NATIVE_RUN,
+            "Use the reviewed v0.3.0 native run and attempt.")
+    return Publication(RELEASE_SHA, VERSION, *NATIVE_RUN)
+
+
+def check_published_source():
+    tag = f"v{VERSION}"
+    ref = gh_json(f"repos/{REPO}/git/ref/tags/{tag}")["object"]
+    require(ref["type"] == "tag" and ref["sha"] == RELEASE_TAG_OBJECT,
+            "The public annotated release tag has changed.")
+    RELEASE["verify_published"](tag, REPO, RELEASE_ID, RELEASE_SHA)
+    assets = gh_json(f"repos/{REPO}/releases/{RELEASE_ID}/assets?per_page=100")
+    require([item["digest"] for item in assets if item["name"] == CRATE]
+            == ["sha256:" + RELEASE_CRATE_SHA256], "Published source crate digest has changed.")
+
+
+def prepare_source(destination):
+    """Create a fresh worktree outside the workflow checkout, with no registry credentials."""
+    require(destination.is_absolute() and not destination.exists()
+            and not destination.resolve().is_relative_to(Path.cwd().resolve()),
+            "Expected a new absolute directory outside the policy checkout.")
+    tag = f"refs/tags/v{VERSION}"
+    refs = subprocess.check_output(["git", "rev-parse", tag, tag + "^{commit}"],
+                                   text=True, timeout=10).splitlines()
+    require(refs == [RELEASE_TAG_OBJECT, RELEASE_SHA], "Local release tag has changed.")
+    subprocess.run(["git", "merge-base", "--is-ancestor", RELEASE_SHA, "HEAD"], check=True, timeout=30)
+    subprocess.run(["git", "worktree", "add", "--detach", str(destination), RELEASE_SHA],
+                   check=True, timeout=60)
+    print(f"Prepared reviewed SDK source at {RELEASE_SHA}.")
 
 
 def validate_environment(environment, policies):
@@ -226,6 +265,7 @@ def check_context(request):
     require(remote_line == f"{request.sha}\trefs/heads/main", "Public main no longer matches the requested commit.")
     package = tomllib.loads(Path("Cargo.toml").read_text())["package"]
     validate_context(request, os.environ, checkout, remote_line.split()[0], package)
+    source = release_request(request)
     require(not subprocess.check_output(["git", "status", "--porcelain"], timeout=10), "Release checkout must be clean.")
     notices = Path("THIRD-PARTY-NOTICES").read_bytes()
     require(Path("THIRD-PARTY-NOTICES.sha256").read_text() == sha256(notices).hexdigest() + "  THIRD-PARTY-NOTICES\n",
@@ -233,6 +273,8 @@ def check_context(request):
     for file in ("Cargo.toml", "Cargo.lock"):
         require(f"{file} SHA-256: {sha256(Path(file).read_bytes()).hexdigest()}".encode() in notices.splitlines(),
                 "Source manifest or lockfile does not match dependency notices.")
+    check_published_source()
+    return source
 
 
 def check_environment():
@@ -273,8 +315,8 @@ def check_unpublished():
             require(exc.code == 404 and exc.geturl() == url, "Could not establish that the crate is unpublished.")
 
 
-def qualify(request):
-    check_context(request)
+def qualify(workflow):
+    request = check_context(workflow)
     check_unpublished()
     endpoint = f"repos/{REPO}/actions/runs/{request.run_id}"
     run = gh_json(endpoint)
@@ -286,6 +328,7 @@ def qualify(request):
             subprocess.run(["gh", "api", "--method", "GET", f"repos/{REPO}/actions/artifacts/{artifact['id']}/zip"],
                            stdout=destination, check=True, timeout=240)
         digest = verify_aggregate(request, artifact, archive)
+    require(digest == RELEASE_CRATE_SHA256, "Native aggregate differs from the reviewed source crate.")
     with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="ascii") as output:
         output.write(f"crate_sha256={digest}\n")
     print("Qualified exact-main native release aggregate and source crate checksums.")
@@ -322,6 +365,8 @@ def main():
     commands.add_parser("check-protected")
     commands.add_parser("check-secret-scope")
     commands.add_parser("check-unpublished")
+    prepare = commands.add_parser("prepare-source")
+    prepare.add_argument("directory", type=Path)
     check = commands.add_parser("check-package")
     check.add_argument("crate", type=Path)
     commands.add_parser("verify-registry")
@@ -341,9 +386,12 @@ def main():
         elif args.command == "check-unpublished":
             check_unpublished()
             print("The crate name is not registered in the public registry or sparse index.")
+        elif args.command == "prepare-source":
+            prepare_source(args.directory)
         else:
             digest = os.environ.get("EXPECTED_CRATE_SHA256", "")
             if args.command == "check-package":
+                require(digest == RELEASE_CRATE_SHA256, "Expected the reviewed source crate checksum.")
                 verify_local_crate(args.crate, digest)
             elif args.command == "verify-registry":
                 verify_registry(digest)

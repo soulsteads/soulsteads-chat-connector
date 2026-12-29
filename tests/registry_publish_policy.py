@@ -7,6 +7,7 @@ import runpy
 import tempfile
 import tomllib
 import unittest
+from unittest.mock import patch
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -52,6 +53,69 @@ ARTIFACT = {"id": 100, "name": REQUEST.artifact_name, "expired": False, "size_in
 
 
 class PolicyTests(unittest.TestCase):
+    def test_workflow_is_current_main_but_archive_is_the_released_commit(self):
+        run_id, attempt = P["NATIVE_RUN"]
+        workflow = P["Publication"](SHA, P["VERSION"], run_id, attempt)
+        P["validate_context"](workflow, ENV, SHA, SHA, PACKAGE)
+        source = P["release_request"](workflow)
+        self.assertEqual(source.sha, P["RELEASE_SHA"])
+        self.assertNotEqual(source.sha, workflow.sha)
+        self.assertEqual(source.artifact_name, f"connector-verified-{source.sha}-attempt-{attempt}")
+        with self.assertRaises(ValueError):
+            P["validate_context"](workflow, ENV, source.sha, SHA, PACKAGE)
+        for run, number in [("111", attempt), (run_id, "2")]:
+            with self.subTest(run=run, attempt=number), self.assertRaises(ValueError):
+                P["release_request"](P["Publication"](SHA, P["VERSION"], run, number))
+        native = dict(RUN, head_sha=source.sha, id=int(run_id), run_attempt=int(attempt))
+        item = dict(ARTIFACT, name=source.artifact_name,
+                    workflow_run=dict(ARTIFACT["workflow_run"], id=int(run_id), head_sha=source.sha))
+        payload = {"total_count": 1, "artifacts": [item]}
+        self.assertEqual(P["native_artifact"](source, native, payload), item)
+        with self.assertRaises(ValueError):
+            P["native_artifact"](source, dict(native, head_sha=workflow.sha), payload)
+        with self.assertRaises(ValueError):
+            P["native_artifact"](workflow, native, payload)
+
+    def test_moved_tag_and_changed_public_crate_are_refused(self):
+        ref = {"object": {"type": "tag", "sha": P["RELEASE_TAG_OBJECT"]}}
+        assets = [{"name": P["CRATE"], "digest": "sha256:" + P["RELEASE_CRATE_SHA256"]}]
+        check = P["check_published_source"]
+        with patch.dict(P["RELEASE"], {"verify_published": unittest.mock.Mock()}) as release:
+            with patch("subprocess.check_output", side_effect=[json.dumps(ref), json.dumps(assets)]):
+                check()
+            release["verify_published"].assert_called_once_with(
+                "v0.3.0", P["REPO"], P["RELEASE_ID"], P["RELEASE_SHA"])
+            for changed in [dict(ref["object"], type="commit"), dict(ref["object"], sha=SHA)]:
+                with self.subTest(changed=changed), patch("subprocess.check_output",
+                        return_value=json.dumps({"object": changed})), self.assertRaises(ValueError):
+                    check()
+            for changed in [[], assets * 2, [dict(assets[0], digest="sha256:" + DIGEST)]]:
+                with self.subTest(assets=changed), patch("subprocess.check_output",
+                        side_effect=[json.dumps(ref), json.dumps(changed)]), self.assertRaises(ValueError):
+                    check()
+
+    def test_prepare_source_uses_only_the_pinned_annotated_tag(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp).resolve() / "sdk"
+            for oid, sha in [(SHA, P["RELEASE_SHA"]), (P["RELEASE_TAG_OBJECT"], SHA)]:
+                with patch("subprocess.check_output", return_value=f"{oid}\n{sha}\n"), \
+                        patch("subprocess.run") as run, self.assertRaises(ValueError):
+                    P["prepare_source"](directory)
+                run.assert_not_called()
+            with patch("subprocess.check_output",
+                       return_value=f'{P["RELEASE_TAG_OBJECT"]}\n{P["RELEASE_SHA"]}\n'), \
+                    patch("subprocess.run") as run:
+                P["prepare_source"](directory)
+                self.assertEqual(run.call_args_list[0].args[0],
+                                 ["git", "merge-base", "--is-ancestor", P["RELEASE_SHA"], "HEAD"])
+                self.assertEqual(run.call_args.args[0],
+                                 ["git", "worktree", "add", "--detach", str(directory), P["RELEASE_SHA"]])
+            directory.mkdir()
+            with self.assertRaises(ValueError):
+                P["prepare_source"](directory)
+            with self.assertRaises(ValueError):
+                P["prepare_source"](Path.cwd() / "nested-release")
+
     def test_source_and_first_registry_version_match_the_qualified_notices(self):
         manifest = tomllib.loads((ROOT / "Cargo.toml").read_text())
         lock = tomllib.loads((ROOT / "Cargo.lock").read_text())
@@ -241,9 +305,27 @@ class PolicyTests(unittest.TestCase):
         self.assertIn("environment: crates-io-first-publish", workflow)
         self.assertIn("needs: [qualify, credential_scope]", workflow)
         self.assertIn("needs.credential_scope.result == 'success'", workflow)
-        self.assertIn("cargo publish --dry-run --locked --all-features --registry crates-io", workflow)
+        self.assertIn("bash scripts/qualify-release-source.sh", workflow)
+        self.assertIn("prepare-source \"$RUNNER_TEMP/released-sdk\"", workflow)
+        self.assertIn('cd "$RUNNER_TEMP/released-sdk"', workflow)
+        self.assertIn("working-directory: ${{ runner.temp }}/released-sdk", workflow)
         self.assertIn("cargo publish --locked --all-features --no-verify --registry crates-io", workflow)
         self.assertNotIn("id-token: write", workflow)
+
+    def test_empty_cache_rehearsal_fetches_before_offline_tests(self):
+        rehearsal = (ROOT / "scripts/qualify-release-source.sh").read_text()
+        ci = (ROOT / ".github/workflows/ci.yml").read_text()
+        self.assertIn(P["RELEASE_CRATE_SHA256"], ci)
+        self.assertIn("bash scripts/qualify-release-source.sh", ci)
+        self.assertIn('export CARGO_HOME="$scratch/cargo"', rehearsal)
+        commands = ["prepare-source", "cargo fetch --locked", "cargo package --locked",
+                    'check-package "$crate"', "bash scripts/check-default-sdk.sh",
+                    "bash scripts/check-consumer.sh",
+                    "cargo publish --dry-run --locked --all-features --registry crates-io",
+                    'check-package "$crate"']
+        for command in commands:
+            self.assertIn(command, rehearsal)
+            rehearsal = rehearsal.split(command, 1)[1]
 
 
 if __name__ == "__main__":

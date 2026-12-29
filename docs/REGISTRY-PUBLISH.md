@@ -50,21 +50,40 @@ not imply that the workflow token can perform the same check.
 
 ## Qualify, review and publish
 
-1. Merge and independently review all release changes, including the version
-   bump and this workflow. Ensure normal CI passed on the exact current main.
-2. Run **Native SDK release** manually on main with the full current commit as
-   `expected_sha`. Confirm the successful four-platform package and aggregate
-   jobs. Use the ID and latest successful attempt of that exact run, not a PR
-   workflow or an older release.
-3. Run **First crates.io publication** manually on main using the same full
-   SHA, version `0.3.0`, native workflow run ID and attempt. Leave the
+There are two revisions to review for 0.3.0. GitHub runs the publishing
+workflow from current upstream `main`. Cargo builds the original
+[v0.3.0 SDK](https://github.com/soulsteads/soulsteads-chat-connector/releases/tag/v0.3.0).
+Cargo embeds the checkout revision in the source archive. Even a workflow-only
+commit changes those bytes. The workflow checks out the reviewed SDK in a
+separate directory for both the rehearsal and any authorized upload.
+
+| Evidence | Required value |
+| --- | --- |
+| SDK source | `c2e849d48042e76bca682f05923e3995002ee60e` |
+| [Native run](https://github.com/soulsteads/soulsteads-chat-connector/actions/runs/52494174365) | `52494174365`, attempt `1` |
+| GitHub release ID | `502169126` |
+| Source crate SHA-256 | `d390704115a086631bb6633fea6563fdd6f13c6eda09fc45adf8f0ca5513fd84` |
+
+1. Independently review the workflow on current upstream main and check CI for
+   both the workflow and the released SDK. Use a full checkout including the
+   annotated tag. Keep the release and its tag unchanged.
+2. Confirm that the successful native run above still has its verified
+   aggregate. Its four native jobs built the exact SDK commit on main.
+   GitHub retains this artifact for seven days. If unavailable, stop and
+   request a separate review of the release evidence. A new build of the
+   workflow commit would produce a different source crate.
+3. Run **First crates.io publication** manually on main. Set `expected_sha`
+   to the full current upstream main commit for the workflow. Use version
+   `0.3.0` and the native run ID and attempt above. Leave the
    **Request the protected upload** box unchecked. This default skips
    credential checks, the upload job and post-publication verification.
-   The anonymous
-   qualification job verifies the official GitHub artifact ZIP digest and all
-   seven payload checksums, re-packages the crate using pinned Rust 1.100.0,
-   compares the crate digest, executes the SDK consumer checks, and runs
-   `cargo publish --dry-run`. It also confirms the crate name is not registered.
+   The qualification job checks the public release, official GitHub artifact
+   ZIP digest and all seven payload checksums. It starts with an empty Cargo
+   home, fetches the full locked dependency graph including test dependencies,
+   builds the tagged crate with Rust 1.100.0 and runs the offline SDK consumers.
+   It compares the crate checksum before and after `cargo publish --dry-run`.
+   It also confirms the crate name is unregistered. A PR rehearsal tests the
+   package and consumers only. The manual main qualification is still required.
 4. Review the successful qualification and checksum. For an authorized
    publication, make a fresh dispatch with the same inputs and enable
    **Request the protected upload**. Qualification runs again. Only if the separate
@@ -72,36 +91,43 @@ not imply that the workflow token can perform the same check.
    protected environment job be scheduled and approved. The upload job rechecks the exact source and
    digest with no registry credentials, then exposes the scoped token to a
    single Cargo upload step. No dependency or crate build scripts run under
-   the registry credential: the final `--no-verify` upload follows the separate
+   the registry credential. The final `--no-verify` upload follows the separate
    full verification of the exact same source crate.
 5. The independent verification job reads the public index, compares the
    downloaded archive with the qualified digest, and runs a fresh locked
    registry consumer. A missing or ambiguous upload must be reconciled using
    this evidence before another publication attempt. Rerunning the publishing workflow is
-   deliberately blocked; reconcile the outcome before a new reviewed manual
+   deliberately blocked. Reconcile the outcome before a new reviewed manual
    dispatch. Do not retry or yank automatically. Do not switch Agent Messaging to the registry until this
    proof passes.
 
 ## Local maintainer handoff if the automated scope gate cannot qualify
 
-Use the successful **anonymous qualification** job's source SHA and crate
-checksum as evidence, not a failed credential gate as authorization. A trusted
-maintainer must independently review the exact native release aggregate and
-checkout the same current main commit from the upstream repository on a trusted
-computer. Confirm it is clean and still the current main SHA and that
-Cargo.toml and Cargo.lock identify 0.3.0. Use Rust 1.100.0 and the qualification
-summary's SHA-256 of the **source crate**, not the ZIP artifact digest. Set the
-nonsecret `EXPECTED_CRATE_SHA256` environment variable to that digest. Run
-these checks before entering any registry credential, in a trusted isolated
-Cargo session without registry-token environment variables:
+Use the successful **anonymous qualification** job to identify the source SHA
+and checksum. A trusted maintainer must independently review the native release
+aggregate, check out the qualified workflow commit on a trusted computer and
+confirm it is still upstream main. The commands below leave the shell in the
+detached SDK worktree. Use Rust 1.100.0 and set `EXPECTED_CRATE_SHA256` to the
+qualification summary's **source crate** digest. Run in a new, isolated Cargo
+session without registry credentials.
 
 ```sh
+set -eu
+test "$(git rev-parse HEAD)" = "$(git ls-remote https://github.com/soulsteads/soulsteads-chat-connector.git refs/heads/main | cut -f1)"
+test -z "$(git status --porcelain)"
+policy="$PWD/scripts/registry-publish-policy.py"
+scratch=$(mktemp -d)
+python3 -B "$policy" prepare-source "$scratch/sdk"
+cd "$scratch/sdk"
+cargo fetch --locked
 cargo package --locked --all-features --registry crates-io
-python3 -B scripts/registry-publish-policy.py check-package target/package/soulsteads-chat-connector-0.3.0.crate
+python3 -B "$policy" check-package target/package/soulsteads-chat-connector-0.3.0.crate
 bash scripts/check-default-sdk.sh target/package/soulsteads-chat-connector-0.3.0.crate
 bash scripts/check-consumer.sh target/package/soulsteads-chat-connector-0.3.0.crate
 cargo publish --dry-run --locked --all-features --registry crates-io
-python3 -B scripts/registry-publish-policy.py check-unpublished
+python3 -B "$policy" check-package target/package/soulsteads-chat-connector-0.3.0.crate
+python3 -B "$policy" check-unpublished
+test -z "$(git status --porcelain)"
 ```
 
 If any digest, source, version, or release gate differs, stop. Do not add a
@@ -110,11 +136,13 @@ and maintainer approval, enter a narrowly scoped short-lived crates.io token
 **interactively in a trusted local Cargo credential session** via
 `cargo login --registry crates-io`, never in chat or a shell command argument.
 Only then use `cargo publish --locked --all-features --no-verify --registry crates-io`
-from this exact qualified checkout; verification was already done with no
+from this exact qualified checkout. Verification was already done with no
 credential present. Run `cargo logout --registry crates-io` immediately after
 the attempt, even on error, and revoke the token. Reconcile an uncertain
 result with `python3 -B scripts/registry-publish-policy.py verify-registry` and a
-fresh locked consumer using the recipe in the workflow's verification job.
+fresh locked consumer using the recipe in the workflow's verification job. When
+finished, return to the policy checkout and run `git worktree remove "$scratch/sdk"`
+and `rmdir "$scratch"` to retire the disposable source directory.
 
 After the first upload succeeds, revoke the expiring API token at crates.io
 and remove the GitHub environment secret if one was configured. Configure [crates.io Trusted
