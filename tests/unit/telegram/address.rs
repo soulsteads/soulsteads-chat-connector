@@ -249,3 +249,28 @@ async fn caption_entities_do_not_leak_into_text_or_accept_surrogate_splits() {
     // Classification never downloads the document or sends a reply.
     assert!(calls.try_recv().is_err());
 }
+
+#[test]
+fn command_address_preserves_legacy_matching_and_arguments() {
+    use TelegramCommandAddress::*;
+    assert_eq!(
+        parse_command_address(" /start@BoT  one ", "bot"),
+        Addressed {
+            command: "/start",
+            suffix: "  one"
+        }
+    );
+    assert_eq!(parse_command_address("/start@other one", "bot"), OtherBot);
+    assert_eq!(parse_command_address("/start@bot", ""), OtherBot);
+    for text in [
+        "/start",
+        "/@bot",
+        "/bad-name@bot",
+        "hello @bot",
+        "/start @bot",
+    ] {
+        assert_eq!(parse_command_address(text, "bot"), Unaddressed);
+    }
+    assert_eq!(parse_command_address("/start@bot@other", "bot"), OtherBot);
+    assert_eq!(parse_command_address("/é@bot", "bot"), Unaddressed);
+}

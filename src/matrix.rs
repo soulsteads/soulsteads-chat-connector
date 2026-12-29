@@ -18,6 +18,38 @@ const MAX_ROOMS: usize = 64;
 const MAX_TIMELINE: usize = 25;
 const MAX_TEXT: usize = 16_384;
 
+/// Construct a matrix.to link for a room event without changing routing policy.
+/// IDs must have the correct sigils, nonempty content, and no whitespace or control characters.
+pub fn event_permalink(room: &str, event: &str) -> Result<String, Error> {
+    let valid = |id: &str, sigil: char| {
+        (2..=255).contains(&id.len())
+            && id.starts_with(sigil)
+            && !id.chars().any(|c| c.is_whitespace() || c.is_control())
+    };
+    if !valid(room, '!') || !valid(event, '$') {
+        return Err(Error::Payload);
+    }
+    fn segment(value: &str) -> String {
+        let mut escaped = String::new();
+        for b in value.bytes() {
+            if b.is_ascii_alphanumeric()
+                || matches!(b, b'-' | b'.' | b'_' | b'~' | b'!' | b'$' | b':')
+            {
+                escaped.push(char::from(b));
+            } else {
+                use std::fmt::Write;
+                write!(&mut escaped, "%{b:02X}").expect("writing to String");
+            }
+        }
+        escaped
+    }
+    Ok(format!(
+        "https://matrix.to/#/{}/{}",
+        segment(room),
+        segment(event)
+    ))
+}
+
 /// Serialize a notice from plain text and optional HTML already rendered by
 /// the caller. This helper does not send the notice or choose a destination.
 pub fn notice_payload(body: &str, html: Option<&str>) -> Value {

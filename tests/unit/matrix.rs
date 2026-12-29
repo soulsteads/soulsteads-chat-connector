@@ -866,3 +866,28 @@ async fn one_sync_preserves_messages_choices_and_approvals_in_timeline_order() {
     }
     assert!(calls.try_recv().is_err());
 }
+
+#[test]
+fn permalink_escapes_event_segments_and_rejects_invalid_ids() {
+    assert_eq!(
+        event_permalink("!room:example.org", "$abc/part?#%+&").unwrap(),
+        "https://matrix.to/#/!room:example.org/$abc%2Fpart%3F%23%25%2B%26"
+    );
+    assert_eq!(
+        event_permalink("!r/é:example.org", "$x").unwrap(),
+        "https://matrix.to/#/!r%2F%C3%A9:example.org/$x"
+    );
+    assert_eq!(
+        event_permalink("!room:example.org", "$event").unwrap(),
+        "https://matrix.to/#/!room:example.org/$event"
+    );
+    for (room, event) in [
+        ("room", "$event"),
+        ("!", "$event"),
+        ("!room", "$"),
+        ("!room", "$bad event"),
+        ("!room", "$bad\nvalue"),
+    ] {
+        assert!(event_permalink(room, event).is_err());
+    }
+}

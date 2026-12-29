@@ -23,7 +23,7 @@ mod media;
 mod reactions;
 mod reply_text;
 pub(crate) use address::MentionMetadata;
-pub use address::TelegramAddress;
+pub use address::{TelegramAddress, TelegramCommandAddress, parse_command_address};
 pub use choices::{
     TelegramChoice, TelegramChoiceCallback, TelegramInteractiveBatch, TelegramInteractiveEvent,
     TelegramPendingMenu,

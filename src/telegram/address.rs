@@ -22,6 +22,45 @@ pub enum TelegramAddress<'a> {
     Inline,
 }
 
+/// Address evidence for a leading `/command@bot` token. This does not admit a sender.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum TelegramCommandAddress<'a> {
+    /// The first token is not a syntactically supported addressed command.
+    Unaddressed,
+    /// The command names a different or unavailable bot.
+    OtherBot,
+    /// Command and trailing text retain their original spelling and whitespace.
+    Addressed { command: &'a str, suffix: &'a str },
+}
+
+/// Parse the host's legacy addressed-command syntax after trimming surrounding whitespace.
+pub fn parse_command_address<'a>(text: &'a str, username: &str) -> TelegramCommandAddress<'a> {
+    let text = text.trim();
+    let Some(word) = text.split_whitespace().next() else {
+        return TelegramCommandAddress::Unaddressed;
+    };
+    if !word.starts_with('/') {
+        return TelegramCommandAddress::Unaddressed;
+    }
+    let Some((command, target)) = word.split_once('@') else {
+        return TelegramCommandAddress::Unaddressed;
+    };
+    if !(2..=33).contains(&command.len())
+        || !command[1..]
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_')
+    {
+        return TelegramCommandAddress::Unaddressed;
+    }
+    if username.is_empty() || !target.eq_ignore_ascii_case(username) {
+        return TelegramCommandAddress::OtherBot;
+    }
+    TelegramCommandAddress::Addressed {
+        command,
+        suffix: &text[word.len()..],
+    }
+}
+
 #[derive(Clone, Debug)]
 pub(crate) enum MentionMetadata {
     Missing,
