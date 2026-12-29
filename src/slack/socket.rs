@@ -9,7 +9,8 @@ use crate::{Error, Message, access::AccessPolicy, check_text, commands::CommandC
 use futures_util::{SinkExt, StreamExt};
 pub use host::{
     SlackHostAcknowledged, SlackHostChoice, SlackHostDelivery, SlackHostFrame, SlackHostMessage,
-    SlackHostSlash, SlackHostSocket, decode_host_message, slack_host_id, slack_host_menu_block_id,
+    SlackHostSlash, SlackHostSocket, SlackThreadCommand, decode_host_message, slack_host_id,
+    slack_host_menu_block_id,
 };
 pub use interactions::{SlackSocketChoice, SlackSocketReaction};
 use reqwest::{Url, header};

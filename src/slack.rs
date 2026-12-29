@@ -31,7 +31,7 @@ pub use slash::{SlackSlashCommand, slack_slash_manifest_fragment};
 pub use socket::{
     SlackHostAcknowledged, SlackHostChoice, SlackHostDelivery, SlackHostFrame, SlackHostMessage,
     SlackHostSlash, SlackHostSocket, SlackSocketChoice, SlackSocketDecision, SlackSocketEvent,
-    SlackSocketMode, SlackSocketReaction, decode_host_message, slack_host_id,
+    SlackSocketMode, SlackSocketReaction, SlackThreadCommand, decode_host_message, slack_host_id,
     slack_host_menu_block_id,
 };
 

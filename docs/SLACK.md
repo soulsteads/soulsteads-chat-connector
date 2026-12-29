@@ -237,6 +237,24 @@ seconds. Process the returned command only after `next` returns it. A socket
 write is not confirmation of client delivery. Do not retry an uncertain ACK
 or post a public replacement. This API does not expose delayed-response URLs.
 
+### Target a specific thread from Socket Mode
+
+Applications that manage their own queue with `SlackHostSocket` can read
+`SlackHostDelivery::thread_command()` before acknowledging a delivery.
+Enable **Interactivity** for message shortcuts. A shortcut identifies the
+selected message and its thread root. A top-level slash command must carry
+one copied Slack message link from the same workspace and channel. The
+connector reads the timestamp locally, including the root of a linked reply.
+It never follows a link or guesses a thread from the last active session.
+
+Both paths require the verified app ID and workspace. Check the command or
+shortcut ID against your registrations, authorize the actor and room, and
+deduplicate the trigger across reconnects. Keep that trigger private. Bind
+each action to the current thread and session before acknowledging, and
+perform it only after the ACK succeeds. Use a private reply for settings
+or decisions. Ordinary slash callbacks without a thread link are still
+available via `SlackHostDelivery::slash()` for help and similar commands.
+
 #### Handle reconnects and interactions
 
 - **Disconnect or failed ACK:** discard the socket and use

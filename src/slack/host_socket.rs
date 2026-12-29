@@ -1,4 +1,6 @@
 //! Socket Mode transport for hosts which own queue admission and policy.
+#[path = "host_thread.rs"]
+mod thread;
 use super::super::host_api::{
     SlackHostError as Error, SlackIdentity, SlackTextFiles, SlackWebApi, direct_channel, field,
     slack_host_timestamp,
@@ -6,6 +8,7 @@ use super::super::host_api::{
 use super::{Frame, SinkExt, Socket, StreamExt, WebSocketConfig, websocket};
 use serde_json::{Value, json};
 use std::{sync::Arc, time::Duration};
+pub use thread::SlackThreadCommand;
 use tokio::time::{Instant, timeout, timeout_at};
 
 const FRAME_LIMIT: usize = 2 * 1024 * 1024;
@@ -41,6 +44,7 @@ pub struct SlackHostDelivery {
     message: Option<SlackHostMessage>,
     files: Option<SlackTextFiles>,
     slash: Option<SlackHostSlash>,
+    thread_command: Option<SlackThreadCommand>,
     interaction: Option<(Value, SlackIdentity)>,
     verified_app: bool,
     external_channel: bool,
@@ -131,6 +135,12 @@ impl SlackHostDelivery {
     }
     pub fn slash(&self) -> Option<&SlackHostSlash> {
         self.slash.as_ref()
+    }
+
+    /// Resolve a verified message shortcut or a slash command with a
+    /// same-channel permalink. This never fetches the pasted link.
+    pub fn thread_command(&self) -> Option<&SlackThreadCommand> {
+        self.thread_command.as_ref()
     }
 
     /// Parse a private select only for the configured menu namespace. The host
@@ -362,6 +372,19 @@ impl SlackHostSocket {
             let slash = verified_app
                 .then(|| parse_slash(&self.identity, &envelope))
                 .flatten();
+            let thread_command = self
+                .identity
+                .app_id()
+                .filter(|_| verified_app)
+                .and_then(|app| {
+                    thread::decode(
+                        self.identity.workspace_id(),
+                        app,
+                        self.identity.bot_user_id(),
+                        &envelope,
+                        slash.is_some(),
+                    )
+                });
             let interaction = (verified_app && envelope["type"] == "interactive")
                 .then(|| (body.clone(), self.identity.clone()));
             return Ok(SlackHostFrame::Delivery(Box::new(SlackHostDelivery {
@@ -370,6 +393,7 @@ impl SlackHostSocket {
                 message,
                 files,
                 slash,
+                thread_command,
                 interaction,
                 verified_app,
                 external_channel: body["is_ext_shared_channel"] == true,
