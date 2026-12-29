@@ -227,10 +227,13 @@ async fn host_private_picker_and_defer_wire_are_one_shot() {
     let deferred = transport.callback(&base, 5, "confirmed", deadline).unwrap();
     assert!(deferred.defer_private_reply().await);
     assert!(!deferred.defer_private_reply().await);
+    let unconfirmed = transport.callback(&base, 6, "unconfirmed", deadline).unwrap();
+    assert!(!unconfirmed.defer_private_reply().await);
+    assert!(!unconfirmed.defer_private_reply().await);
     server.abort();
 
     let calls = calls.lock().unwrap();
-    assert_eq!(calls.len(), 5);
+    assert_eq!(calls.len(), 6);
     assert_eq!(calls[0].0.query(), Some("with_response=true"));
     assert_eq!(
         calls[0].1,
@@ -247,6 +250,8 @@ async fn host_private_picker_and_defer_wire_are_one_shot() {
     }
     assert_eq!(calls[4].0.query(), None);
     assert_eq!(calls[4].1, json!({"type":5,"data":{"flags":64}}));
+    assert_eq!(calls[5].0.query(), None);
+    assert_eq!(calls[5].1, calls[4].1);
     assert_eq!(calls[3].0.query(), Some("with_response=true"));
     assert_eq!(
         calls[3].1,

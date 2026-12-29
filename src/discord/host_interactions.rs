@@ -121,7 +121,7 @@ impl HostCallback {
     pub async fn defer_private_reply(&self) -> bool {
         self.send(json!({"type":5,"data":{"flags":EPHEMERAL}}), false)
             .await
-            .is_some()
+            .is_some_and(|response| response.0.status() == reqwest::StatusCode::NO_CONTENT)
     }
 
     /// Send an ephemeral single-selection menu. A successful response must
