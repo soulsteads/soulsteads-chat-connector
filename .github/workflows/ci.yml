@@ -45,7 +45,7 @@ jobs:
       CARGO_BUILD_JOBS: "2"
     strategy:
       matrix:
-        os: [ubuntu-latest, macos-15]
+        os: ${{ fromJSON(format('[{0}{1}]', '"ubuntu-latest"', github.event_name == 'workflow_dispatch' && ',"macos-15"' || '')) }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4

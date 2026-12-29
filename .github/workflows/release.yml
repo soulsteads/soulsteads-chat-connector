@@ -45,11 +45,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - {runner: ubuntu-24.04, platform: linux-x86_64, kernel: Linux, target: x86_64-unknown-linux-gnu, machine: x86_64, deb: amd64}
-          - {runner: ubuntu-24.04-arm, platform: linux-aarch64, kernel: Linux, target: aarch64-unknown-linux-gnu, machine: aarch64, deb: arm64}
-          - {runner: macos-15-intel, platform: macos-x86_64, kernel: Darwin, target: x86_64-apple-darwin, machine: x86_64}
-          - {runner: macos-15, platform: macos-arm64, kernel: Darwin, target: aarch64-apple-darwin, machine: arm64}
+        include: ${{ fromJSON(format('[{0}{1}]', '{"runner":"ubuntu-24.04","platform":"linux-x86_64","kernel":"Linux","target":"x86_64-unknown-linux-gnu","machine":"x86_64","deb":"amd64"},{"runner":"ubuntu-24.04-arm","platform":"linux-aarch64","kernel":"Linux","target":"aarch64-unknown-linux-gnu","machine":"aarch64","deb":"arm64"}', github.event_name == 'workflow_dispatch' && ',{"runner":"macos-15-intel","platform":"macos-x86_64","kernel":"Darwin","target":"x86_64-apple-darwin","machine":"x86_64"},{"runner":"macos-15","platform":"macos-arm64","kernel":"Darwin","target":"aarch64-apple-darwin","machine":"arm64"}' || '')) }}
     defaults:
       run:
         shell: bash
@@ -163,14 +159,14 @@ jobs:
           printf 'directory=%s\n' "$dist" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: connector-${{ github.run_attempt }}-${{ matrix.platform }}
+          name: ${{ github.event_name == 'workflow_dispatch' && 'connector' || 'connector-ci' }}-${{ github.run_attempt }}-${{ matrix.platform }}
           path: ${{ steps.packages.outputs.directory }}
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
 
   collect:
-    if: github.event_name != 'release'
+    if: github.event_name == 'workflow_dispatch'
     needs: package
     runs-on: ubuntu-24.04
     timeout-minutes: 8

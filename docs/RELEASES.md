@@ -1,5 +1,7 @@
 # Chat Connector SDK and developer tools
 
+Automatic CI qualifies Linux. Run the release workflow manually to qualify macOS and Linux together and assemble the complete four-platform release assets. A PR package run is not a full release stage.
+
 The SDK is a Rust library. Its default features are empty. Enable the provider
 features your application uses. The host application supplies authentication,
 network hosting, and permissions. The native packages contain two developer
