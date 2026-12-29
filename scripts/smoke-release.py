@@ -23,7 +23,7 @@ def short(binary, *args):
 
 @contextmanager
 def local_process(binary, *args):
-    env = dict(os.environ, WEB_CHAT_PORT="0")
+    env = dict(os.environ, WEB_CHAT_PORT="0", SOULSTEADS_WEB_UI="true")
     with subprocess.Popen([binary, *args], stderr=subprocess.PIPE, env=env) as process:
         try:
             readable, _, _ = select.select([process.stderr], [], [], 10)
@@ -59,6 +59,10 @@ for binary in (web, approval):
     assert help_message.returncode == 0 and f"Usage: {binary.name}" in help_message.stdout
     assert b"http://" not in help_message.stderr.encode()
     assert short(binary, "--unknown").returncode != 0
+    for args, setting in [(["--no-web-ui"], "true"), ([], "false")]:
+        env = dict(os.environ, SOULSTEADS_WEB_UI=setting, WEB_CHAT_PORT="invalid")
+        disabled = subprocess.run([binary, *args], env=env, capture_output=True, text=True, timeout=5)
+        assert disabled.returncode == 0 and disabled.stderr.strip() == "Web UI disabled."
 
 with local_process(web) as origin:
     assert send(origin, "/")[0] == 200

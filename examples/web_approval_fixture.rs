@@ -1,4 +1,7 @@
 //! Loopback-only test bench for the in-memory WebChat approval capability.
+#[path = "support/web_ui.rs"]
+mod web_ui;
+
 use axum::{
     Json, Router,
     extract::State,
@@ -86,7 +89,8 @@ async fn click(State(app): State<Fixture>, Json(body): Json<Value>) -> (StatusCo
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let threaded = match std::env::args().skip(1).collect::<Vec<_>>().as_slice() {
+    let (no_web_ui, args) = web_ui::arguments();
+    let threaded = match args.as_slice() {
         [] => false,
         [flag] if flag == "--thread" => true,
         [flag] if flag == "--version" || flag == "-V" => {
@@ -98,12 +102,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         [flag] if flag == "--help" || flag == "-h" => {
             println!(
-                "Usage: soulsteads-chat-approval-fixture [--thread|--help|--version]\nLocal synthetic approval fixture. Uses an ephemeral 127.0.0.1 port and executes no action."
+                "Usage: soulsteads-chat-approval-fixture [--thread] [--no-web-ui|--help|--version]\nLocal synthetic approval fixture. Uses an ephemeral 127.0.0.1 port and executes no action."
             );
             return Ok(());
         }
         _ => return Err("unexpected argument; see --help".into()),
     };
+    if !web_ui::enabled(no_web_ui)? {
+        eprintln!("Web UI disabled.");
+        return Ok(());
+    }
     let (chat, mut incoming) = if threaded {
         WebChat::for_thread("fixture-room", "job").unwrap()
     } else {

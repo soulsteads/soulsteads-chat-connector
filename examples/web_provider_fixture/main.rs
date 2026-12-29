@@ -4,6 +4,8 @@
 mod agent_fixture;
 mod bench;
 mod loopback;
+#[path = "../support/web_ui.rs"]
+mod web_ui;
 
 use soulsteads_chat_connector::{
     AgentEvent, AttachmentChat, ToolDisplay, ToolUpdate, Turn, format::ToolStatus, web::WebChat,
@@ -11,7 +13,8 @@ use soulsteads_chat_connector::{
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    match std::env::args().skip(1).collect::<Vec<_>>().as_slice() {
+    let (no_web_ui, args) = web_ui::arguments();
+    match args.as_slice() {
         [] => {}
         [flag] if flag == "--version" || flag == "-V" => {
             println!("soulsteads-chat-web-fixture {}", env!("CARGO_PKG_VERSION"));
@@ -19,11 +22,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         [flag] if flag == "--help" || flag == "-h" => {
             println!(
-                "Usage: soulsteads-chat-web-fixture [--help|--version]\nLocal synthetic WebChat developer bench. Set WEB_CHAT_PORT=0 for an ephemeral port. Binds only 127.0.0.1."
+                "Usage: soulsteads-chat-web-fixture [--no-web-ui|--help|--version]\nLocal synthetic WebChat developer bench. Set WEB_CHAT_PORT=0 for an ephemeral port. Binds only 127.0.0.1."
             );
             return Ok(());
         }
         _ => return Err("unexpected argument; see --help".into()),
+    }
+    if !web_ui::enabled(no_web_ui)? {
+        eprintln!("Web UI disabled.");
+        return Ok(());
     }
     let port = std::env::var("WEB_CHAT_PORT")
         .map(|value| value.parse::<u16>())

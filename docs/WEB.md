@@ -11,6 +11,10 @@ Your host owns authentication, routing, storage and agent scheduling. The
 provider supplies normalized messages, replies and ready-to-render transcript
 rows inside the route your host has authorized.
 
+The WebChat and approval fixtures serve a loopback UI by default. Run either
+with `--no-web-ui` or `SOULSTEADS_WEB_UI=false` to exit without binding a port.
+Apps embedding `WebChat` control their own listener and routing.
+
 ## Wire it into your host
 
 1. After authenticating a request, resolve its room and optional thread in your
