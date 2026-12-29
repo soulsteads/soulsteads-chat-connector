@@ -477,10 +477,7 @@ fn whatsapp(input: &str) -> Result<Destination, SelectionError> {
     if phone(input) {
         return exact(format!("{input}@s.whatsapp.net"));
     }
-    if let Some((user, domain)) = input.split_once('@')
-        && ((numeric_id(user) && matches!(domain, "s.whatsapp.net" | "lid"))
-            || (domain == "g.us" && whatsapp_group_user(user)))
-    {
+    if whatsapp_chat_id(input) {
         return exact(input);
     }
     let url = if input.starts_with("whatsapp://") {
@@ -505,6 +502,27 @@ fn whatsapp(input: &str) -> Result<Destination, SelectionError> {
     } else {
         Err(SelectionError::InvalidReference)
     }
+}
+
+/// Accept the exact canonical form emitted by chat selection and the linked
+/// device. Useful when validating a host's saved room allowlist.
+pub fn valid_chat_id(provider: Provider, value: &str) -> bool {
+    match provider {
+        Provider::Telegram => signed_numeric_id(value),
+        Provider::Slack => slack_channel_id(value),
+        Provider::Discord => numeric_id(value),
+        Provider::Matrix => matrix_id(value, '!'),
+        Provider::Mattermost => mattermost_id(value),
+        Provider::WhatsApp => whatsapp_chat_id(value),
+        Provider::Web => false,
+    }
+}
+
+fn whatsapp_chat_id(input: &str) -> bool {
+    input.split_once('@').is_some_and(|(user, domain)| {
+        (numeric_id(user) && matches!(domain, "s.whatsapp.net" | "lid"))
+            || (domain == "g.us" && whatsapp_group_user(user))
+    })
 }
 
 fn whatsapp_group_user(id: &str) -> bool {
