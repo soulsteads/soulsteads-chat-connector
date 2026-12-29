@@ -3,11 +3,21 @@ use reqwest::{Client, RequestBuilder};
 use serde_json::Value;
 use std::time::Duration;
 
-const MAX_BODY: usize = 2 * 1024 * 1024;
-
+#[cfg(any(
+    feature = "discord",
+    feature = "slack",
+    feature = "telegram",
+    feature = "mattermost",
+    feature = "matrix",
+    feature = "whatsapp"
+))]
 pub(crate) fn client(timeout: Duration) -> Result<Client, Error> {
+    request_client(timeout, !cfg!(test))
+}
+
+pub(crate) fn request_client(timeout: Duration, https_only: bool) -> Result<Client, Error> {
     Client::builder()
-        .https_only(!cfg!(test))
+        .https_only(https_only)
         .no_proxy()
         .redirect(reqwest::redirect::Policy::none())
         .retry(reqwest::retry::never())
@@ -19,8 +29,23 @@ pub(crate) fn client(timeout: Duration) -> Result<Client, Error> {
 
 /// Never attach the underlying request, URL, headers, or response body to an
 /// error: Telegram credentials are in the URL and Slack credentials in headers.
+#[cfg(any(
+    feature = "discord",
+    feature = "slack",
+    feature = "telegram",
+    feature = "mattermost",
+    feature = "matrix",
+    feature = "whatsapp"
+))]
 pub(crate) async fn body_json(request: RequestBuilder) -> Result<Value, Error> {
-    read_json(checked(request).await?, MAX_BODY).await
+    body_json_with_limit(request, 2 * 1024 * 1024).await
+}
+
+pub(crate) async fn body_json_with_limit(
+    request: RequestBuilder,
+    limit: usize,
+) -> Result<Value, Error> {
+    read_json(checked(request).await?, limit).await
 }
 
 async fn read_json(mut response: reqwest::Response, limit: usize) -> Result<Value, Error> {
@@ -89,7 +114,7 @@ pub(crate) async fn json(request: RequestBuilder) -> Result<Value, Error> {
 
 #[cfg(feature = "telegram")]
 pub(crate) async fn json_with_limit(request: RequestBuilder, limit: usize) -> Result<Value, Error> {
-    acknowledged(read_json(checked(request).await?, limit).await?)
+    acknowledged(body_json_with_limit(request, limit).await?)
 }
 
 #[cfg(any(feature = "slack", feature = "telegram"))]

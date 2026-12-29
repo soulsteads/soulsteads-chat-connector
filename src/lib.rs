@@ -7,6 +7,8 @@ pub mod access;
 mod attachment;
 #[cfg(feature = "bot-http")]
 pub mod bot_http;
+#[cfg(feature = "chat-selection")]
+pub mod chat_selection;
 pub mod commands;
 pub use attachment::{Attachment, AttachmentInfo, MAX_ATTACHMENT_BYTES};
 #[cfg(feature = "formatting")]
@@ -28,6 +30,7 @@ pub mod format;
 #[cfg(feature = "discord")]
 pub mod discord;
 #[cfg(any(
+    feature = "chat-selection",
     feature = "discord",
     feature = "slack",
     feature = "telegram",

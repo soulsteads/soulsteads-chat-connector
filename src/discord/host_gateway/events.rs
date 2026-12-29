@@ -4,6 +4,7 @@ use super::{
 };
 use crate::discord::{HostInteractionTransport, host_interactions::dispatch::HostInteraction, id};
 use serde_json::Value;
+use std::borrow::Cow;
 
 /// Decoded events for hosts that own admission. In particular, dispatches
 /// may be replayed before `Resumed`; they are not authorization to act.
@@ -40,9 +41,38 @@ pub struct HostMessage {
     pub author_is_bot: bool,
     pub content: String,
     pub has_attachments: bool,
+    mentioned_users: Vec<String>,
+    has_guild: bool,
 }
 
 impl HostMessage {
+    /// Whether the dispatch carried a guild field, even if the value was invalid.
+    pub fn is_guild_message(&self) -> bool {
+        self.has_guild
+    }
+
+    /// Require both a Discord user mention in the content and that exact user
+    /// in the provider's mention metadata. Implicit reply pings do not qualify.
+    pub fn explicit_mention(&self, bot: &str) -> Option<Cow<'_, str>> {
+        if !self.mentioned_users.iter().any(|user| user == bot) {
+            return None;
+        }
+        let text = self.content.trim();
+        for tag in [format!("<@{bot}>"), format!("<@!{bot}>")] {
+            if let Some((before, after)) = text.split_once(&tag) {
+                if before.is_empty() {
+                    return Some(Cow::Borrowed(after.trim()));
+                }
+                return Some(Cow::Owned(
+                    format!("{} {}", before.trim_end(), after.trim_start())
+                        .trim()
+                        .to_owned(),
+                ));
+            }
+        }
+        None
+    }
+
     /// Strip only one leading mention of the bot selected by the host.
     pub fn text_for_bot(&self, bot: &str) -> (&str, bool) {
         let text = self.content.trim();
@@ -85,6 +115,13 @@ impl HostGateway<'_> {
             author_id: scalar_id(&author["id"])?,
             author_is_bot: author["bot"] == true,
             content: data["content"].as_str().unwrap_or("").to_owned(),
+            mentioned_users: data["mentions"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|user| id(&user["id"]).map(str::to_owned))
+                .collect(),
+            has_guild: !data["guild_id"].is_null(),
             has_attachments: match &data["attachments"] {
                 Value::Null => false,
                 Value::Array(items) => !items.is_empty(),

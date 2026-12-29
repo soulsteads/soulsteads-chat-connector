@@ -85,7 +85,10 @@ fn host_decoder_leaves_command_option_admission_to_the_caller() {
     let mut packet = interaction();
     packet["d"]["data"]["options"] = json!([{"type":3,"name":"query","value":"fixture"}]);
     let decoded = HostInteractionTransport::decode_dispatch(&packet);
-    assert!(decoded.is_some(), "valid wire options are not a transport refusal");
+    assert!(
+        decoded.is_some(),
+        "valid wire options are not a transport refusal"
+    );
 }
 
 #[test]

@@ -212,6 +212,40 @@ pub struct LinkedDevice {
     pairing: Arc<PairingGate>,
 }
 
+/// Read one invitation using the already linked device. This handle does not
+/// keep the SDK alive or obtain a session on its own.
+#[cfg(feature = "chat-selection")]
+#[derive(Clone)]
+pub struct GroupSelector(std::sync::Weak<whatsapp_rust::Client>);
+
+#[cfg(feature = "chat-selection")]
+impl GroupSelector {
+    pub(crate) async fn resolve_code(
+        &self,
+        code: &str,
+    ) -> Result<String, crate::chat_selection::SelectionError> {
+        use crate::chat_selection::{SelectionError, whatsapp_group_id};
+        let client = self
+            .0
+            .upgrade()
+            .filter(|client| client.is_connected() && client.is_logged_in())
+            .ok_or(SelectionError::LinkedDeviceRequired)?;
+        let groups = client.groups();
+        let result = tokio::time::timeout(Duration::from_secs(5), groups.get_invite_info(code))
+            .await
+            .map_err(|_| SelectionError::LookupFailed)?
+            .map_err(|_| SelectionError::LookupFailed)?;
+        if result.is_parent_group {
+            return Err(SelectionError::AmbiguousInvitation);
+        }
+        let id = result.id.to_string();
+        if result.is_suspended || !whatsapp_group_id(&id) {
+            return Err(SelectionError::LookupFailed);
+        }
+        Ok(id)
+    }
+}
+
 // Pairing callbacks cannot outlive the explicit host run. On stop, cancel
 // an in-flight callback future and drain its delivery lock before reporting
 // Stopped. A host callback is responsible for any tasks it independently
@@ -276,6 +310,12 @@ impl Drop for ActivePairing {
 }
 
 impl LinkedDevice {
+    /// A read-only capability bound to this prepared session. Resolving an
+    /// invitation succeeds only while this device is connected and logged in.
+    #[cfg(feature = "chat-selection")]
+    pub fn group_selector(&self) -> GroupSelector {
+        GroupSelector(Arc::downgrade(&self.bot.client()))
+    }
     /// Prepare one local state database in an existing host-approved directory.
     /// All physical ancestors must be owned by root or the current UID and
     /// protected from unrelated writers; root-owned sticky temporary

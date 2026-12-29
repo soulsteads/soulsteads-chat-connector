@@ -17,6 +17,7 @@ dependency and run a complete reply flow without a provider account.
 | Stream an agent reply and show tool activity | [Agent turns](TURNS.md), [formatting](FORMATTING.md), [typing](TYPING.md) |
 | Accept images and send files back | [Attachments](ATTACHMENTS.md) |
 | Allow only specific people, rooms, threads, or actions | [Access policy](ACCESS.md) |
+| Select a room from a pasted chat link | [Chat selection](CHAT-SELECTION.md) |
 | Define slash commands and expose them where supported | [Commands](COMMANDS.md) |
 | Embed chat in an existing web app | [Web provider API](WEB.md) |
 | Handle retries, gaps, or work that outlives a request | [Running a connector](OPERATING.md), [deferred Telegram replies](DEFERRED.md) |

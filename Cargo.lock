@@ -3958,6 +3958,7 @@ dependencies = [
  "http",
  "libsqlite3-sys",
  "matrix-sdk",
+ "percent-encoding",
  "pulldown-cmark",
  "qrcode",
  "reqwest 0.12.28",

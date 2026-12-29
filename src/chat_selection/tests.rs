@@ -1,0 +1,297 @@
+use super::*;
+use axum::{Json, Router, body::Body, extract::Request, response::Response};
+use serde_json::{Value, json};
+use std::sync::{Arc, Mutex};
+
+#[tokio::test]
+async fn local_references_and_ambiguous_invitations_never_contact_a_provider() {
+    let exact = [
+        (
+            Provider::Telegram,
+            "https://t.me/c/23456789/11/21?single",
+            "-10023456789",
+        ),
+        (Provider::Telegram, "-10023456789", "-10023456789"),
+        (Provider::Discord, "123456", "123456"),
+        (Provider::Slack, "C01234567", "C01234567"),
+        (
+            Provider::Mattermost,
+            "a1234567890123456789012345",
+            "a1234567890123456789012345",
+        ),
+        (
+            Provider::Matrix,
+            "https://matrix.to/#/%21abc%3Aexample.org/$event?via=another.example",
+            "!abc:example.org",
+        ),
+        (
+            Provider::Matrix,
+            "https://app.element.io/#/room/!room:matrix.example",
+            "!room:matrix.example",
+        ),
+        (
+            Provider::Matrix,
+            "matrix:roomid/abc:example.org?via=example.net",
+            "!abc:example.org",
+        ),
+        (
+            Provider::WhatsApp,
+            "https://wa.me/15550101234?text=never-send-this",
+            "15550101234@s.whatsapp.net",
+        ),
+        (
+            Provider::WhatsApp,
+            "whatsapp://send?phone=15550101234",
+            "15550101234@s.whatsapp.net",
+        ),
+        (Provider::WhatsApp, "123456789@lid", "123456789@lid"),
+    ];
+    for (provider, link, id) in exact {
+        let reference = ChatReference::parse(provider, link, None).unwrap();
+        assert_eq!(reference.exact_id(), Some(id));
+        assert_eq!(reference.resolve(None).await.as_deref(), Ok(id));
+    }
+    for (provider, link, server) in [
+        (Provider::Telegram, "https://t.me/+hidden-fixture", None),
+        (Provider::Telegram, "tg://join?invite=fixture", None),
+        (
+            Provider::Slack,
+            "https://join.slack.com/t/example/shared_invite/fixture",
+            None,
+        ),
+        (
+            Provider::Mattermost,
+            "https://chat.example/join/fixture",
+            Some("https://chat.example"),
+        ),
+    ] {
+        assert_eq!(
+            ChatReference::parse(provider, link, server).err(),
+            Some(SelectionError::AmbiguousInvitation)
+        );
+    }
+    assert_eq!(
+        ChatReference::parse(
+            Provider::WhatsApp,
+            "https://chat.whatsapp.com/fixture",
+            None
+        )
+        .unwrap()
+        .resolve(None)
+        .await,
+        Err(SelectionError::LinkedDeviceRequired),
+    );
+    for (provider, link) in [
+        (
+            Provider::Telegram,
+            "https://t.me@host.invalid/c/23456789/10",
+        ),
+        (Provider::Telegram, "https://t.me/c/9999999999999999999/10"),
+        (
+            Provider::Slack,
+            "https://example.slack.com.evil.test/archives/C0123",
+        ),
+        (Provider::Discord, "https://discord.com/channels/@me/123"),
+        (Provider::Discord, "https://discord.gg/not%2Fone"),
+        (Provider::Matrix, "https://matrix.to/#/%21team%2Fescape"),
+        (
+            Provider::WhatsApp,
+            "https://api.whatsapp.com/send?phone=1555&phone=1666",
+        ),
+    ] {
+        assert_eq!(
+            ChatReference::parse(provider, link, None).err(),
+            Some(SelectionError::InvalidReference)
+        );
+    }
+}
+
+#[tokio::test]
+async fn authenticated_lookups_use_only_fixed_read_paths_and_require_one_matching_room() {
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let seen = calls.clone();
+    let app = Router::new().fallback(move |request: Request| {
+        let calls = seen.clone();
+        async move {
+            let (parts, body) = request.into_parts();
+            let headers = parts.headers;
+            let path = parts.uri.path_and_query().unwrap().as_str();
+            let auth = headers.get("authorization").and_then(|value| value.to_str().ok());
+            calls.lock().unwrap().push((parts.method.to_string(), path.to_owned()));
+            let room = match (parts.method.as_str(), path, auth) {
+                ("POST", "/bot1:fixture/getChat", None) => {
+                    let bytes = axum::body::to_bytes(body, 1024).await.unwrap();
+                    assert_eq!(serde_json::from_slice::<Value>(&bytes).unwrap(), json!({"chat_id":"@public_chat"}));
+                    json!({"ok": true, "result":{"id":-1001234,"type":"supergroup","username":"PUBLIC_CHAT"}})
+                }
+                ("POST", "/api/auth.test", Some("Bearer fixture")) => {
+                    json!({"ok":true,"team_id":"T1234","user_id":"U1234","url":"https://ops.slack.com/"})
+                }
+                ("GET", "/api/conversations.info?channel=C1234", Some("Bearer fixture")) => {
+                    json!({"ok":true,"channel":{"id":"C1234","is_archived":false}})
+                }
+                ("GET", "/api/v10/invites/demo-code", Some("Bot fixture")) => {
+                    json!({"code":"demo-code","guild":{"id":"1234"},"channel":{"id":"4556"}})
+                }
+                ("GET", "/api/v10/channels/4556", Some("Bot fixture")) => {
+                    json!({"id":"4556","guild_id":"1234","type":0})
+                }
+                ("GET", "/prefix/_matrix/client/v3/directory/room/%23desk:example.org", Some("Bearer fixture")) => {
+                    json!({"room_id":"!room:example.org","servers":["never-contact.example"]})
+                }
+                ("GET", "/prefix/api/v4/teams/name/ops/channels/name/frontend", Some("Bearer fixture")) => {
+                    json!({"name":"frontend","id":"a1234567890123456789012345"})
+                }
+                ("GET", "/prefix/api/v4/posts/b1234567890123456789012345", Some("Bearer fixture")) => {
+                    json!({"id":"b1234567890123456789012345","channel_id":"a1234567890123456789012345"})
+                }
+                ("GET", "/prefix/api/v4/channels/a1234567890123456789012345", Some("Bearer fixture")) => {
+                    json!({"id":"a1234567890123456789012345","team_id":"c1234567890123456789012345"})
+                }
+                ("GET", "/prefix/api/v4/teams/name/ops", Some("Bearer fixture")) => {
+                    json!({"id":"c1234567890123456789012345"})
+                }
+                _ => panic!("unexpected fixture request: {path}"),
+            };
+            Json(room)
+        }
+    });
+    let server = serve(app).await;
+    let origin = &server.origin;
+    let prefix = format!("{origin}/prefix");
+    let channel = format!("{prefix}/ops/channels/frontend");
+    let permalink = format!("{prefix}/ops/pl/b1234567890123456789012345");
+    for (provider, link, own_server, token, expected) in [
+        (
+            Provider::Telegram,
+            "https://t.me/public_chat/12",
+            None,
+            "1:fixture",
+            Ok("-1001234"),
+        ),
+        (
+            Provider::Slack,
+            "https://app.slack.com/client/T1234/C1234",
+            None,
+            "fixture",
+            Ok("C1234"),
+        ),
+        (
+            Provider::Slack,
+            "https://ops.slack.com/archives/C1234/p12345",
+            None,
+            "fixture",
+            Ok("C1234"),
+        ),
+        (
+            Provider::Slack,
+            "https://app.slack.com/client/T9999/C1234",
+            None,
+            "fixture",
+            Err(SelectionError::WrongServer),
+        ),
+        (
+            Provider::Discord,
+            "https://discord.gg/demo-code",
+            None,
+            "fixture",
+            Ok("4556"),
+        ),
+        (
+            Provider::Discord,
+            "https://discord.com/channels/1234/4556/7889",
+            None,
+            "fixture",
+            Ok("4556"),
+        ),
+        (
+            Provider::Discord,
+            "https://discord.com/channels/1235/4556",
+            None,
+            "fixture",
+            Err(SelectionError::WrongServer),
+        ),
+        (
+            Provider::Matrix,
+            "https://matrix.to/#/#desk:example.org?via=ignored.example",
+            Some(prefix.as_str()),
+            "fixture",
+            Ok("!room:example.org"),
+        ),
+        (
+            Provider::Mattermost,
+            channel.as_str(),
+            Some(prefix.as_str()),
+            "fixture",
+            Ok("a1234567890123456789012345"),
+        ),
+        (
+            Provider::Mattermost,
+            permalink.as_str(),
+            Some(prefix.as_str()),
+            "fixture",
+            Ok("a1234567890123456789012345"),
+        ),
+    ] {
+        let reference = ChatReference::parse(provider, link, own_server).unwrap();
+        assert!(reference.exact_id().is_none());
+        let result = lookup::resolve(reference.destination, Some(token), Some(origin)).await;
+        assert_eq!(result.as_deref().map_err(|error| *error), expected);
+    }
+    assert_eq!(calls.lock().unwrap().len(), 15);
+    assert_eq!(
+        ChatReference::parse(
+            Provider::Mattermost,
+            "https://other.example/ops/channels/general",
+            Some(&prefix)
+        )
+        .err(),
+        Some(SelectionError::WrongServer),
+    );
+}
+
+#[tokio::test]
+async fn lookup_refuses_redirects_and_oversized_responses() {
+    let app = Router::new().fallback(|request: Request| async move {
+        match request.uri().path() {
+            "/api/v10/invites/redirect" => Response::builder()
+                .status(302)
+                .header("location", "/must-not-follow")
+                .body(Body::empty())
+                .unwrap(),
+            "/api/v10/invites/oversize" => Response::new(Body::from(" ".repeat(65_537))),
+            _ => panic!("unexpected request"),
+        }
+    });
+    let server = serve(app).await;
+    for code in ["redirect", "oversize"] {
+        let reference = ChatReference::parse(
+            Provider::Discord,
+            &format!("https://discord.gg/{code}"),
+            None,
+        )
+        .unwrap();
+        assert_eq!(
+            lookup::resolve(reference.destination, Some("fixture"), Some(&server.origin)).await,
+            Err(SelectionError::LookupFailed)
+        );
+    }
+}
+
+struct Fixture {
+    origin: String,
+    handle: tokio::task::JoinHandle<()>,
+}
+
+impl Drop for Fixture {
+    fn drop(&mut self) {
+        self.handle.abort();
+    }
+}
+
+async fn serve(app: Router) -> Fixture {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let origin = format!("http://{}", listener.local_addr().unwrap());
+    let handle = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    Fixture { origin, handle }
+}
