@@ -50,12 +50,14 @@ Explore typing, tool updates and formatted replies with the local web-provider t
 **Linux compatibility**
 
 - **Tested:** Ubuntu x86-64 and ARM64: v0.2.1 package tests passed. Arch x86-64: v0.2.0 installer passed; v0.2.1 version check passed.
-- **Requirements:** glibc 2.34+, Bash, curl, tar, coreutils and CA certificates. Omarchy is expected to work; not tested separately.
+- **Requirements:** glibc 2.39+, Bash, curl, tar, coreutils and CA certificates. Omarchy is expected to work; not tested separately.
 - **Installs:** The stable, pinned local developer test tools only. No service startup or crate publication.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads-chat-connector/main/install.sh | bash
 ```
+
+Run the same command to upgrade a verified `v0.2.0` installation to `v0.3.0`.
 
 ## Provider setup
 
