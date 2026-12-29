@@ -3,6 +3,7 @@
 #![forbid(unsafe_code)]
 use std::future::Future;
 
+pub mod chat_choice;
 pub mod access;
 mod attachment;
 #[cfg(feature = "bot-http")]
