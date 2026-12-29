@@ -29,23 +29,27 @@ dependency and run a complete reply flow without a provider account.
 [Mattermost](MATTERMOST.md) · [Matrix](MATRIX.md) ·
 [WhatsApp Business](WHATSAPP.md) · [Web chat](WEB.md)
 
-### Optional native source previews
+### Optional native integrations
 
-These features are off by default and are not complete chat adapters.
+- [Matrix SDK gateway, encryption and plaintext session restoration](MATRIX-NATIVE.md)
+- [WhatsApp linked devices on Unix](WHATSAPP-LINKED-DEVICE.md)
 
-- [Native Matrix SDK session preview (plaintext only)](MATRIX-NATIVE.md)
-- [WhatsApp linked-device lifecycle foundation](WHATSAPP-LINKED-DEVICE.md)
-
-Keep existing encrypted Matrix and personal WhatsApp integrations on their
-current implementations. These previews do not replace the provider adapters
-above or establish live account compatibility.
+These features require explicit opt-in. Test delivery and account permissions
+on your own provider before deploying.
 
 ## Rust API reference
 
-From the checkout, build the reference for the version you're using:
+Read the [crate guide](../CRATE-README.md), browse [docs.rs](https://docs.rs/soulsteads-chat-connector)
+or build the reference locally.
 
 ```sh
 cargo doc --locked --all-features --no-deps --open
 ```
 
 Open `target/doc/soulsteads_chat_connector/index.html` if your browser doesn't launch.
+
+## Releases
+
+- [Install the SDK or native developer tools](RELEASES.md)
+- [Prepare, publish and verify a crate](PUBLISHING.md)
+- [Check the two 0.3.0 source archives](REGISTRY-PUBLISH.md)

@@ -10,10 +10,9 @@ features your application uses. The host application supplies authentication,
 network hosting, and permissions. The native packages contain two developer
 fixtures that exercise the public WebChat API with synthetic data.
 
-The filenames below are for v0.3.0. Use them only when the matching
-[published GitHub release](https://github.com/soulsteads/soulsteads-chat-connector/releases)
-and its verified checksum manifest are available. Until then, use the assets
-and manifest from the existing published version.
+Rust applications can [install the crate directly](#use-the-registry-sdk).
+Download the native tools below from [GitHub v0.3.0](https://github.com/soulsteads/soulsteads-chat-connector/releases/tag/v0.3.0).
+Use the checksum manifest from that same release.
 
 | Host | Archive | Optional Debian package |
 | --- | --- | --- |
@@ -60,24 +59,24 @@ proxy or enter private input.
 
 ## Use the registry SDK
 
-The registry distribution starts with version 0.3.0 once
-[crates.io lists that version](https://crates.io/crates/soulsteads-chat-connector/0.3.0).
-Check the listing before using this dependency.
+Add [version 0.3.0](https://crates.io/crates/soulsteads-chat-connector/0.3.0)
+to your application's `Cargo.toml`. This example enables Telegram.
 
 ```toml
 [dependencies]
 soulsteads-chat-connector = { version = "0.3.0", default-features = false, features = ["telegram"] }
 ```
 
-Choose only the provider features you need. If that version has not reached the
-registry yet, use the verified standalone source SDK or a reviewed Git revision
-as described below and in the [Rust quickstart](RUST-QUICKSTART.md).
+Choose the provider features you need in the [Rust quickstart](RUST-QUICKSTART.md).
+The registry package contains Rust sources, tests, provider examples, Cargo
+metadata, the guide and license notices. The [first release record](REGISTRY-PUBLISH.md)
+explains the distinct checksums of the crates.io and GitHub source packages.
 
 ## Use the standalone source SDK
 
-Download `soulsteads-chat-connector-0.3.0.crate` and verify its row in
-`SHA256SUMS`. Extract it next to your application and point Cargo to that
-source directory.
+Download `soulsteads-chat-connector-0.3.0.crate` from the [GitHub release](https://github.com/soulsteads/soulsteads-chat-connector/releases/tag/v0.3.0)
+and verify its row in the GitHub `SHA256SUMS`. Extract it next to your
+application and point Cargo to that source directory.
 
 ```sh
 tar -xzf soulsteads-chat-connector-0.3.0.crate
@@ -112,15 +111,8 @@ Stage these same verified bytes through a separately authorized GitHub draft
 for a tag at that commit. Download the manifest and compare every staged
 asset digest before publishing. The published event only validates the
 existing release and never starts another build. No registry publication is
-part of this workflow. For a first registry publication, use an authorized
-crates.io account and the exact qualified release source. First run
-`cargo publish --dry-run --locked --all-features`. Inspect the package,
-verify its version and notices, and independently check the archived SDK in a
-fresh consumer. Publish only after the source and release gates pass. Use a
-scoped API token for the first publish. Configure
-[Trusted Publishing](https://crates.io/docs/trusted-publishing)
-for later releases. Verify the new version in the public registry before
-switching downstream consumers to it.
+part of this workflow.
 
-See [First crates.io publication](REGISTRY-PUBLISH.md) for qualification
-without an upload, the protected publication option and the local handoff.
+Follow [Publish the Rust SDK](PUBLISHING.md) for crates.io releases.
+Run the script's verification mode against the public registry before
+switching downstream consumers to a new version.

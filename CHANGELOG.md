@@ -15,8 +15,10 @@
   Resolve Mattermost direct conversation links without granting team access.
   Cancel and drain linked-device callbacks before reporting shutdown.
 - Qualify the default crate, individual provider features and the combined
-  host APIs in independent consumers of the Cargo archive. The first
-  registry release is pending.
+  host APIs in independent consumers of the Cargo archive.
+- Publish [the Rust SDK](https://crates.io/crates/soulsteads-chat-connector/0.3.0)
+  with a [runnable guide](CRATE-README.md) shared by crates.io and rustdoc.
+  The [GitHub release](docs/RELEASES.md) also provides native developer tools.
 
 ## 0.2.1
 
