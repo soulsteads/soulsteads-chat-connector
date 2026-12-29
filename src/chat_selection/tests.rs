@@ -352,6 +352,50 @@ async fn lookup_refuses_redirects_and_oversized_responses() {
 }
 
 #[tokio::test]
+async fn mattermost_teamless_direct_post_links_select_the_exact_channel_only() {
+    const CHANNEL: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaa";
+    const OTHER: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbb";
+    const POST: &str = "cccccccccccccccccccccccccc";
+    for (kind, team, returned_id, expected) in [
+        ("D", Some(""), CHANNEL, Ok(CHANNEL)),
+        ("G", Some(""), CHANNEL, Ok(CHANNEL)),
+        ("O", Some(""), CHANNEL, Err(SelectionError::WrongServer)),
+        ("D", None, CHANNEL, Err(SelectionError::WrongServer)),
+        ("D", Some(OTHER), CHANNEL, Err(SelectionError::WrongServer)),
+        ("G", Some(""), OTHER, Err(SelectionError::WrongServer)),
+    ] {
+        let app = Router::new().fallback(move |request: Request| async move {
+            assert_eq!(request.method().as_str(), "GET");
+            assert_eq!(request.headers()["authorization"], "Bearer fixture");
+            let route = request.uri().path().strip_prefix("/api/v4/").unwrap();
+            Json(match route.split_once('/').unwrap() {
+                ("posts", POST) => json!({"id":POST,"channel_id":CHANNEL,"root_id":""}),
+                ("channels", CHANNEL) => {
+                    json!({"id":returned_id,"type":kind,"team_id":team})
+                }
+                _ => panic!("unexpected Mattermost lookup {route}"),
+            })
+        });
+        let fixture = serve(app).await;
+        let link = format!("{}/engineering/pl/{POST}", fixture.origin);
+        let parse =
+            || ChatReference::parse(Provider::Mattermost, &link, Some(&fixture.origin)).unwrap();
+        assert_eq!(
+            parse()
+                .resolve(Some("fixture"))
+                .await
+                .as_deref()
+                .map_err(|error| *error),
+            expected
+        );
+        assert_eq!(
+            parse().resolve_mattermost_thread("fixture").await,
+            Err(SelectionError::WrongServer)
+        );
+    }
+}
+
+#[tokio::test]
 async fn mattermost_thread_permalink_requires_an_exact_root_in_the_verified_channel() {
     const CHANNEL: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaa";
     const TEAM: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbb";

@@ -39,9 +39,12 @@ pub(super) async fn resolve_mattermost_thread(
     let lookup = Lookup::new(Some(credential))?;
     tokio::time::timeout(LOOKUP_TIMEOUT, async {
         let post = lookup.mattermost_post(&server, &team, &id).await?;
-        if post.team_name.as_deref() != Some(team.as_str()) {
+        let Some(team_id) = post
+            .team_id
+            .filter(|_| post.team_name.as_deref() == Some(team.as_str()))
+        else {
             return Err(SelectionError::WrongServer);
-        }
+        };
         let root_id = match post.root_id.as_deref() {
             Some("") => id,
             Some(root) if mattermost_id(root) && root != id => {
@@ -59,7 +62,7 @@ pub(super) async fn resolve_mattermost_thread(
             _ => return Err(SelectionError::LookupFailed),
         };
         Ok(MattermostThread {
-            team_id: post.team_id,
+            team_id,
             channel_id: post.channel_id,
             root_id,
         })
@@ -74,7 +77,7 @@ struct Lookup<'a> {
 }
 
 struct MattermostPost {
-    team_id: String,
+    team_id: Option<String>,
     team_name: Option<String>,
     channel_id: String,
     root_id: Option<String>,
@@ -164,18 +167,29 @@ impl<'a> Lookup<'a> {
         let channel = self
             .get(api(server.clone(), &["api", "v4", "channels", channel_id])?)
             .await?;
-        let team = self
-            .get(api(server.clone(), &["api", "v4", "teams", "name", team])?)
-            .await?;
-        let team_id = string_id(&team["id"], mattermost_id)?;
-        if channel["id"].as_str() != Some(channel_id)
-            || channel["team_id"].as_str() != Some(team_id)
-        {
+        if channel["id"].as_str() != Some(channel_id) {
             return Err(SelectionError::WrongServer);
         }
+        let (team_id, team_name) = match (channel["type"].as_str(), channel["team_id"].as_str()) {
+            (Some("D" | "G"), Some("")) => (None, None),
+            (Some("D" | "G"), _) | (_, None | Some("")) => return Err(SelectionError::WrongServer),
+            (_, Some(channel_team)) => {
+                let team = self
+                    .get(api(server.clone(), &["api", "v4", "teams", "name", team])?)
+                    .await?;
+                let team_id = string_id(&team["id"], mattermost_id)?;
+                if channel_team != team_id {
+                    return Err(SelectionError::WrongServer);
+                }
+                (
+                    Some(team_id.to_owned()),
+                    team["name"].as_str().map(str::to_owned),
+                )
+            }
+        };
         Ok(MattermostPost {
-            team_id: team_id.to_owned(),
-            team_name: team["name"].as_str().map(str::to_owned),
+            team_id,
+            team_name,
             channel_id: channel_id.to_owned(),
             root_id: post["root_id"].as_str().map(str::to_owned),
         })
