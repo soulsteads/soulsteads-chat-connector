@@ -244,8 +244,12 @@ Applications that manage their own queue with `SlackHostSocket` can read
 Enable **Interactivity** for message shortcuts. A shortcut identifies the
 selected message and its thread root. A top-level slash command must carry
 one copied Slack message link from the same workspace and channel. The
-connector reads the timestamp locally, including the root of a linked reply.
-It never follows a link or guesses a thread from the last active session.
+connector parses the message timestamp and candidate thread root locally. After
+acknowledging the delivery, call `verify_thread_link` with the authenticated
+Slack Web API. It checks Slack's canonical permalink for the same message,
+channel, workspace and thread root. The API call uses the configured Slack
+endpoint. The pasted URL is never fetched. Message shortcuts use the
+provider's own thread coordinates.
 
 Both paths require the verified app ID and workspace. Check the command or
 shortcut ID against your registrations, authorize the actor and room, and

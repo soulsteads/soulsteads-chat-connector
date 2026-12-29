@@ -223,6 +223,27 @@ impl<'a> SlackWebApi<'a> {
         Ok(response.body)
     }
 
+    pub(super) async fn message_permalink(
+        &self,
+        channel: &str,
+        message: &str,
+    ) -> Result<Value, SlackHostError> {
+        let endpoint = "chat.getPermalink";
+        let api = BotHttp::new(Platform::Slack, self.base, self.token);
+        let response = tokio::time::timeout(
+            Duration::from_secs(4),
+            api.json(
+                "GET",
+                endpoint,
+                json!({"channel":channel,"message_ts":message}),
+            ),
+        )
+        .await
+        .map_err(|_| SlackHostError::Protocol("Slack permalink verification timed out"))??;
+        check_response(endpoint, response.status, &response.body)?;
+        Ok(response.body)
+    }
+
     pub async fn identify(&self, verify_app: bool) -> Result<SlackIdentity, SlackHostError> {
         let reply = self.call("POST", "auth.test", json!({})).await?;
         let bot = field(&reply, "user_id").ok_or(SlackHostError::Protocol(

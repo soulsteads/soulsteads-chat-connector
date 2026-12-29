@@ -92,6 +92,24 @@ pub struct SlackHostChoice {
 /// releases file descriptors for authorized, independently scheduled work.
 pub struct SlackHostAcknowledged {
     pub files: Option<SlackTextFiles>,
+    thread_link: Option<(thread::SlackThreadLink, SlackIdentity)>,
+}
+
+impl SlackHostAcknowledged {
+    /// Confirm a pasted slash-command link with the same Slack installation.
+    /// Provider-authored message shortcuts need no lookup. A host must call
+    /// this before acting on the candidate thread from a pasted link.
+    pub async fn verify_thread_link(&self, api: &SlackWebApi<'_>) -> Result<(), Error> {
+        let Some((link, identity)) = &self.thread_link else {
+            return Ok(());
+        };
+        if !identity.belongs_to(api) {
+            return Err(Error::Protocol(
+                "Slack thread link belongs to another installation",
+            ));
+        }
+        link.verify(api).await
+    }
 }
 
 fn menu_nonce_is_valid(nonce: &str) -> bool {
@@ -137,8 +155,8 @@ impl SlackHostDelivery {
         self.slash.as_ref()
     }
 
-    /// Resolve a verified message shortcut or a slash command with a
-    /// same-channel permalink. This never fetches the pasted link.
+    /// Read the route from a verified shortcut or a same-channel slash link.
+    /// A slash route still requires verification after acknowledgment.
     pub fn thread_command(&self) -> Option<&SlackThreadCommand> {
         self.thread_command.as_ref()
     }
@@ -433,6 +451,10 @@ impl SlackHostSocket {
         self.usable = true;
         Ok(SlackHostAcknowledged {
             files: delivery.files,
+            thread_link: delivery
+                .thread_command
+                .and_then(|command| command.link)
+                .map(|link| (link, self.identity.clone())),
         })
     }
 }

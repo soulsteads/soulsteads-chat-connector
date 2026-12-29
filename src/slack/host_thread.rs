@@ -1,8 +1,9 @@
 //! Slack message shortcuts and explicitly linked thread commands.
 //!
 //! Ordinary slash payloads do not identify a thread. Require the caller's
-//! own workspace and channel in a pasted permalink and never fetch the URL.
-use super::{field, slack_host_id, slack_host_timestamp};
+//! own workspace and channel in a pasted permalink and verify it through
+//! Slack's configured API. Never fetch the pasted URL.
+use super::{Error, SlackWebApi, field, slack_host_id, slack_host_timestamp};
 use serde_json::Value;
 use url::Url;
 
@@ -14,14 +15,45 @@ pub struct SlackThreadCommand {
     pub command: String,
     pub user: String,
     pub channel: String,
+    /// Candidate thread for a slash command. Verify it after acknowledgment
+    /// through the acknowledged delivery before applying any control.
     pub thread: String,
     /// Short-lived replay identity. Never log or show it to users.
     pub trigger: String,
     /// True only for an action chosen on a particular Slack message.
     pub shortcut: bool,
+    pub(super) link: Option<SlackThreadLink>,
 }
 
-fn thread_from_link(text: &str, domain: &str, channel: &str) -> Option<String> {
+#[derive(Debug, PartialEq, Eq)]
+struct PermalinkCoordinates {
+    message: String,
+    root: String,
+}
+
+pub(super) struct SlackThreadLink {
+    domain: String,
+    channel: String,
+    coordinates: PermalinkCoordinates,
+}
+
+impl SlackThreadLink {
+    pub(super) async fn verify(&self, api: &SlackWebApi<'_>) -> Result<(), Error> {
+        let response = api
+            .message_permalink(&self.channel, &self.coordinates.message)
+            .await?;
+        let confirmed = field(&response, "permalink")
+            .and_then(|link| permalink_coordinates(link, &self.domain, &self.channel));
+        if response["channel"] != self.channel || confirmed.as_ref() != Some(&self.coordinates) {
+            return Err(Error::Protocol(
+                "Slack could not verify the linked message and thread",
+            ));
+        }
+        Ok(())
+    }
+}
+
+fn permalink_coordinates(text: &str, domain: &str, channel: &str) -> Option<PermalinkCoordinates> {
     let text = text.trim();
     let link = text
         .strip_prefix('<')
@@ -59,7 +91,11 @@ fn thread_from_link(text: &str, domain: &str, channel: &str) -> Option<String> {
             _ => return None,
         }
     }
-    Some(root.unwrap_or_else(|| format!("{seconds}.{micros}")))
+    let message = format!("{seconds}.{micros}");
+    Some(PermalinkCoordinates {
+        root: root.unwrap_or_else(|| message.clone()),
+        message,
+    })
 }
 
 pub(super) fn decode(
@@ -84,7 +120,7 @@ pub(super) fn decode(
     if trigger.len() > 256 || !trigger.bytes().all(|b| b.is_ascii_graphic()) {
         return None;
     }
-    let (command, user, channel, thread, shortcut) = match envelope["type"].as_str()? {
+    let (command, user, channel, thread, link) = match envelope["type"].as_str()? {
         "interactive" if body["type"] == "message_action" && body["team"]["id"] == team => {
             let message = &body["message"];
             let ts = field(body, "message_ts")?;
@@ -115,19 +151,23 @@ pub(super) fn decode(
                 user,
                 channel,
                 root.to_owned(),
-                true,
+                None,
             )
         }
         "slash_commands" if accepted_slash && body["team_id"] == team => {
             let channel = field(body, "channel_id")?;
-            let root =
-                thread_from_link(field(body, "text")?, field(body, "team_domain")?, channel)?;
+            let domain = field(body, "team_domain")?;
+            let coordinates = permalink_coordinates(field(body, "text")?, domain, channel)?;
             (
                 field(body, "command")?,
                 field(body, "user_id")?,
                 channel,
-                root,
-                false,
+                coordinates.root.clone(),
+                Some(SlackThreadLink {
+                    domain: domain.to_owned(),
+                    channel: channel.to_owned(),
+                    coordinates,
+                }),
             )
         }
         _ => return None,
@@ -146,7 +186,8 @@ pub(super) fn decode(
         channel: channel.into(),
         thread,
         trigger: trigger.into(),
-        shortcut,
+        shortcut: link.is_none(),
+        link,
     })
 }
 
@@ -157,12 +198,21 @@ mod tests {
 
     #[test]
     fn permalink_is_bound_to_one_workspace_and_channel() {
-        let parse = |s: &str| thread_from_link(s, "example", "C123");
+        let parse = |s: &str| permalink_coordinates(s, "example", "C123");
         let link = "https://example.slack.com/archives/C123/p1740000001000012";
-        assert_eq!(parse(link).as_deref(), Some("1740000001.000012"));
         assert_eq!(
-            parse(&format!("<{link}?thread_ts=1740000000.000001&cid=C123>")).as_deref(),
-            Some("1740000000.000001")
+            parse(link),
+            Some(PermalinkCoordinates {
+                message: "1740000001.000012".into(),
+                root: "1740000001.000012".into(),
+            })
+        );
+        assert_eq!(
+            parse(&format!("<{link}?thread_ts=1740000000.000001&cid=C123>")),
+            Some(PermalinkCoordinates {
+                message: "1740000001.000012".into(),
+                root: "1740000000.000001".into(),
+            })
         );
         for wrong in [
             link.replace("example.", "other."),
@@ -179,6 +229,57 @@ mod tests {
         ] {
             assert!(parse(&wrong).is_none());
         }
+    }
+
+    #[tokio::test]
+    async fn permalink_lookup_requires_the_original_message_channel_workspace_and_root() {
+        use axum::{Json, Router, extract::Query, http::HeaderMap, routing::get};
+        use std::{
+            collections::BTreeMap,
+            sync::{
+                Arc,
+                atomic::{AtomicUsize, Ordering},
+            },
+        };
+        use tokio::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let count = Arc::new(AtomicUsize::new(0));
+        let requests = count.clone();
+        let router = Router::new().route("/api/chat.getPermalink", get(
+            move |Query(query): Query<BTreeMap<String, String>>, headers: HeaderMap| {
+                let index = requests.fetch_add(1, Ordering::Relaxed);
+                async move {
+                    assert_eq!(headers["authorization"], "Bearer fixture-bot");
+                    assert_eq!(query["channel"], "C123");
+                    assert_eq!(query["message_ts"], "1740000001.000012");
+                    let (channel, link) = [
+                        ("C123", "https://example.slack.com/archives/C123/p1740000001000012?thread_ts=1740000000.000001&cid=C123"),
+                        ("C123", "https://example.slack.com/archives/C123/p1740000001000012?thread_ts=1740000000.000002&cid=C123"),
+                        ("C456", "https://example.slack.com/archives/C123/p1740000001000012?thread_ts=1740000000.000001&cid=C123"),
+                        ("C123", "https://other.slack.com/archives/C123/p1740000001000012?thread_ts=1740000000.000001&cid=C123"),
+                        ("C123", "https://example.slack.com/archives/C123/p1740000001000013?thread_ts=1740000000.000001&cid=C123"),
+                    ][index];
+                    Json(json!({"ok":true,"channel":channel,"permalink":link}))
+                }
+            },
+        ));
+        let server = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+        let api = SlackWebApi::new(&base, "fixture-bot").unwrap();
+        let link = SlackThreadLink {
+            domain: "example".into(),
+            channel: "C123".into(),
+            coordinates: PermalinkCoordinates {
+                message: "1740000001.000012".into(),
+                root: "1740000000.000001".into(),
+            },
+        };
+        for expected in [true, false, false, false, false] {
+            assert_eq!(link.verify(&api).await.is_ok(), expected);
+        }
+        assert_eq!(count.load(Ordering::Relaxed), 5);
+        server.abort();
     }
 
     #[test]
