@@ -1,4 +1,7 @@
-use super::{ChatKind, ChatPage, DiscoveryError, Position, Reader, bounded_rooms, read, row};
+use super::{
+    ChatKind, ChatPage, DiscoveredChat, DiscoveryError, Position, Reader, bounded_rooms, label,
+    read,
+};
 use crate::chat_selection::numeric_id;
 use serde_json::Value;
 
@@ -45,6 +48,7 @@ pub(super) async fn page(
             ..ChatPage::default()
         });
     };
+    let listed_guild_name = label(guild["name"].as_str());
     let guild = guild["id"]
         .as_str()
         .filter(|value| numeric_id(value))
@@ -64,10 +68,11 @@ pub(super) async fn page(
         partial: true,
         ..ChatPage::default()
     };
-    let scope = match scope(reader, guild, user).await {
+    let (scope, guild_name) = match scope(reader, guild, user).await {
         Ok(scope) => scope,
         Err(_) => return Ok(result),
     };
+    let guild_name = guild_name.or(listed_guild_name);
     let channels = get(reader, &["guilds", guild, "channels"]).await?;
     let channels = channels.as_array().ok_or(DiscoveryError::LookupFailed)?;
     let candidates = channels
@@ -80,7 +85,16 @@ pub(super) async fn page(
             {
                 return None;
             }
-            Some(row(id, channel["name"].as_str(), ChatKind::Channel))
+            let channel_name = label(channel["name"].as_str());
+            let label = match (guild_name.as_deref(), channel_name) {
+                (Some(guild), Some(channel)) => Some(format!("{guild} • #{channel}")),
+                (_, channel) => channel,
+            };
+            Some(DiscoveredChat {
+                id: id.to_owned(),
+                label,
+                kind: ChatKind::Channel,
+            })
         })
         .collect();
     let (rooms, more) = bounded_rooms(candidates, after_room);
@@ -111,7 +125,11 @@ struct GuildScope {
     owner: bool,
 }
 
-async fn scope(reader: &Reader<'_>, guild: &str, user: &str) -> Result<GuildScope, DiscoveryError> {
+async fn scope(
+    reader: &Reader<'_>,
+    guild: &str,
+    user: &str,
+) -> Result<(GuildScope, Option<String>), DiscoveryError> {
     let state = get(reader, &["guilds", guild]).await?;
     if state["id"] != guild {
         return Err(DiscoveryError::LookupFailed);
@@ -144,11 +162,14 @@ async fn scope(reader: &Reader<'_>, guild: &str, user: &str) -> Result<GuildScop
             .ok_or(DiscoveryError::LookupFailed)?;
         permissions |= flags(&role["permissions"]).ok_or(DiscoveryError::LookupFailed)?;
     }
-    Ok(GuildScope {
-        roles,
-        permissions,
-        owner,
-    })
+    Ok((
+        GuildScope {
+            roles,
+            permissions,
+            owner,
+        },
+        label(state["name"].as_str()),
+    ))
 }
 
 fn flags(value: &Value) -> Option<u64> {

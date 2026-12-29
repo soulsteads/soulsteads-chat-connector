@@ -76,9 +76,13 @@ async fn discord_filters_hidden_channels_by_verified_member_and_effective_permis
         assert_eq!(request.headers()["authorization"], "Bot fixture");
         let response = match request.uri().path() {
             "/api/v10/users/@me" => json!({"id":"90","bot":true}),
-            "/api/v10/users/@me/guilds" => json!([{"id":"100"}]),
-            "/api/v10/guilds/100" => json!({"id":"100","owner_id":"99","roles":[{"id":"100","permissions":"1024"},{"id":"101","permissions":"0"}]}),
+            "/api/v10/users/@me/guilds" if request.uri().query().is_some_and(|query| query.contains("after=100")) => json!([{"id":"110"}]),
+            "/api/v10/users/@me/guilds" => json!([{"id":"100"},{"id":"110"}]),
+            "/api/v10/guilds/100" => json!({"id":"100","name":" Team\u{202e} ","owner_id":"99","roles":[{"id":"100","permissions":"1024"},{"id":"101","permissions":"0"}]}),
             "/api/v10/guilds/100/members/90" => json!({"user":{"id":"90"},"roles":["101"]}),
+            "/api/v10/guilds/110" => json!({"id":"110","owner_id":"99","roles":[{"id":"110","permissions":"1024"}]}),
+            "/api/v10/guilds/110/members/90" => json!({"user":{"id":"90"},"roles":[]}),
+            "/api/v10/guilds/110/channels" => json!([{"id":"210","guild_id":"110","type":0,"name":"general","permission_overwrites":[]}]),
             "/api/v10/guilds/100/channels" => json!([
                 {"id":"200","guild_id":"100","type":0,"name":"general","permission_overwrites":[]},
                 {"id":"201","type":0,"name":"staff","permission_overwrites":[{"id":"100","type":0,"allow":"0","deny":"1024"}]},
@@ -96,11 +100,17 @@ async fn discord_filters_hidden_channels_by_verified_member_and_effective_permis
     assert_eq!(
         page.rooms,
         [
-            row("200", Some("general"), ChatKind::Channel),
-            row("202", Some("agent-ops"), ChatKind::Channel)
+            row("200", Some("Team • #general"), ChatKind::Channel),
+            row("202", Some("Team • #agent-ops"), ChatKind::Channel)
         ]
     );
-    assert!(page.partial && page.next_cursor.is_none());
+    assert!(page.partial);
+    let next = fixture
+        .page(Provider::Discord, page.next_cursor.as_ref(), false)
+        .await
+        .unwrap();
+    assert_eq!(next.rooms, [row("210", Some("general"), ChatKind::Channel)]);
+    assert!(next.partial && next.next_cursor.is_none());
 }
 
 #[tokio::test]
