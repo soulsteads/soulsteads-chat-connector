@@ -11,6 +11,11 @@ async fn local_references_and_ambiguous_invitations_never_contact_a_provider() {
             "https://t.me/c/23456789/11/21?single",
             "-10023456789",
         ),
+        (
+            Provider::Telegram,
+            "tg://privatepost?channel=23456789&post=123",
+            "-10023456789",
+        ),
         (Provider::Telegram, "-10023456789", "-10023456789"),
         (Provider::Discord, "123456", "123456"),
         (Provider::Slack, "C01234567", "C01234567"),
@@ -178,6 +183,13 @@ async fn authenticated_lookups_use_only_fixed_read_paths_and_require_one_matchin
         ),
         (
             Provider::Slack,
+            "slack://channel?team=T1234&id=C1234",
+            None,
+            "fixture",
+            Ok("C1234"),
+        ),
+        (
+            Provider::Slack,
             "https://ops.slack.com/archives/C1234/p12345",
             None,
             "fixture",
@@ -238,7 +250,7 @@ async fn authenticated_lookups_use_only_fixed_read_paths_and_require_one_matchin
         let result = lookup::resolve(reference.destination, Some(token), Some(origin)).await;
         assert_eq!(result.as_deref().map_err(|error| *error), expected);
     }
-    assert_eq!(calls.lock().unwrap().len(), 15);
+    assert_eq!(calls.lock().unwrap().len(), 17);
     assert_eq!(
         ChatReference::parse(
             Provider::Mattermost,

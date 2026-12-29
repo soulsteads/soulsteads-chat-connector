@@ -245,6 +245,9 @@ fn telegram(input: &str) -> Result<Destination, SelectionError> {
         return match (url.host_str(), url.path()) {
             (Some("resolve"), "" | "/") => named(&only_query(&url, "domain")?),
             (Some("join"), "" | "/") => Err(SelectionError::AmbiguousInvitation),
+            (Some("privatepost"), "" | "/") => {
+                telegram_private_chat(&only_query(&url, "channel")?, &only_query(&url, "post")?)
+            }
             _ => Err(SelectionError::InvalidReference),
         };
     }
@@ -261,16 +264,20 @@ fn telegram(input: &str) -> Result<Destination, SelectionError> {
                 && (1..=2).contains(&messages.len())
                 && messages.iter().all(|id| numeric_id(id)) =>
         {
-            let id = format!("-100{room}");
-            if !signed_numeric_id(&id) {
-                return Err(SelectionError::InvalidReference);
-            }
-            exact(id)
+            telegram_private_chat(room, messages[0])
         }
         ["s", name, message] if numeric_id(message) => named(name),
         [name, tail @ ..] if tail.len() <= 2 && tail.iter().all(|id| numeric_id(id)) => named(name),
         _ => Err(SelectionError::InvalidReference),
     }
+}
+
+fn telegram_private_chat(room: &str, post: &str) -> Result<Destination, SelectionError> {
+    let id = format!("-100{room}");
+    if !numeric_id(room) || !numeric_id(post) || !signed_numeric_id(&id) {
+        return Err(SelectionError::InvalidReference);
+    }
+    exact(id)
 }
 
 fn slack_channel_id(id: &str) -> bool {
@@ -285,28 +292,42 @@ fn slack(input: &str) -> Result<Destination, SelectionError> {
     if slack_channel_id(input) {
         return exact(input);
     }
+    let by_team = |team: &str, id: &str| {
+        if !(team.starts_with('T')
+            && (2..=64).contains(&team.len())
+            && team
+                .bytes()
+                .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit())
+            && slack_channel_id(id))
+        {
+            return Err(SelectionError::InvalidReference);
+        }
+        Ok(Destination::SlackChannel {
+            workspace: SlackWorkspace::Id(team.into()),
+            id: id.into(),
+        })
+    };
+    if input.starts_with("slack://") {
+        let url = parse_url(input)?;
+        if url.host_str() != Some("channel")
+            || !matches!(url.path(), "" | "/")
+            || url.port().is_some()
+        {
+            return Err(SelectionError::InvalidReference);
+        }
+        return by_team(&only_query(&url, "team")?, &only_query(&url, "id")?);
+    }
     let url = public_url(input)?;
     let host = url.host_str().ok_or(SelectionError::InvalidReference)?;
     match (host, path(&url).as_slice()) {
         ("join.slack.com", _) | ("app.slack.com", ["shared-invite", ..]) => {
             Err(SelectionError::AmbiguousInvitation)
         }
-        ("app.slack.com", ["client", workspace, id])
-            if workspace.starts_with('T')
-                && (2..=64).contains(&workspace.len())
-                && workspace
-                    .bytes()
-                    .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit())
-                && slack_channel_id(id) =>
-        {
-            Ok(Destination::SlackChannel {
-                workspace: SlackWorkspace::Id((*workspace).into()),
-                id: (*id).into(),
-            })
-        }
+        ("app.slack.com", ["client", workspace, id]) => by_team(workspace, id),
         (host, ["archives", id, trailing @ ..])
             if host
-                .strip_suffix(".slack.com")
+                .strip_suffix(".enterprise.slack.com")
+                .or_else(|| host.strip_suffix(".slack.com"))
                 .is_some_and(|label| ascii_component(label, 63))
                 && slack_channel_id(id)
                 && (trailing.is_empty()

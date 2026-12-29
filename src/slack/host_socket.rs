@@ -57,6 +57,14 @@ pub struct SlackHostMessage {
     pub thread_ts: Option<String>,
     pub text: String,
     pub mentioned: bool,
+    explicit_mention: bool,
+}
+
+impl SlackHostMessage {
+    /// Whether the provider payload contained the exact bot user's mention tag.
+    pub fn explicit_mention(&self) -> bool {
+        self.explicit_mention
+    }
 }
 
 pub struct SlackHostSlash {
@@ -446,5 +454,6 @@ pub fn decode_host_message(
         thread_ts: root.map(str::to_owned),
         text,
         mentioned: tag.is_some() || body["type"] == "app_mention",
+        explicit_mention: tag.is_some(),
     })
 }

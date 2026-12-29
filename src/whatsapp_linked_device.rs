@@ -87,6 +87,10 @@ pub enum ReplyError {
 pub struct TextMessage {
     /// Full chat address, including its provider domain.
     pub chat: String,
+    /// The same address without a linked-device suffix.
+    pub canonical_chat: String,
+    /// Alternate address for the same direct chat, supplied by WhatsApp.
+    pub alternate_chat: Option<String>,
     /// User component without a device suffix or domain.
     pub chat_user: String,
     pub sender_user: String,
@@ -194,8 +198,23 @@ where
         return;
     };
     let source = &context.info.source;
+    let alternate = if source.is_from_me {
+        source.recipient_alt.as_ref()
+    } else {
+        (source.chat.to_non_ad() == source.sender.to_non_ad())
+            .then_some(source.sender_alt.as_ref())
+            .flatten()
+    };
+    let alternate_chat = alternate
+        .filter(|alternate| {
+            (source.chat.is_lid() && alternate.is_pn())
+                || (source.chat.is_pn() && alternate.is_lid())
+        })
+        .map(|alternate| alternate.to_non_ad_string());
     let message = TextMessage {
         chat: source.chat.to_string(),
+        canonical_chat: source.chat.to_non_ad_string(),
+        alternate_chat,
         chat_user: source.chat.user.to_string(),
         sender_user: source.sender.user.to_string(),
         id: context.info.id.clone(),
@@ -904,6 +923,7 @@ mod tests {
             source: MessageSource {
                 chat: "12025550101:2@s.whatsapp.net".parse().unwrap(),
                 sender: "12025550101:3@s.whatsapp.net".parse().unwrap(),
+                recipient_alt: Some("987654321:6@lid".parse().unwrap()),
                 is_from_me: true,
                 ..Default::default()
             },
@@ -941,6 +961,8 @@ mod tests {
         let (empty, reply) = received.try_recv().unwrap();
         assert_eq!(empty.text, "");
         assert_eq!(empty.chat, "12025550101:2@s.whatsapp.net");
+        assert_eq!(empty.canonical_chat, "12025550101@s.whatsapp.net");
+        assert_eq!(empty.alternate_chat.as_deref(), Some("987654321@lid"));
         assert_eq!(empty.chat_user, "12025550101");
         assert_eq!(empty.sender_user, "12025550101");
         assert_eq!(empty.id, "inbound-fixture-id");
