@@ -76,7 +76,7 @@ fn posted_files_preserve_order_multiplicity_and_invalid_positions() {
     );
     assert_eq!(
         files(json!({"file_ids": vec![FILE; 5]})),
-        HostPostedFiles::Ids(vec![Some(FILE.into()); 5])
+        HostPostedFiles::TooMany
     );
 }
 
