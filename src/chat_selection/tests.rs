@@ -3,20 +3,65 @@ use axum::{Json, Router, body::Body, extract::Request, response::Response};
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 
+#[test]
+fn telegram_links_map_the_documented_numeric_ranges() {
+    let resolve = |channel| {
+        ChatReference::parse(
+            Provider::Telegram,
+            &format!("https://t.me/c/{channel}/123"),
+            None,
+        )
+    };
+    for (channel, expected) in [
+        ("1", "-1000000000001"),
+        ("1234567890", "-1001234567890"),
+        ("12345678901", "-1012345678901"),
+        ("997852516352", "-1997852516352"),
+        ("1002147483649", "-2002147483649"),
+        ("3000000000000", "-4000000000000"),
+    ] {
+        assert_eq!(resolve(channel).unwrap().exact_id(), Some(expected));
+        assert!(valid_chat_id(Provider::Telegram, expected));
+    }
+    for invalid in [
+        "0",
+        "-1",
+        "0123",
+        "997852516353",
+        "1002147483648",
+        "3000000000001",
+        "9223372036854775808",
+    ] {
+        assert_eq!(
+            resolve(invalid).err(),
+            Some(SelectionError::InvalidReference)
+        );
+    }
+    for invalid in [
+        "-9223372036854775808",
+        "-4000000000001",
+        "-2002147483648",
+        "-1000000000000",
+        "1099511627776",
+    ] {
+        assert!(!valid_chat_id(Provider::Telegram, invalid));
+    }
+}
+
 #[tokio::test]
 async fn local_references_and_ambiguous_invitations_never_contact_a_provider() {
     let exact = [
         (
             Provider::Telegram,
             "https://t.me/c/23456789/11/21?single",
-            "-10023456789",
+            "-1000023456789",
         ),
         (
             Provider::Telegram,
             "tg://privatepost?channel=23456789&post=123",
-            "-10023456789",
+            "-1000023456789",
         ),
-        (Provider::Telegram, "-10023456789", "-10023456789"),
+        (Provider::Telegram, "-1000023456789", "-1000023456789"),
         (Provider::Discord, "123456", "123456"),
         (Provider::Slack, "C01234567", "C01234567"),
         (
@@ -127,7 +172,7 @@ async fn authenticated_lookups_use_only_fixed_read_paths_and_require_one_matchin
                 ("POST", "/bot1:fixture/getChat", None) => {
                     let bytes = axum::body::to_bytes(body, 1024).await.unwrap();
                     assert_eq!(serde_json::from_slice::<Value>(&bytes).unwrap(), json!({"chat_id":"@public_chat"}));
-                    json!({"ok": true, "result":{"id":-1001234,"type":"supergroup","username":"PUBLIC_CHAT"}})
+                    json!({"ok": true, "result":{"id":-1000000001234_i64,"type":"supergroup","username":"PUBLIC_CHAT"}})
                 }
                 ("POST", "/api/auth.test", Some("Bearer fixture")) => {
                     json!({"ok":true,"team_id":"T1234","user_id":"U1234","url":"https://ops.slack.com/"})
@@ -172,7 +217,7 @@ async fn authenticated_lookups_use_only_fixed_read_paths_and_require_one_matchin
             "https://t.me/public_chat/12",
             None,
             "1:fixture",
-            Ok("-1001234"),
+            Ok("-1000000001234"),
         ),
         (
             Provider::Slack,

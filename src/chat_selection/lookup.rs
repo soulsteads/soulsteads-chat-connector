@@ -1,4 +1,7 @@
-use super::{Destination, SelectionError, SlackWorkspace, matrix_id, mattermost_id, numeric_id};
+use super::{
+    Destination, SelectionError, SlackWorkspace, matrix_id, mattermost_id, numeric_id,
+    telegram_channel_chat_id,
+};
 use reqwest::{Client, Method};
 use serde_json::{Value, json};
 use std::time::Duration;
@@ -138,7 +141,10 @@ impl Lookup<'_> {
         }
         room["id"]
             .as_i64()
-            .filter(|id| *id < 0)
+            .filter(|id| match room["type"].as_str() {
+                Some("group") => (-999_999_999_999..0).contains(id),
+                _ => telegram_channel_chat_id(*id),
+            })
             .map(|id| id.to_string())
             .ok_or(SelectionError::LookupFailed)
     }

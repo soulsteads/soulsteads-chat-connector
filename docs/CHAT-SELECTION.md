@@ -8,7 +8,7 @@ with the connector's saved credential.
 
 | Provider | Examples | Result |
 | --- | --- | --- |
-| Telegram | `https://t.me/c/23456789/123`, `https://t.me/example_chat/123` | The private message link encodes its room ID. A public username uses `getChat`. Private invites cannot be resolved by the Bot API without joining. |
+| Telegram | `https://t.me/c/23456789/123`, `https://t.me/example_chat/123` | The private message link maps to Bot API room ID `-1000023456789`. A public username uses `getChat`. Private invites cannot be resolved by the Bot API without joining. |
 | Slack | `https://app.slack.com/client/T1234/C1234`, `https://team.slack.com/archives/C1234/p123456` | The bot's workspace and exact channel are checked. Workspace and Slack Connect invitations do not select one channel. |
 | Discord | `https://discord.com/channels/1234/5678`, `https://discord.gg/example` | The bot checks the exact guild and message channel or thread. An invite resolves only when Discord returns one supported channel in the verified guild. |
 | Matrix | `https://matrix.to/#/!room:example.org`, `https://matrix.to/#/#alias:example.org`, `matrix:roomid/room:example.org` | Room IDs can be read directly. An alias uses the configured homeserver's room directory. Server hints in copied links do not add lookup destinations. |

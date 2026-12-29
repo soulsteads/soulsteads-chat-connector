@@ -12,6 +12,10 @@ mod lookup;
 mod tests;
 
 const MAX_REFERENCE_LEN: usize = 2_048;
+const TELEGRAM_CHANNEL_OFFSET: i64 = 1_000_000_000_000;
+const TELEGRAM_CHANNEL_MAX: i64 = 997_852_516_352;
+const TELEGRAM_MONOFORUM_MIN: i64 = 1_002_147_483_649;
+const TELEGRAM_MONOFORUM_MAX: i64 = 3_000_000_000_000;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
 #[non_exhaustive]
@@ -145,10 +149,22 @@ fn numeric_id(value: &str) -> bool {
         && value.parse::<u64>().is_ok()
 }
 
-fn signed_numeric_id(value: &str) -> bool {
-    value
-        .parse::<i64>()
-        .is_ok_and(|id| id != 0 && id.to_string() == value)
+fn telegram_chat_id(value: &str) -> bool {
+    value.parse::<i64>().is_ok_and(|id| {
+        id.to_string() == value
+            && (matches!(id, -999_999_999_999..=-1 | 1..=0xff_ffff_ffff)
+                || telegram_channel_chat_id(id))
+    })
+}
+
+fn telegram_channel_chat_id(id: i64) -> bool {
+    (-TELEGRAM_CHANNEL_OFFSET)
+        .checked_sub(id)
+        .is_some_and(valid_telegram_channel)
+}
+
+fn valid_telegram_channel(id: i64) -> bool {
+    matches!(id, 1..=TELEGRAM_CHANNEL_MAX | TELEGRAM_MONOFORUM_MIN..=TELEGRAM_MONOFORUM_MAX)
 }
 
 fn ascii_component(value: &str, max: usize) -> bool {
@@ -222,7 +238,7 @@ fn only_query(url: &Url, key: &str) -> Result<String, SelectionError> {
 }
 
 fn telegram(input: &str) -> Result<Destination, SelectionError> {
-    if signed_numeric_id(input) {
+    if telegram_chat_id(input) {
         return exact(input);
     }
     let username = |name: &str| {
@@ -273,11 +289,14 @@ fn telegram(input: &str) -> Result<Destination, SelectionError> {
 }
 
 fn telegram_private_chat(room: &str, post: &str) -> Result<Destination, SelectionError> {
-    let id = format!("-100{room}");
-    if !numeric_id(room) || !numeric_id(post) || !signed_numeric_id(&id) {
-        return Err(SelectionError::InvalidReference);
-    }
-    exact(id)
+    // https://core.telegram.org/api/bots/ids documents these MTProto identifier
+    // ranges and their mapping to the Bot API's negative channel IDs.
+    let channel = room
+        .parse::<i64>()
+        .ok()
+        .filter(|id| valid_telegram_channel(*id) && id.to_string() == room && numeric_id(post))
+        .ok_or(SelectionError::InvalidReference)?;
+    exact((-TELEGRAM_CHANNEL_OFFSET - channel).to_string())
 }
 
 fn slack_channel_id(id: &str) -> bool {
@@ -529,7 +548,7 @@ fn whatsapp(input: &str) -> Result<Destination, SelectionError> {
 /// device. Useful when validating a host's saved room allowlist.
 pub fn valid_chat_id(provider: Provider, value: &str) -> bool {
     match provider {
-        Provider::Telegram => signed_numeric_id(value),
+        Provider::Telegram => telegram_chat_id(value),
         Provider::Slack => slack_channel_id(value),
         Provider::Discord => numeric_id(value),
         Provider::Matrix => matrix_id(value, '!'),
