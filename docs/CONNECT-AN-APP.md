@@ -17,27 +17,13 @@ the feature to your provider when you're ready: `telegram`, `slack`,
 
 ```toml
 [dependencies]
-soulsteads-chat-connector = { git = "https://github.com/soulsteads/soulsteads-chat-connector", default-features = false, features = ["web"] }
+soulsteads-chat-connector = { version = "0.3.0", default-features = false, features = ["web"] }
 tokio = { version = "1", features = ["macros", "rt"] }
 ```
 
-The source repository is public. This example uses the Git dependency, not a
-crates.io release. For reproducible builds, add `rev` with a reviewed commit SHA.
-If your environment's Git configuration works but Cargo's Git fetch fails,
-`CARGO_NET_GIT_FETCH_WITH_CLI=true cargo build` can use the normal Git client.
-Never put Git or chat credentials in `Cargo.toml`.
-
-From a reviewed Connector source checkout, the root build entry point compiles
-the default provider-free Rust SDK with the locked dependency graph:
-
-```bash
-./build.sh
-./build.sh --install-dir ./packages
-```
-
-The build retains Cargo's cache. The optional install requires Python 3 and
-copies a versioned source `.crate` package for local use, not a CLI or a
-registry publication. Provider features remain opt-in for consuming apps.
+Cargo downloads [the SDK from crates.io](https://crates.io/crates/soulsteads-chat-connector/0.3.0).
+Keep chat credentials outside `Cargo.toml` and source control.
+The [release guide](RELEASES.md) also explains how to use a local source archive.
 
 ## 2. Try a complete reply flow
 

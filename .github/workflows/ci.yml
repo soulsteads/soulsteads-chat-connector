@@ -7,7 +7,7 @@ permissions:
 
 jobs:
   released-sdk:
-    name: Rehearse the released SDK on changes to first publication
+    name: Verify both published 0.3.0 SDKs
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
@@ -21,10 +21,11 @@ jobs:
           RUSTUP_TOOLCHAIN: '1.100.0'
           CARGO_BUILD_JOBS: '2'
           CARGO_PROFILE_DEV_DEBUG: '0'
-          EXPECTED_CRATE_SHA256: d390704115a086631bb6633fea6563fdd6f13c6eda09fc45adf8f0ca5513fd84
         run: |
           set -euo pipefail
+
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+          python3 -B scripts/publish-crate.py --verify 0.3.0
           bash scripts/qualify-release-source.sh
 
   rust:
@@ -62,6 +63,8 @@ jobs:
           printf 'Rust cache exact hit: %s\n' "${CACHE_HIT:-false}" | tee -a "$GITHUB_STEP_SUMMARY"
       - run: python3 -B tests/test_platform_components.py
       - run: python3 -B tests/registry_publish_policy.py
+      - run: python3 -B tests/publish_crate.py
+      - run: cargo test --locked --all-features --doc
       - run: cargo fmt --all -- --check
       - run: cargo clippy --locked --all-features --all-targets -- -D warnings
       - run: cargo test --locked --all-features --all-targets
@@ -91,7 +94,7 @@ jobs:
       - run: cargo package --locked --all-features
       - name: Verify the packaged crate in a separate Rust app
         run: bash scripts/check-consumer.sh target/package/soulsteads-chat-connector-*.crate
-      - name: Verify private Git dependency in a fresh Rust app
+      - name: Verify pinned Git dependency in a fresh Rust app
         if: github.repository_id == '1500199827' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
         env:
           CHAT_READ_TOKEN: ${{ github.token }}

@@ -73,9 +73,16 @@ Run the same command to upgrade a verified `v0.2.0` installation to `v0.3.0`.
 
 ## Use it in your app
 
-The default crate requires no platform SDK. Enable features individually.
-The [Rust quickstart](docs/RUST-QUICKSTART.md) covers a pinned Git dependency,
-the standalone source archive and the planned 0.3.0 registry release.
+Install [Chat Connector 0.3.0 from crates.io](https://crates.io/crates/soulsteads-chat-connector/0.3.0).
+The default build provides shared types and command parsing. Enable a feature for
+each provider your app uses. For example, add Telegram with Cargo.
+
+```sh
+cargo add soulsteads-chat-connector@0.3.0 --no-default-features --features telegram
+```
+
+[Run a local example](CRATE-README.md#parse-your-first-command) without a chat account or
+[browse the API](https://docs.rs/soulsteads-chat-connector).
 
 | For this integration | Enable |
 | --- | --- |

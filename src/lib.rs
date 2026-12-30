@@ -1,5 +1,4 @@
-//! Independent chat transports. The caller decides who is allowed to invoke its
-//! app, persists deduplication state, and handles credentials.
+#![doc = include_str!("../CRATE-README.md")]
 #![forbid(unsafe_code)]
 use std::future::Future;
 

@@ -48,8 +48,11 @@ The returned rows still contain the ordinary `BotUpdate` in provider order.
 Each row may also contain a `BotApprovalReaction` with the reaction's exact
 chat, message, actor, update ID, time and thumbs-up or thumbs-down decision.
 Missing, old, ambiguous, anonymous or unacknowledged reaction data is not a
-decision. The host still owns cursor advancement and must match a confirmed
-pending receipt, permission scope, expiry and one-use decision.
+decision. A typed reaction requires exactly the top-level `update_id` and
+`message_reaction` fields and well-formed reaction entries. An extra field
+at the update level or an invalid reaction entry suppresses only the reaction,
+not the ordinary update. The host still owns cursor advancement and must match
+a confirmed pending receipt, permission scope, expiry and one-use decision.
 
 This method does not post any message, change chat privileges or replace the
 existing callback handler. Telegram admin eligibility and client delivery are

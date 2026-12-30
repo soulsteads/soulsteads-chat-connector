@@ -1,7 +1,7 @@
 FROM docker.io/library/rust:1.100.0-trixie@sha256:223cc32ddca8f3ee90c436dbc94b6b5f052ea7f9653c5201e9612f08ad7d21b8 AS build
 ARG CARGO_BUILD_JOBS=3
 WORKDIR /src
-COPY Cargo.toml Cargo.lock ./
+COPY Cargo.toml Cargo.lock CRATE-README.md ./
 COPY src/ src/
 # Include declared example and integration test entry points for Cargo.
 COPY examples/ examples/

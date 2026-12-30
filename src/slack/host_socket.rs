@@ -10,9 +10,11 @@ use serde_json::{Value, json};
 use std::{sync::Arc, time::Duration};
 pub use thread::SlackThreadCommand;
 use tokio::time::{Instant, timeout, timeout_at};
+use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
 
 const FRAME_LIMIT: usize = 2 * 1024 * 1024;
 const ACK_BUDGET: Duration = Duration::from_secs(2);
+const RETIRE_BUDGET: Duration = Duration::from_secs(2);
 const PRE_HELLO_IDLE: Duration = Duration::from_secs(30);
 const SOCKET_IDLE: Duration = Duration::from_secs(90);
 
@@ -27,6 +29,38 @@ pub struct SlackHostSocket {
     usable: bool,
     idle_at: Instant,
     pong_at: Option<Instant>,
+}
+
+/// Why retirement was refused before writing a close frame. The original
+/// socket is returned unchanged; this is not a replacement authorization.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum SlackHostRetireRefusal {
+    Unusable,
+    Unverified,
+    OutstandingDelivery,
+    PendingPong,
+}
+
+/// Witness of a normal peer WebSocket close and disposal of this local
+/// transport only. It says nothing about host tasks, prior ACK delivery, or
+/// whether Slack will retry an unacknowledged event.
+#[derive(Debug)]
+pub struct SlackHostRetired {
+    _private: (),
+}
+
+/// A consuming transport-retirement outcome. An uncertain result never
+/// includes a receipt or a reusable socket.
+#[must_use = "only Retired witnesses local transport disposal after a normal peer close"]
+#[non_exhaustive]
+pub enum SlackHostRetirement {
+    Retired(SlackHostRetired),
+    Refused {
+        socket: Box<SlackHostSocket>,
+        reason: SlackHostRetireRefusal,
+    },
+    Unconfirmed,
 }
 
 #[non_exhaustive]
@@ -416,6 +450,58 @@ impl SlackHostSocket {
                 verified_app,
                 external_channel: body["is_ext_shared_channel"] == true,
             })));
+        }
+    }
+
+    /// Retire a verified, locally idle transport using one bounded close
+    /// handshake. A host must first stop admitting new deliveries and settle
+    /// its own already-acknowledged work, including pending interactions. This
+    /// API cannot inspect or attest that host state. It never surfaces,
+    /// acknowledges, dispatches, retries, or replays application messages while
+    /// closing; an unexpected application frame makes close unconfirmed. A
+    /// dropped unacknowledged delivery can still be retried by Slack.
+    ///
+    /// A precondition refusal returns the unchanged socket. Once close is
+    /// attempted, any timeout, transport failure, unexpected frame, abnormal
+    /// close, or cancellation produces no receipt and no reusable socket.
+    /// Only an explicit normal peer close is a successful local retirement;
+    /// the transport is disposed before the receipt is returned.
+    pub async fn retire(mut self) -> SlackHostRetirement {
+        let reason = if !self.usable {
+            Some(SlackHostRetireRefusal::Unusable)
+        } else if !self.greeted || self.identity.app_id().is_none() {
+            Some(SlackHostRetireRefusal::Unverified)
+        } else if Arc::strong_count(&self.connection) != 1 {
+            Some(SlackHostRetireRefusal::OutstandingDelivery)
+        } else if self.pong_at.is_some() {
+            Some(SlackHostRetireRefusal::PendingPong)
+        } else {
+            None
+        };
+        if let Some(reason) = reason {
+            return SlackHostRetirement::Refused {
+                socket: Box::new(self),
+                reason,
+            };
+        }
+        self.usable = false;
+        let closed = timeout(RETIRE_BUDGET, async {
+            if self.wire.send(Frame::Close(None)).await.is_err() {
+                return false;
+            }
+            match self.wire.next().await {
+                Some(Ok(Frame::Close(None))) => true,
+                Some(Ok(Frame::Close(Some(frame)))) => frame.code == CloseCode::Normal,
+                _ => false,
+            }
+        })
+        .await;
+        // The local transport cannot remain active behind an apparently
+        // successful receipt, or be reused after an uncertain close.
+        drop(self);
+        match closed {
+            Ok(true) => SlackHostRetirement::Retired(SlackHostRetired { _private: () }),
+            _ => SlackHostRetirement::Unconfirmed,
         }
     }
 

@@ -74,6 +74,7 @@ pub struct SlackIdentity {
     bot: String,
     workspace: String,
     app: Option<String>,
+    verified_bot_id: Option<String>,
     username: String,
 }
 
@@ -94,6 +95,20 @@ impl SlackIdentity {
     }
     pub fn username(&self) -> &str {
         &self.username
+    }
+
+    /// Compare independently verified installation identities without comparing
+    /// or exposing their credentials. Both must have been obtained with app
+    /// verification. Equality is not authorization to use either credential,
+    /// and does not verify an app-level token or establish a socket.
+    pub fn same_verified_installation(&self, other: &Self) -> bool {
+        self.account.base == other.account.base
+            && self.bot == other.bot
+            && self.workspace == other.workspace
+            && self.app.is_some()
+            && self.app == other.app
+            && self.verified_bot_id.is_some()
+            && self.verified_bot_id == other.verified_bot_id
     }
 
     pub(super) fn belongs_to(&self, api: &SlackWebApi<'_>) -> bool {
@@ -252,7 +267,7 @@ impl<'a> SlackWebApi<'a> {
         let workspace = field(&reply, "team_id").ok_or(SlackHostError::Protocol(
             "Slack auth.test missing bot user or workspace ID",
         ))?;
-        let app = if verify_app {
+        let (app, verified_bot_id) = if verify_app {
             let id = field(&reply, "bot_id")
                 .ok_or(SlackHostError::Protocol("Slack auth.test missing bot ID"))?;
             let response = self
@@ -264,13 +279,16 @@ impl<'a> SlackWebApi<'a> {
                     "Slack bot information did not match",
                 ));
             }
-            Some(
-                field(&response["bot"], "app_id")
-                    .ok_or(SlackHostError::Protocol("Slack bots.info missing app ID"))?
-                    .to_owned(),
+            (
+                Some(
+                    field(&response["bot"], "app_id")
+                        .ok_or(SlackHostError::Protocol("Slack bots.info missing app ID"))?
+                        .to_owned(),
+                ),
+                Some(id.to_owned()),
             )
         } else {
-            None
+            (None, None)
         };
         Ok(SlackIdentity {
             account: Arc::new(Account {
@@ -280,6 +298,7 @@ impl<'a> SlackWebApi<'a> {
             bot: bot.into(),
             workspace: workspace.into(),
             app,
+            verified_bot_id,
             username: field(&reply, "username").unwrap_or_default().into(),
         })
     }

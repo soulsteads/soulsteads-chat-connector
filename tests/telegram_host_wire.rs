@@ -250,6 +250,78 @@ async fn host_approval_reactions_share_the_existing_poll_and_preserve_provider_r
 }
 
 #[tokio::test]
+async fn host_poll_only_types_single_event_reaction_updates() {
+    let reaction = |id| host_reaction(id, json!([]), json!([{"type":"emoji","emoji":"👍"}]));
+    let mut edited = reaction(52);
+    edited["edited_message"] = json!({"message_id":41,"chat":{"id":-20,"type":"supergroup"}});
+    let mut unknown = reaction(51);
+    unknown["future_update"] = Value::Null;
+    let mut callback = reaction(53);
+    callback["callback_query"] = json!({"id":"fixture-click","data":"opaque"});
+    let rows = json!([reaction(50), edited, unknown, callback]);
+    let (base, peer) = fixture(move |method, _| {
+        assert_eq!(method, "getUpdates");
+        json!({"ok":true,"result":rows.clone()})
+    })
+    .await;
+    let batch = BotApi::new(&base, "fixture")
+        .poll_updates_with_approval_reactions(Some(50), 0, true, true)
+        .await
+        .unwrap();
+    peer.abort();
+
+    assert!(batch.acknowledged);
+    let updates = batch.updates.unwrap();
+    assert_eq!(
+        updates.iter().map(|row| row.update.id).collect::<Vec<_>>(),
+        [Some(50), Some(52), Some(51), Some(53)]
+    );
+    assert_eq!(updates[0].reaction.as_ref().unwrap().update_id(), 50);
+    for row in &updates[1..] {
+        assert!(row.reaction.is_none(), "mixed update {:?}", row.update.id);
+    }
+    let callback = updates[3].update.callback.as_ref().unwrap();
+    assert_eq!(callback.id.as_deref(), Some("fixture-click"));
+    assert_eq!(callback.data.as_deref(), Some("opaque"));
+}
+
+#[tokio::test]
+async fn host_poll_requires_well_formed_reaction_entries() {
+    let up = json!({"type":"emoji","emoji":"👍"});
+    let retained = |id, item: Value| host_reaction(id, json!([item]), json!([item, up]));
+    let rows = json!([
+        retained(60, json!({"type":"emoji","emoji":"❤"})),
+        retained(61, json!({"type":"custom_emoji","custom_emoji_id":"123"})),
+        retained(62, json!({"type":"paid"})),
+        retained(63, Value::Null),
+        retained(64, json!({"type":"custom_emoji"})),
+        host_reaction(
+            65,
+            json!([]),
+            json!([{"type":"emoji","emoji":"👍","custom_emoji_id":"123"}])
+        ),
+    ]);
+    let (base, peer) = fixture(move |method, _| {
+        assert_eq!(method, "getUpdates");
+        json!({"ok":true,"result":rows.clone()})
+    })
+    .await;
+    let batch = BotApi::new(&base, "fixture")
+        .poll_updates_with_approval_reactions(Some(60), 0, false, true)
+        .await
+        .unwrap();
+    peer.abort();
+
+    assert!(batch.acknowledged);
+    let updates = batch.updates.unwrap();
+    assert_eq!(updates.len(), 6);
+    for (row, id) in updates.iter().zip(60..66) {
+        assert_eq!(row.update.id, Some(id));
+        assert_eq!(row.reaction.is_some(), id < 63, "reaction shape for {id}");
+    }
+}
+
+#[tokio::test]
 async fn startup_identity_accepts_legacy_scalar_values_without_readiness_proof() {
     let (base, peer) = fixture(|method, body| {
         assert_eq!((method, body), ("getMe", json!({})));

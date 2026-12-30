@@ -15,5 +15,6 @@ if [[ $# != 0 ]]; then echo "Usage: $0 [--quick]" >&2; exit 2; fi
 
 python3 -B tests/test_platform_components.py
 python3 -B tests/registry_publish_policy.py
+python3 -B tests/publish_crate.py
 cargo test --locked --all-features --all-targets
 cargo check --locked --no-default-features

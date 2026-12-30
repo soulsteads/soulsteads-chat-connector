@@ -30,9 +30,9 @@ pub use slash::{SlackSlashCommand, slack_slash_manifest_fragment};
 #[cfg(feature = "slack-socket-mode")]
 pub use socket::{
     SlackHostAcknowledged, SlackHostChoice, SlackHostDelivery, SlackHostFrame, SlackHostMessage,
-    SlackHostSlash, SlackHostSocket, SlackSocketChoice, SlackSocketDecision, SlackSocketEvent,
-    SlackSocketMode, SlackSocketReaction, SlackThreadCommand, decode_host_message, slack_host_id,
-    slack_host_menu_block_id,
+    SlackHostRetireRefusal, SlackHostRetired, SlackHostRetirement, SlackHostSlash, SlackHostSocket,
+    SlackSocketChoice, SlackSocketDecision, SlackSocketEvent, SlackSocketMode, SlackSocketReaction,
+    SlackThreadCommand, decode_host_message, slack_host_id, slack_host_menu_block_id,
 };
 
 pub struct Slack {

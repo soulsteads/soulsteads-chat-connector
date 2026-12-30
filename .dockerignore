@@ -6,6 +6,7 @@
 !THIRD-PARTY-NOTICES.sha256
 !Cargo.toml
 !Cargo.lock
+!CRATE-README.md
 !src/**
 !examples/*.rs
 # Podman needs explicit parent paths for nested example entry points.

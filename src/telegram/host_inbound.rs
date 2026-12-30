@@ -408,8 +408,8 @@ impl BotApi<'_> {
     /// expiry and one-use decisions. The legacy projection is preserved even
     /// when the response was unacknowledged; reaction facts are not exposed
     /// unless the response had unambiguous success and the update ID was unique and
-    /// within the requested offset. Anonymous reaction counts and conflicting
-    /// message/callback shapes never become reactions.
+    /// within the requested offset. Only rows containing `update_id` and
+    /// `message_reaction` with no other top-level fields can yield a reaction.
     pub async fn poll_updates_with_approval_reactions(
         &self,
         offset: Option<i64>,
@@ -452,12 +452,13 @@ impl BotApi<'_> {
                                 && *id >= 0
                                 && offset.is_none_or(|offset| *id >= offset)
                                 && !duplicated.contains(id)
-                                && update.message.is_none()
-                                && update.callback.is_none()
-                                && row.get("message").is_none()
-                                && row.get("message_reaction_count").is_none()
                         })
-                        .and_then(|id| parse_host_reaction(id, &row["message_reaction"]));
+                        .and_then(|id| {
+                            // `id` already establishes `update_id`. Reject
+                            // any extra field, even for an unknown event type.
+                            let fields = row.as_object().filter(|fields| fields.len() == 2)?;
+                            parse_host_reaction(id, fields.get("message_reaction")?)
+                        });
                     BotUpdateWithReaction { update, reaction }
                 })
                 .collect()
