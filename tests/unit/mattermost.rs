@@ -305,12 +305,8 @@ fn processes_only_user_text_and_maps_top_level_to_its_own_thread() {
     let top = posted(&envelope(post("")), origin, BOT).unwrap();
     assert_eq!(top.thread_id(), None);
     assert_eq!(top.context(), crate::ChatContext::Main);
-    let root = match top.destination.as_ref() {
-        Destination::Mattermost { root, .. } => root,
-        #[cfg(any(feature = "discord", feature = "slack", feature = "telegram"))]
-        _ => unreachable!(),
-    };
-    assert_eq!(root, POST);
+    assert!(matches!(top.destination.as_ref(),
+        Destination::Mattermost { root, .. } if root == POST));
     for (path, value) in [
         ("/user_id", json!(BOT)),
         ("/root_id", json!("bad-root")),

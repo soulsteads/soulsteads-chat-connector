@@ -102,6 +102,10 @@ impl Chat for Fake {
 }
 
 fn incoming() -> Message {
+    incoming_for("10")
+}
+
+fn incoming_for(bot: &str) -> Message {
     Message {
         provider: Provider::Telegram,
         event_id: "12".into(),
@@ -110,7 +114,7 @@ fn incoming() -> Message {
         thread_id: Some("8".into()),
         text: "go".into(),
         destination: Box::new(Destination::Telegram {
-            bot: "10".into(),
+            bot: bot.into(),
             chat: -100,
             message: 12,
             topic: Some(8),
@@ -293,11 +297,7 @@ async fn uncertain_posts_and_failed_edits_never_create_another_notice() {
 #[test]
 fn posted_reply_is_bound_to_private_installation_even_if_visible_ids_match() {
     let original = incoming();
-    let mut other = incoming();
-    let Destination::Telegram { bot, .. } = other.destination.as_mut() else {
-        panic!("expected Telegram");
-    };
-    *bot = "20".into();
+    let other = incoming_for("20");
     let posted = PostedReply::new(
         &original,
         Receipt {

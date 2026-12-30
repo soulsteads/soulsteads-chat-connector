@@ -1,4 +1,5 @@
 //! Bounded local Slack transport retirement. These fixtures never contact Slack.
+#![cfg(feature = "slack-socket-mode")]
 use axum::{
     Json, Router,
     http::HeaderMap,
