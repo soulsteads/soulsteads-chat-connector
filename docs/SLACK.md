@@ -250,8 +250,12 @@ connector does not inspect that state.
 
 An event intentionally dropped without ACK may be retried by Slack. Retirement
 never ACKs, dispatches, or replays messages, and does not start another socket.
-A host must independently verify replacement identity and decide whether
-its own work is settled before reconnecting. This is a transport primitive,
+A host can compare identities obtained with `identify(true)` using
+`same_verified_installation`. It compares verified origin, workspace, bot
+user, bot and app identities without exposing credentials or private bot
+IDs. Matching identities do not verify the app-level token, authorize any
+action or establish a socket. The host still decides whether its own work
+is settled before reconnecting. This is a transport primitive,
 not a connector reload or credential-rotation workflow.
 
 ### Target a specific thread from Socket Mode
