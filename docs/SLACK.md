@@ -237,6 +237,23 @@ seconds. Process the returned command only after `next` returns it. A socket
 write is not confirmation of client delivery. Do not retry an uncertain ACK
 or post a public replacement. This API does not expose delayed-response URLs.
 
+### Retire a verified host socket
+
+Host-owned integrations using `SlackHostSocket` can request a bounded,
+consuming WebSocket retirement with `retire()`. First stop admitting new
+work and settle the host's own acknowledged tasks and pending actions. The
+connector does not inspect that state.
+
+- `Retired` means a normal peer close was observed and the local transport was disposed. It is not proof that Slack delivered any message or that host work settled.
+- `Refused` returns the same socket without attempting close when transport preconditions are not met, such as an unverified socket or an outstanding owned delivery.
+- `Unconfirmed` means close failed, timed out, or returned an unexpected frame. No retirement receipt or reusable socket is returned. Cancellation also yields no receipt.
+
+An event intentionally dropped without ACK may be retried by Slack. Retirement
+never ACKs, dispatches, or replays messages, and does not start another socket.
+A host must independently verify replacement identity and decide whether
+its own work is settled before reconnecting. This is a transport primitive,
+not a connector reload or credential-rotation workflow.
+
 ### Target a specific thread from Socket Mode
 
 Applications that manage their own queue with `SlackHostSocket` can read
