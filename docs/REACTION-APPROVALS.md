@@ -36,3 +36,22 @@ available for callers that handle the streams independently.
 
 Admission never authorizes or executes a tool on its own. Invalidate pending
 records after host restart if they are not persisted.
+
+## For a host that already owns the Bot API poller
+
+If your product uses `BotApi::poll_updates` and its own message, callback and
+approval handling, use `BotApi::poll_updates_with_approval_reactions` instead.
+Pass the existing offset, wait time and callback flag; the final flag opts
+into individual approval reactions. Do not start a second poller.
+
+The returned rows still contain the ordinary `BotUpdate` in provider order.
+Each row may also contain a `BotApprovalReaction` with the reaction's exact
+chat, message, actor, update ID, time and thumbs-up or thumbs-down decision.
+Missing, old, ambiguous, anonymous or unacknowledged reaction data is not a
+decision. The host still owns cursor advancement and must match a confirmed
+pending receipt, permission scope, expiry and one-use decision.
+
+This method does not post any message, change chat privileges or replace the
+existing callback handler. Telegram admin eligibility and client delivery are
+still required; retain the original authenticated buttons or typed approval
+flow when reactions are unavailable.

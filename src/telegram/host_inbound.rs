@@ -1,5 +1,8 @@
 //! Bot API updates for hosts that own offset advancement and event admission.
-use super::{BotApi, BotApiError, BotApiReply, MentionMetadata};
+use super::{
+    BotApi, BotApiError, BotApiReply, BotApprovalReaction, MentionMetadata,
+    reactions::parse_host_reaction,
+};
 use serde_json::{Number, Value, json};
 use std::fmt;
 
@@ -347,6 +350,21 @@ pub struct BotUpdateBatch {
     pub updates: Option<Vec<BotUpdate>>,
 }
 
+/// A host poll row retains the ordinary update (including its original ID)
+/// even if the provider reaction was ineligible or malformed.
+#[derive(Debug)]
+pub struct BotUpdateWithReaction {
+    pub update: BotUpdate,
+    pub reaction: Option<BotApprovalReaction>,
+}
+
+#[derive(Debug)]
+pub struct BotUpdateBatchWithReactions {
+    pub acknowledged: bool,
+    /// Same provider order and non-array distinction as `BotUpdateBatch`.
+    pub updates: Option<Vec<BotUpdateWithReaction>>,
+}
+
 impl BotApi<'_> {
     /// Ordinary startup identity. This is deliberately not readiness proof.
     pub async fn identity(&self) -> Result<BotIdentity, BotApiError> {
@@ -378,6 +396,75 @@ impl BotApi<'_> {
             updates: result
                 .as_array()
                 .map(|updates| updates.iter().map(BotUpdate::decode).collect()),
+        })
+    }
+
+    /// Opt into individual approval reactions in the *same* host-owned poll
+    /// as messages and callbacks. Never run this alongside another poller for
+    /// the bot. Telegram requires chat administrator access and explicit
+    /// subscription to deliver these updates; this method changes no roles.
+    ///
+    /// The host still owns offset advancement, admission, receipt binding,
+    /// expiry and one-use decisions. The legacy projection is preserved even
+    /// when the response was unacknowledged; reaction facts are not exposed
+    /// unless the response had unambiguous success and the update ID was unique and
+    /// within the requested offset. Anonymous reaction counts and conflicting
+    /// message/callback shapes never become reactions.
+    pub async fn poll_updates_with_approval_reactions(
+        &self,
+        offset: Option<i64>,
+        wait_seconds: u8,
+        allow_callbacks: bool,
+        allow_approval_reactions: bool,
+    ) -> Result<BotUpdateBatchWithReactions, BotApiError> {
+        let (
+            BotApiReply {
+                result,
+                acknowledged,
+            },
+            reaction_acknowledged,
+        ) = self
+            .poll_host_raw(
+                offset,
+                wait_seconds,
+                allow_callbacks,
+                allow_approval_reactions,
+            )
+            .await?;
+        let updates = result.as_array().map(|rows| {
+            let mut seen = std::collections::HashSet::new();
+            let mut duplicated = std::collections::HashSet::new();
+            if reaction_acknowledged && allow_approval_reactions {
+                for id in rows.iter().filter_map(|row| row["update_id"].as_i64()) {
+                    if !seen.insert(id) {
+                        duplicated.insert(id);
+                    }
+                }
+            }
+            rows.iter()
+                .map(|row| {
+                    let update = BotUpdate::decode(row);
+                    let reaction = update
+                        .id
+                        .filter(|id| {
+                            reaction_acknowledged
+                                && allow_approval_reactions
+                                && *id >= 0
+                                && offset.is_none_or(|offset| *id >= offset)
+                                && !duplicated.contains(id)
+                                && update.message.is_none()
+                                && update.callback.is_none()
+                                && row.get("message").is_none()
+                                && row.get("message_reaction_count").is_none()
+                        })
+                        .and_then(|id| parse_host_reaction(id, &row["message_reaction"]));
+                    BotUpdateWithReaction { update, reaction }
+                })
+                .collect()
+        });
+        Ok(BotUpdateBatchWithReactions {
+            acknowledged,
+            updates,
         })
     }
 

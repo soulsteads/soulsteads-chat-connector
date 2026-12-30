@@ -33,7 +33,7 @@ pub use host_activity::{BotActivity, BotToolLine, BotToolPage};
 pub use host_inbound::{
     BotCallback, BotIdentity, BotInboundAttachment, BotInboundMessage, BotLegacyMessage,
     BotMessageContext, BotMessageText, BotReplyContext, BotScalar, BotSender, BotUpdate,
-    BotUpdateBatch,
+    BotUpdateBatch, BotUpdateBatchWithReactions, BotUpdateWithReaction,
 };
 pub use host_menu::{
     BotInlineButton, BotMenu, BotMenuChat, BotMenuChoice, BotMenuMessage, BotMenuPreview,
@@ -42,7 +42,7 @@ pub use host_menu::{
 pub use host_text::{BotText, BotTextEntity, BotTextFallback, BotTextFormat};
 pub(crate) use media::TelegramAttachment;
 pub use reactions::{
-    TelegramApprovalBatch, TelegramApprovalDecision, TelegramApprovalEvent,
+    BotApprovalReaction, TelegramApprovalBatch, TelegramApprovalDecision, TelegramApprovalEvent,
     TelegramApprovalReaction, TelegramPendingReactionApproval,
 };
 pub use reply_text::{BotReplyChunk, prepare_host_reply};
@@ -161,16 +161,7 @@ impl<'a> BotApi<'a> {
         body: Value,
     ) -> Result<BotApiReply, BotApiError> {
         let reply = self.http.json(method, endpoint, body).await?;
-        if !(200..300).contains(&reply.status) || reply.body["ok"] == false {
-            return Err(BotApiError::Rejected {
-                status: reply.status,
-                rejection: classify_rejection(method, endpoint, reply.status, &reply.body),
-            });
-        }
-        Ok(BotApiReply {
-            acknowledged: reply.body["ok"] == true,
-            result: reply.body["result"].clone(),
-        })
+        bot_api_reply(method, endpoint, reply)
     }
 
     pub async fn call(
@@ -233,17 +224,43 @@ impl<'a> BotApi<'a> {
         wait_seconds: u8,
         allow_callbacks: bool,
     ) -> Result<BotApiReply, BotApiError> {
-        let updates = if allow_callbacks {
-            ["message", "callback_query"].as_slice()
-        } else {
-            ["message"].as_slice()
-        };
-        self.request(
-            "POST",
-            "getUpdates",
-            updates_query(offset, wait_seconds, updates),
-        )
-        .await
+        self.poll_host_raw(offset, wait_seconds, allow_callbacks, false)
+            .await
+            .map(|(reply, _)| reply)
+    }
+
+    async fn poll_host_raw(
+        &self,
+        offset: Option<i64>,
+        wait_seconds: u8,
+        allow_callbacks: bool,
+        allow_approval_reactions: bool,
+    ) -> Result<(BotApiReply, bool), BotApiError> {
+        let mut updates = vec!["message"];
+        if allow_callbacks {
+            updates.push("callback_query");
+        }
+        if allow_approval_reactions {
+            updates.push("message_reaction");
+        }
+        let wire = self
+            .http
+            .json(
+                "POST",
+                "getUpdates",
+                updates_query(offset, wait_seconds, &updates),
+            )
+            .await?;
+        // Keep the historical acknowledgement projection for ordinary rows.
+        // A contradictory success/error envelope cannot supply reaction facts.
+        let reaction_acknowledged = wire.status == 200
+            && wire.body["ok"] == true
+            && wire.body.get("error_code").is_none()
+            && wire.body.get("parameters").is_none();
+        Ok((
+            bot_api_reply("POST", "getUpdates", wire)?,
+            reaction_acknowledged,
+        ))
     }
 
     /// One non-retry HTTP session for best-effort typing refreshes.
@@ -442,6 +459,23 @@ impl BotCommandMenu<'_> {
         }
         Ok(envelope["result"].clone())
     }
+}
+
+fn bot_api_reply(
+    method: &str,
+    endpoint: &str,
+    reply: crate::bot_http::JsonResponse,
+) -> Result<BotApiReply, BotApiError> {
+    if !(200..300).contains(&reply.status) || reply.body["ok"] == false {
+        return Err(BotApiError::Rejected {
+            status: reply.status,
+            rejection: classify_rejection(method, endpoint, reply.status, &reply.body),
+        });
+    }
+    Ok(BotApiReply {
+        acknowledged: reply.body["ok"] == true,
+        result: reply.body["result"].clone(),
+    })
 }
 
 fn updates_query(offset: Option<i64>, wait_seconds: u8, allowed_updates: &[&str]) -> Value {
