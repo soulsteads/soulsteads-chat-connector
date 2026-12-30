@@ -8,8 +8,26 @@ repository = "https://github.com/soulsteads/soulsteads-chat-connector"
 description = "Chat SDK for Telegram, Slack, Discord, Matrix, Mattermost and WhatsApp with scoped replies, menus and room discovery"
 keywords = ["chat", "bot", "messaging", "webhook", "sdk"]
 categories = ["api-bindings", "asynchronous"]
-readme = "README.md"
-exclude = ["platform/", ".gitmodules", ".github/", "AGENTS.md"]
+readme = "CRATE-README.md"
+documentation = "https://docs.rs/soulsteads-chat-connector"
+include = [
+    "/src/**/*.rs",
+    "/tests/**/*.rs",
+    "/examples/discord.rs",
+    "/examples/matrix.rs",
+    "/examples/mattermost.rs",
+    "/examples/slack.rs",
+    "/examples/slack_inbox/*.rs",
+    "/examples/telegram.rs",
+    "/examples/telegram_deferred.rs",
+    "/examples/whatsapp.rs",
+    "/CRATE-README.md",
+    "/LICENSE",
+    "/NOTICE",
+    "/THIRD-PARTY-NOTICES",
+    "/THIRD-PARTY-NOTICES.sha256",
+    "/Cargo.lock",
+]
 
 [package.metadata.docs.rs]
 all-features = true
