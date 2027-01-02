@@ -1,18 +1,12 @@
 # Soulsteads Chat Connector
 
-Use one Rust interface to receive messages and reply in Telegram, Slack,
-Discord, Mattermost, Matrix, WhatsApp, or your own web chat. The connector
-keeps track of where each message arrived so replies go back to the right
-conversation.
+Use one Rust interface for Teams, Google Chat, WeChat, Telegram, Slack,
+Discord, Mattermost, Matrix, WhatsApp and your own web chat. The connector
+tracks where each message arrived so replies stay in the right conversation.
 
-Your app manages credentials, decides who may send commands, and tracks
-which messages it has already handled. The default build contains the shared
-types and command parser. Enable a feature for each network you use.
-
-This source checkout also provides `google-chat` for HTTP Chat apps,
-`wechat` for WeChat Official Accounts and `wechat-personal` for QR-paired
-ClawBot conversations. Use a path dependency for these
-features until a release includes them.
+Your app verifies incoming requests, manages credentials, authorizes commands
+and handles duplicate deliveries. The default build provides the shared types
+and command parser. Enable a feature for each network you use.
 
 ## Parse your first command
 
@@ -20,7 +14,7 @@ Add this dependency to your `Cargo.toml`.
 
 ```toml
 [dependencies]
-soulsteads-chat-connector = { version = "0.3.0", default-features = false }
+soulsteads-chat-connector = { version = "0.4.0", default-features = false }
 ```
 
 Paste this into `src/main.rs` and run `cargo run`. The example matches a command
@@ -55,21 +49,23 @@ To add Telegram, replace the dependency above with the following entry.
 
 ```toml
 [dependencies]
-soulsteads-chat-connector = { version = "0.3.0", default-features = false, features = ["telegram"] }
+soulsteads-chat-connector = { version = "0.4.0", default-features = false, features = ["telegram"] }
 ```
 
 | App | Cargo feature | Setup guide |
 | --- | --- | --- |
-| Telegram | `telegram` | [Telegram](https://github.com/soulsteads/soulsteads-chat-connector/blob/v0.3.0/docs/TELEGRAM.md) |
-| Slack | `slack` | [Slack](https://github.com/soulsteads/soulsteads-chat-connector/blob/v0.3.0/docs/SLACK.md) |
-| Discord | `discord` | [Discord](https://github.com/soulsteads/soulsteads-chat-connector/blob/v0.3.0/docs/DISCORD.md) |
-| Mattermost | `mattermost` | [Mattermost](https://github.com/soulsteads/soulsteads-chat-connector/blob/v0.3.0/docs/MATTERMOST.md) |
-| Matrix | `matrix` | [Matrix](https://github.com/soulsteads/soulsteads-chat-connector/blob/v0.3.0/docs/MATRIX.md) |
-| WhatsApp Business | `whatsapp` | [WhatsApp](https://github.com/soulsteads/soulsteads-chat-connector/blob/v0.3.0/docs/WHATSAPP.md) |
+| Telegram | `telegram` | [Telegram](https://github.com/soulsteads/soulsteads-chat-connector/blob/v0.4.0/docs/TELEGRAM.md) |
+| Slack | `slack` | [Slack](https://github.com/soulsteads/soulsteads-chat-connector/blob/v0.4.0/docs/SLACK.md) |
+| Discord | `discord` | [Discord](https://github.com/soulsteads/soulsteads-chat-connector/blob/v0.4.0/docs/DISCORD.md) |
+| Mattermost | `mattermost` | [Mattermost](https://github.com/soulsteads/soulsteads-chat-connector/blob/v0.4.0/docs/MATTERMOST.md) |
+| Matrix | `matrix` | [Matrix](https://github.com/soulsteads/soulsteads-chat-connector/blob/v0.4.0/docs/MATRIX.md) |
+| WhatsApp Business | `whatsapp` | [WhatsApp](https://github.com/soulsteads/soulsteads-chat-connector/blob/v0.4.0/docs/WHATSAPP.md) |
+| Microsoft Teams | `teams` | [Microsoft Teams](https://github.com/soulsteads/soulsteads-chat-connector/blob/v0.4.0/docs/TEAMS.md) |
+| Google Chat | `google-chat` | [Google Chat](https://github.com/soulsteads/soulsteads-chat-connector/blob/v0.4.0/docs/GOOGLE-CHAT.md) |
+| WeChat Official Accounts | `wechat` | [WeChat Official Accounts](https://github.com/soulsteads/soulsteads-chat-connector/blob/v0.4.0/docs/WECHAT.md) |
+| Personal WeChat | `wechat-personal` | [Personal WeChat](https://github.com/soulsteads/soulsteads-chat-connector/blob/v0.4.0/docs/WECHAT-PERSONAL.md) |
 
-Microsoft Teams is currently main/source only; the `teams` feature is not available in crates.io 0.3.0. See the [Teams host guide](https://github.com/soulsteads/soulsteads-chat-connector/blob/main/docs/TEAMS.md) for source-only integration.
-
-The [Telegram example](https://github.com/soulsteads/soulsteads-chat-connector/blob/v0.3.0/examples/telegram.rs) shows how to poll for messages and reply to a private `ping` from a single allowed user.
+The [Telegram example](https://github.com/soulsteads/soulsteads-chat-connector/blob/v0.4.0/examples/telegram.rs) shows how to poll for messages and reply to a private `ping` from a single allowed user.
 
 Provider features expose the shared `Message`, `Chat`, and reply interfaces.
 Supported receiving methods, threads, attachments, and formatting vary by
@@ -94,10 +90,10 @@ and delivery settings you need with a private conversation first.
 
 ## Learn more
 
-- [Connect an app, including an in-process reply example](https://github.com/soulsteads/soulsteads-chat-connector/blob/v0.3.0/docs/CONNECT-AN-APP.md)
-- [All developer guides](https://github.com/soulsteads/soulsteads-chat-connector/blob/v0.3.0/docs/README.md)
-- [Matrix SDK modes and encryption](https://github.com/soulsteads/soulsteads-chat-connector/blob/v0.3.0/docs/MATRIX-NATIVE.md)
-- [WhatsApp linked-device setup](https://github.com/soulsteads/soulsteads-chat-connector/blob/v0.3.0/docs/WHATSAPP-LINKED-DEVICE.md)
-- [API reference for 0.3.0](https://docs.rs/soulsteads-chat-connector/0.3.0/soulsteads_chat_connector/)
+- [Connect an app, including an in-process reply example](https://github.com/soulsteads/soulsteads-chat-connector/blob/v0.4.0/docs/CONNECT-AN-APP.md)
+- [All developer guides](https://github.com/soulsteads/soulsteads-chat-connector/blob/v0.4.0/docs/README.md)
+- [Matrix SDK modes and encryption](https://github.com/soulsteads/soulsteads-chat-connector/blob/v0.4.0/docs/MATRIX-NATIVE.md)
+- [WhatsApp linked-device setup](https://github.com/soulsteads/soulsteads-chat-connector/blob/v0.4.0/docs/WHATSAPP-LINKED-DEVICE.md)
+- [API reference for 0.4.0](https://docs.rs/soulsteads-chat-connector/0.4.0/soulsteads_chat_connector/)
 
 Licensed under Apache-2.0.

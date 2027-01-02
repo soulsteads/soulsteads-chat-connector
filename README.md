@@ -57,13 +57,13 @@ Explore typing, tool updates and formatted replies with the local web-provider t
 curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads-chat-connector/main/install.sh | bash
 ```
 
-Run the same command to upgrade a verified `v0.2.0` installation to `v0.3.0`.
+Run the same command to upgrade to the version pinned by the suite installer.
 
 ## Provider setup
 
 | Chat app | Receive | Reply | Setup |
 | --- | --- | --- | --- |
-| Microsoft Teams (main/source only; not in crates.io 0.3.0) | Authenticated Agents SDK activities | Original conversation and activity | [Teams host guide](docs/TEAMS.md) |
+| Microsoft Teams | Authenticated Agents SDK activities | Original conversation and activity | [Teams host guide](docs/TEAMS.md) |
 | Telegram | Bot API polling | Original message and forum topic | [Telegram](docs/TELEGRAM.md) |
 | Slack | Signed Events API webhook or Socket Mode | Original thread, or a new thread on the original message | [Slack](docs/SLACK.md) |
 | Google Chat | Verified app interactions and Workspace events | Quoted message, same thread or private command reply | [Google Chat](docs/GOOGLE-CHAT.md) |
@@ -77,12 +77,12 @@ Run the same command to upgrade a verified `v0.2.0` installation to `v0.3.0`.
 
 ## Use it in your app
 
-Install [Chat Connector 0.3.0 from crates.io](https://crates.io/crates/soulsteads-chat-connector/0.3.0).
+Install [Chat Connector from crates.io](https://crates.io/crates/soulsteads-chat-connector).
 The default build provides shared types and command parsing. Enable a feature for
 each provider your app uses. For example, add Telegram with Cargo.
 
 ```sh
-cargo add soulsteads-chat-connector@0.3.0 --no-default-features --features telegram
+cargo add soulsteads-chat-connector --no-default-features --features telegram
 ```
 
 [Run a local example](CRATE-README.md#parse-your-first-command) without a chat account or
@@ -91,14 +91,15 @@ cargo add soulsteads-chat-connector@0.3.0 --no-default-features --features teleg
 | For this integration | Enable |
 | --- | --- |
 | Bot polling, webhooks, Gateway and chat replies | `telegram`, `slack`, `discord`, `mattermost`, `matrix` or `whatsapp` |
-| Google Chat, WeChat Official Accounts and personal WeChat in this source checkout | `google-chat`, `wechat` and `wechat-personal`, independently selectable |
+| Google Chat, WeChat Official Accounts and personal WeChat | `google-chat`, `wechat` and `wechat-personal`, independently selectable |
+| Microsoft Teams with a host-provided transport | `teams` |
 | Slack Socket Mode | `slack-socket-mode` |
 | Matrix SDK gateway, with optional end-to-end encryption | `matrix-native-gateway` and optionally `matrix-native-encryption` |
 | WhatsApp through an existing linked device on Unix | `whatsapp-linked-device` |
 | [Resolve chat links or list accessible channels](docs/CHAT-SELECTION.md) | `chat-selection` |
 | In-process chat and formatted replies | `web` |
 
-Microsoft Teams is available in the repository source after 0.3.0, not in the published crate. See the [Teams host guide](docs/TEAMS.md) for source-only integration.
+Teams, Google Chat and both WeChat adapters require 0.4 or later. Until the version you need is available on crates.io, use a path dependency on this checkout.
 
 The [SDK release guide](docs/RELEASES.md) covers native packages and
 independent checks of the source archive.

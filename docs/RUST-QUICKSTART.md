@@ -33,13 +33,16 @@ destination is attached to the message, so a reply cannot be redirected using
 a room name or URL typed in chat. Your app owns sender and room admission,
 deduplication, queueing, and what the agent does with a message.
 
-Add [Chat Connector from crates.io](https://crates.io/crates/soulsteads-chat-connector/0.3.0)
+Add [Chat Connector from crates.io](https://crates.io/crates/soulsteads-chat-connector)
 to your app's `Cargo.toml`. Select only the providers you use. The connector
 includes their clients, message formats and reply handling.
 
+If 0.4.0 is not yet on crates.io, use `0.3.0` for this example or
+[use your local checkout](RELEASES.md#use-the-registry-sdk).
+
 ```toml
 [dependencies]
-soulsteads-chat-connector = { version = "0.3.0", default-features = false, features = ["telegram"] }
+soulsteads-chat-connector = { version = "0.4.0", default-features = false, features = ["telegram"] }
 ```
 
 To try the parser before setting up a provider, run the

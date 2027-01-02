@@ -15,19 +15,23 @@ This example uses the `web` feature for a local, in-process round trip. Change
 the feature to your provider when you're ready: `telegram`, `slack`,
 `discord`, `mattermost`, `matrix`, or `whatsapp`. You can enable more than one.
 
+If 0.4.0 is not yet on crates.io, use `0.3.0` for this example or
+[use your local checkout](RELEASES.md#use-the-registry-sdk).
+
 ```toml
 [dependencies]
-soulsteads-chat-connector = { version = "0.3.0", default-features = false, features = ["web"] }
+soulsteads-chat-connector = { version = "0.4.0", default-features = false, features = ["web"] }
 tokio = { version = "1", features = ["macros", "rt"] }
 ```
 
-Cargo downloads [the SDK from crates.io](https://crates.io/crates/soulsteads-chat-connector/0.3.0).
+Cargo downloads [the SDK from crates.io](https://crates.io/crates/soulsteads-chat-connector).
 Keep chat credentials outside `Cargo.toml` and source control.
 The [release guide](RELEASES.md) also explains how to use a local source archive.
 
 For [Google Chat](GOOGLE-CHAT.md), [WeChat Official Accounts](WECHAT.md)
 and [personal WeChat](WECHAT-PERSONAL.md),
-use the source checkout and follow the host verification steps in the provider guide.
+follow the host verification steps in the provider guide. These adapters and
+[Microsoft Teams](TEAMS.md) require version 0.4 or later.
 
 ## 2. Try a complete reply flow
 

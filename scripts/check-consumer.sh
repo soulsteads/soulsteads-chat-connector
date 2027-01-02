@@ -16,7 +16,7 @@ consumer="$scratch/consumer"
 # Avoid rebuilding all transitive dependencies in a throwaway target directory.
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/target}"
 
-# A downstream app's only chat dependency is this crate, even with seven adapters.
+# A downstream app's only chat dependency is this crate, even with all eleven adapters.
 boundary="$scratch/boundary"
 mkdir -p "$boundary/src"
 cat > "$boundary/Cargo.toml" <<'TOML'
@@ -27,7 +27,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
-soulsteads-chat-connector = { path = "../crate", default-features = false, features = ["telegram", "slack", "discord", "mattermost", "matrix", "whatsapp", "web"] }
+soulsteads-chat-connector = { path = "../crate", default-features = false, features = ["telegram", "slack", "discord", "mattermost", "matrix", "whatsapp", "web", "teams", "google-chat", "wechat", "wechat-personal"] }
 TOML
 cat > "$boundary/src/lib.rs" <<'RS'
 use soulsteads_chat_connector::{Chat, Error, Message, Receipt, Turn, AgentEvent, ToolDisplay};
@@ -43,6 +43,14 @@ pub fn require_all_adapters_to_implement_the_shared_api() {
     check::<soulsteads_chat_connector::matrix::Matrix>();
     check::<soulsteads_chat_connector::whatsapp::WhatsApp>();
     check::<soulsteads_chat_connector::web::WebChat>();
+    check::<soulsteads_chat_connector::google_chat::GoogleChat>();
+    check::<soulsteads_chat_connector::wechat::WeChat>();
+    check::<soulsteads_chat_connector::wechat_personal::PersonalWeChat>();
+}
+
+pub fn check_teams_transport<T: soulsteads_chat_connector::teams::TeamsTransport>() {
+    fn check<C: Chat>() {}
+    check::<soulsteads_chat_connector::teams::Teams<T>>();
 }
 
 pub async fn relay(chat: Arc<dyn Chat>, original: &Message, reply: &str) -> Result<Receipt, Error> {
@@ -62,7 +70,7 @@ if ! awk 'NR == 2 && $1 == "soulsteads-chat-connector" { found = 1 } END { exit 
     printf 'Unexpected direct consumer dependencies:\n%s\n' "$dependency_tree" >&2
     exit 1
 fi
-printf 'All seven adapters implement Chat; only soulsteads-chat-connector is a direct dependency.\n'
+printf 'All eleven adapters implement Chat with a single direct SDK dependency.\n'
 
 
 # Compile the separately selected native Matrix session facade without
@@ -172,7 +180,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
-soulsteads-chat-connector = { path = "../crate", default-features = false, features = ["telegram", "slack", "discord", "mattermost", "matrix", "whatsapp", "web"] }
+soulsteads-chat-connector = { path = "../crate", default-features = false, features = ["telegram", "slack", "discord", "mattermost", "matrix", "whatsapp", "web", "teams", "google-chat", "wechat", "wechat-personal"] }
 axum = "0.8"
 tokio = { version = "1", features = ["macros", "net", "rt", "sync"] }
 
@@ -183,7 +191,7 @@ serde_json = "1"
 sha2 = "0.10"
 TOML
 
-for provider in telegram telegram_deferred slack discord mattermost matrix whatsapp; do
+for provider in telegram telegram_deferred slack discord mattermost matrix whatsapp wechat_personal; do
     cp "$crate/examples/$provider.rs" "$consumer/src/bin/$provider.rs"
 done
 cp "$crate/tests/multi_provider.rs" "$crate/tests/web_host_provider.rs" "$consumer/tests/"

@@ -11,15 +11,15 @@ network hosting, and permissions. The native packages contain two developer
 fixtures that exercise the public WebChat API with synthetic data.
 
 Rust applications can [install the crate directly](#use-the-registry-sdk).
-Download the native tools below from [GitHub v0.3.0](https://github.com/soulsteads/soulsteads-chat-connector/releases/tag/v0.3.0).
+The filenames below describe 0.4.0. Check [published releases](https://github.com/soulsteads/soulsteads-chat-connector/releases) for availability.
 Use the checksum manifest from that same release.
 
 | Host | Archive | Optional Debian package |
 | --- | --- | --- |
-| Linux x86-64 | `soulsteads-chat-connector-v0.3.0-linux-x86_64.tar.gz` | `soulsteads-chat-connector_0.3.0-1_amd64.deb` |
-| Linux ARM64 | `soulsteads-chat-connector-v0.3.0-linux-aarch64.tar.gz` | `soulsteads-chat-connector_0.3.0-1_arm64.deb` |
-| macOS Intel | `soulsteads-chat-connector-v0.3.0-macos-x86_64.tar.gz` | |
-| macOS Apple silicon | `soulsteads-chat-connector-v0.3.0-macos-arm64.tar.gz` | |
+| Linux x86-64 | `soulsteads-chat-connector-v0.4.0-linux-x86_64.tar.gz` | `soulsteads-chat-connector_0.4.0-1_amd64.deb` |
+| Linux ARM64 | `soulsteads-chat-connector-v0.4.0-linux-aarch64.tar.gz` | `soulsteads-chat-connector_0.4.0-1_arm64.deb` |
+| macOS Intel | `soulsteads-chat-connector-v0.4.0-macos-x86_64.tar.gz` | |
+| macOS Apple silicon | `soulsteads-chat-connector-v0.4.0-macos-arm64.tar.gz` | |
 
 Linux archives are GNU/Linux builds qualified on Ubuntu 24.04 with glibc
 2.39. Use `dpkg-deb -f ./FILE.deb Depends` to inspect the exact architecture's
@@ -33,7 +33,7 @@ Download the file for your platform and `SHA256SUMS` from the same release.
 Use the exact filename in this example.
 
 ```sh
-asset=soulsteads-chat-connector-v0.3.0-linux-x86_64.tar.gz
+asset=soulsteads-chat-connector-v0.4.0-linux-x86_64.tar.gz
 entry=$(awk -v asset="$asset" '$2==asset {print; n++} END {exit n!=1}' SHA256SUMS) &&
   printf '%s\n' "$entry" | shasum -a 256 -c - &&
   tar -xzf "$asset"
@@ -59,41 +59,45 @@ proxy or enter private input.
 
 ## Use the registry SDK
 
-Add [version 0.3.0](https://crates.io/crates/soulsteads-chat-connector/0.3.0)
+Check [available versions](https://crates.io/crates/soulsteads-chat-connector/versions) before upgrading.
+To try 0.4.0 before publication, use `path = "../soulsteads-chat-connector"`
+in place of `version` with this checkout next to your app.
+
+Add the SDK
 to your application's `Cargo.toml`. This example enables Telegram.
 
 ```toml
 [dependencies]
-soulsteads-chat-connector = { version = "0.3.0", default-features = false, features = ["telegram"] }
+soulsteads-chat-connector = { version = "0.4.0", default-features = false, features = ["telegram"] }
 ```
 
 Choose the provider features you need in the [Rust quickstart](RUST-QUICKSTART.md).
 The registry package contains Rust sources, tests, provider examples, Cargo
 metadata, the guide and license notices. The [first release record](REGISTRY-PUBLISH.md)
-explains the distinct checksums of the crates.io and GitHub source packages.
+explains why the two historical 0.3.0 archives have distinct checksums.
 
 ## Use the standalone source SDK
 
-Download `soulsteads-chat-connector-0.3.0.crate` from the [GitHub release](https://github.com/soulsteads/soulsteads-chat-connector/releases/tag/v0.3.0)
+Download `soulsteads-chat-connector-0.4.0.crate` from [GitHub releases](https://github.com/soulsteads/soulsteads-chat-connector/releases)
 and verify its row in the GitHub `SHA256SUMS`. Extract it next to your
 application and point Cargo to that source directory.
 
 ```sh
-tar -xzf soulsteads-chat-connector-0.3.0.crate
+tar -xzf soulsteads-chat-connector-0.4.0.crate
 ```
 
 ```toml
 [dependencies]
-soulsteads-chat-connector = { path = "../soulsteads-chat-connector-0.3.0", default-features = false }
+soulsteads-chat-connector = { path = "../soulsteads-chat-connector-0.4.0", default-features = false }
 ```
 
 Use the shared API described in [Connect an app](CONNECT-AN-APP.md).
 Add an existing feature such as `web` or `telegram` when you need that
 adapter. The archive provides project source and a lockfile. A new Rust
 environment needs its ordinary crates.io dependencies before it can build
-offline. From the unpacked source, with that cache populated and the original
-crate file available, run
-`bash scripts/check-default-sdk.sh ../soulsteads-chat-connector-0.3.0.crate`.
+offline. From the matching Git checkout, with the dependency cache populated and
+the original crate file available, run
+`bash scripts/check-default-sdk.sh ../soulsteads-chat-connector-0.4.0.crate`.
 The check compiles a separate Rust caller against the public command catalog
 and makes no provider calls.
 

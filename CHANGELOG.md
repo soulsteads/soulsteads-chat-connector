@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.4.0
+
+- Connect Microsoft Teams, Google Chat, WeChat Official Accounts and personal
+  WeChat through separate opt-in features. The default feature set stays empty.
+  Hosts verify incoming events, manage credentials and decide who can act.
+- Keep Teams channel roots distinct from reply targets. Route Google Chat
+  commands to their intended audience and preserve the original thread.
+- Pair a personal WeChat account through iLink, restore the owner's session
+  and reply within its conversation. Official Accounts use a separate
+  adapter for verified callbacks, menus and typing indicators.
+- Preserve WhatsApp quote targets, merge native commands and process messages,
+  menu choices, reactions and approvals in delivery order. Linked-device
+  reactions remain opt-in and do not authorize commands.
+- Improve Telegram polling across stale or conflicting updates, Slack
+  installation checks and approval reactions, Matrix restart checkpoints
+  and Mattermost slash-command routing.
+- Add manual provider simulations, private Matrix and Mattermost servers
+  and a Teams browser check. These tests use disposable accounts and fixtures.
+
+To upgrade from 0.3, change the dependency requirement to `0.4`. Keep the
+provider features you already use and opt in to new ones individually.
+
 ## 0.3.0
 
 - Move the host transports, scoped replies, activity formatting and native
