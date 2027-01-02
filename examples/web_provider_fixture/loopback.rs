@@ -177,8 +177,10 @@ async fn read_upload(mut multipart: Multipart) -> Result<(String, Attachment), S
                 if bytes.len() > 4096 * 4 {
                     return Err(StatusCode::UNPROCESSABLE_ENTITY);
                 }
-                text =
-                    Some(String::from_utf8(bytes.to_vec()).map_err(|_| StatusCode::BAD_REQUEST)?);
+                // FormData expands textarea newlines to CRLF. Count the same
+                // text the user entered, just as the JSON message route does.
+                let caption = std::str::from_utf8(&bytes).map_err(|_| StatusCode::BAD_REQUEST)?;
+                text = Some(caption.replace("\r\n", "\n"));
             }
             Some("file") if file.is_none() => {
                 let filename = field.file_name().ok_or(StatusCode::BAD_REQUEST)?.to_owned();
@@ -384,8 +386,9 @@ mod tests {
         let app = loopback_router(&chat, addr, Bench::default()).unwrap();
         let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
         let boundary = "fixture-boundary";
+        let prefix = "a".repeat(4090);
         let encoded = format!(
-            "--{boundary}\r\nContent-Disposition: form-data; name=\"text\"\r\n\r\noptional caption\r\n--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"report & notes.bin\"\r\nContent-Type: application/octet-stream\r\n\r\nfixture bytes\r\n--{boundary}--\r\n"
+            "--{boundary}\r\nContent-Disposition: form-data; name=\"text\"\r\n\r\n{prefix}\r\nabcde\r\n--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"report & notes.bin\"\r\nContent-Type: application/octet-stream\r\n\r\nfixture bytes\r\n--{boundary}--\r\n"
         );
         let submitted = request(
         addr,
@@ -397,7 +400,7 @@ mod tests {
     .await;
         assert!(submitted.starts_with("HTTP/1.1 202"), "{submitted}");
         let event = inbox.recv().await.unwrap();
-        assert_eq!(event.text(), "optional caption");
+        assert_eq!(event.text(), format!("{prefix}\nabcde"));
         assert_eq!(
             chat.receive_attachment(&event)
                 .await

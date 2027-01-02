@@ -203,7 +203,7 @@ impl WebChat {
         }
         if attachment.is_none() || !text.trim().is_empty() {
             check_text(text, INPUT_LIMIT)?;
-        } else if text.len() > INPUT_LIMIT {
+        } else if text.encode_utf16().count() > INPUT_LIMIT {
             return Err(Error::TextLimit);
         }
         let mut state = self.state()?;
@@ -317,7 +317,7 @@ impl WebChat {
         self.require_origin(to)?;
         if attachment.is_none() || !plain.trim().is_empty() {
             check_text(plain, OUTPUT_LIMIT)?;
-        } else if plain.len() > OUTPUT_LIMIT {
+        } else if plain.encode_utf16().count() > OUTPUT_LIMIT {
             return Err(Error::TextLimit);
         }
         if let Some(html) = formatted_html {
