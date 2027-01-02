@@ -1,0 +1,26 @@
+name: Rebuild Chat Connector 0.4.0 for WebChat
+on:
+  push:
+    branches: [release/rebuild-040-ae60870]
+permissions: {}
+jobs:
+  native:
+    if: github.repository == 'soulsteads/soulsteads-chat-connector' && github.actor == 'soulsteads' && github.event.created
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - name: Dispatch the native build on the exact reviewed main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVISION: ae608700b891a53aafc7f9094abab5838a510e86
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$REVISION"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v0.4.0" --jq length)" = 0
+          existing=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/runs?head_sha=$REVISION&event=workflow_dispatch" --jq '.workflow_runs | length')
+          if [[ "$existing" = 0 ]]; then
+            gh workflow run release.yml -R "$GITHUB_REPOSITORY" --ref main -f expected_sha="$REVISION"
+          fi
