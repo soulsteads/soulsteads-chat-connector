@@ -100,5 +100,11 @@ test or connect to a third-party chat app.
 cargo run --locked --features web --example web_provider_fixture
 ```
 
-Use the printed loopback URL. See [client-fidelity testing](testing/client-fidelity.md)
+Open the printed loopback URL. Send a message or choose a scenario and
+select **Run scenario**. The transcript follows replies until you scroll
+back. Select **Jump to latest** to resume. **Clear transcript** hides the
+current rows in this tab and keeps your draft. Reload to see any rows still
+retained by the provider. Tabs share the latest scenario result.
+
+See [client-fidelity testing](testing/client-fidelity.md)
 for which checks need a real app and which belong in fast CI.

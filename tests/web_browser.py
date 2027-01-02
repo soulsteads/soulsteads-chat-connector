@@ -77,6 +77,7 @@ with subprocess.Popen([binary], env=env, stderr=subprocess.PIPE, text=True, star
                 expect(replies).to_have_count(previous + 2)
                 p.get_by_role("button", name="Remove file").click()
                 expect(p.locator("#file")).to_have_value("")
+                expect(p.locator("#status")).to_be_empty()
                 p.locator("#file").set_input_files({
                     "name": "sample file.bin", "mimeType": "application/octet-stream",
                     "buffer": payload,
@@ -127,8 +128,14 @@ with subprocess.Popen([binary], env=env, stderr=subprocess.PIPE, text=True, star
                 p.on("pageerror", lambda error: errors.append(str(error)))
                 p.goto(base)
                 button = p.get_by_role("button", name="Run scenario")
+                clear = p.get_by_role("button", name="Clear transcript")
+                latest = p.get_by_role("button", name="Jump to latest")
+                send = p.get_by_role("button", name="Send")
+                transcript = p.locator("#transcript")
                 status = p.locator("#scenario-status")
                 evidence = p.get_by_role("list", name="Scenario evidence")
+                clear.click()
+                expect(p.locator("article")).to_have_count(0)
                 for value, title, reply in cases:
                     p.get_by_label("Scenario", exact=True).select_option(value)
                     button.click()
@@ -139,7 +146,50 @@ with subprocess.Popen([binary], env=env, stderr=subprocess.PIPE, text=True, star
                         expect(p.get_by_text(reply, exact=value != "long").first).to_be_visible()
                     else:
                         expect(evidence).to_contain_text("Passed: The expected ACP fault ended")
+                    expect(p.locator("#typing")).to_be_hidden(timeout=1800)
+                    expect(send).to_be_in_viewport(ratio=1)
+                    expect(status).to_be_in_viewport(ratio=1)
+                    if value == "long":
+                        p.wait_for_function("""() => {
+                          const log = document.getElementById('transcript');
+                          return log.scrollHeight > log.clientHeight &&
+                            log.scrollHeight - log.scrollTop - log.clientHeight <= 1;
+                        }""")
+                        transcript.evaluate("log => log.scrollTop = 0")
+                        expect(latest).to_be_visible()
+                    if value == "rpc_error":
+                        expect(latest).to_be_visible()
+                        assert transcript.evaluate("log => log.scrollTop") == 0
+                        latest.click()
+                        expect(latest).to_be_hidden()
                     assert p.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                p.locator("#message").fill("Draft after clearing")
+                clear.click()
+                expect(p.locator("article")).to_have_count(0)
+                expect(p.locator("#message")).to_have_value("Draft after clearing")
+                send.click()
+                p.get_by_label("Scenario", exact=True).select_option("rpc_error")
+                button.click()
+                expect(status).to_have_text("Passed · Agent RPC error", timeout=15000)
+                expect(p.locator("#typing")).to_be_hidden(timeout=1800)
+                expect(p.locator('article[data-role="user"]')).to_have_count(2)
+                expect(send).to_be_in_viewport(ratio=1)
+                if width == 1280:
+                    # Miss an entire report in this tab while a second tab
+                    # starts a newer run. Restore polling without reloading.
+                    other = ctx.new_page()
+                    other.goto(base)
+                    p.route("**/api/scenario", lambda r: r.abort() if r.request.method == "GET" else r.continue_())
+                    p.locator("#scenario").select_option("disconnect")
+                    button.click()
+                    expect(other.locator("#scenario-status")).to_have_text("Passed · Agent disconnect", timeout=10000)
+                    other.locator("#scenario").select_option("happy")
+                    other.get_by_role("button", name="Run scenario").click()
+                    expect(other.locator("#scenario-status")).to_have_text("Passed · Formatting", timeout=15000)
+                    p.unroute("**/api/scenario")
+                    expect(status).to_have_text("Passed · Formatting")
+                    expect(button).to_be_enabled()
+                    other.close()
                 assert not errors
                 ctx.close()
                 print(f"{width}x{height}: six ACP fixture scenarios passed through web provider", flush=True)

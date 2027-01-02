@@ -118,14 +118,13 @@ impl Bench {
             report.status = Status::Running;
             report.scenario
         };
-        let checks = verify_turn(chat, event, scenario)
-            .await
-            .unwrap_or_else(|_| {
-                vec![Check {
-                    label: "Provider accepted the full turn",
-                    passed: false,
-                }]
-            });
+        let result = verify_turn(chat, event, scenario).await;
+        let checks = chat.stop_typing(event).and(result).unwrap_or_else(|_| {
+            vec![Check {
+                label: "Provider accepted the full turn",
+                passed: false,
+            }]
+        });
         if let Ok(mut latest) = self.latest.lock()
             && let Some(report) = latest
                 .as_mut()
@@ -262,18 +261,20 @@ async fn verify_turn(
     if expect_interrupt {
         turn.handle(AgentEvent::Interrupted).await?;
         let snapshot = chat.snapshot_after(start)?;
+        // The same snapshot may include ordinary messages and replies that
+        // finished while this scenario was waiting in the inbox.
+        let mut replies = snapshot
+            .messages
+            .iter()
+            .filter(|row| row.in_reply_to.as_deref() == Some(event.event_id()));
         checks.push(Check {
             label: "The expected ACP fault ended without inventing a final reply",
             passed: !saw_end
                 && chunk_row_id.is_none()
                 && if matches!(scenario, Scenario::Disconnect) {
-                    !saw_error
-                        && snapshot
-                            .messages
-                            .iter()
-                            .any(|row| row.text.contains("incomplete"))
+                    !saw_error && replies.any(|row| row.text.contains("incomplete"))
                 } else {
-                    saw_error && snapshot.messages.is_empty()
+                    saw_error && replies.next().is_none()
                 },
         });
         return Ok(checks);
