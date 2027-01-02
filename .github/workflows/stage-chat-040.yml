@@ -1,0 +1,122 @@
+name: Stage reviewed Chat Connector 0.4.0 draft
+on:
+  push:
+    branches: [release/stage-0.4.0-53250737111]
+permissions: {}
+jobs:
+  draft:
+    if: github.repository == 'soulsteads/soulsteads-chat-connector' && github.actor == 'soulsteads' && github.event.created
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Verify the exact native build and stage an unpublished draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PYTHON'
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+          import subprocess
+          import sys
+          import tempfile
+          import zipfile
+
+          REPO = 'soulsteads/soulsteads-chat-connector'
+          TAG = 'v0.4.0'
+          TITLE = 'Soulsteads Chat Connector ' + TAG
+          COMMIT = '9448fbe40ae18677f7bca88e41fc4cc7c4b4b48f'
+          RUN = 53250737111
+          MANIFEST = 'a9866977d7b55ba76cec93948eeb7c2da59c6ccdb8b78cf72792b9d907d2ccb8'
+          ENV = dict(os.environ, GH_HOST='github.com', GH_PROMPT_DISABLED='1')
+
+          def require(ok, reason):
+              if not ok:
+                  raise ValueError(reason)
+
+          def digest(data):
+              return hashlib.sha256(data).hexdigest()
+
+          def gh(*args):
+              return subprocess.check_output(['gh', *args], env=ENV, timeout=300)
+
+          def api(path):
+              return json.loads(gh('api', 'repos/'+REPO+('/'+path if path else '')))
+
+          def verified_files(read):
+              receipt = json.loads(read('receipt.json'))
+              require((receipt['repo'],receipt['tag'],receipt['commit'],receipt['run'],receipt['attempt']) ==
+                      (REPO,TAG,COMMIT,RUN,1), 'Unexpected release identity.')
+              manifest = read('assets/SHA256SUMS')
+              require(digest(manifest) == MANIFEST, 'The official checksum file changed.')
+              files = {'SHA256SUMS': manifest}
+              for line in manifest.decode('ascii').splitlines():
+                  expected, name = line.split()
+                  require(Path(name).name == name and name.startswith('soulsteads-chat-connector') and name not in files,
+                          'Unexpected file name.')
+                  files[name] = read('assets/'+name)
+                  require(digest(files[name]) == expected, 'Bad checksum for '+name)
+              require(len(files)==8 and receipt['files']=={n:digest(b) for n,b in files.items()}, 'Receipt mismatch.')
+              return files
+
+          def stage(files, notes):
+              require(api('commits/main')['sha']==COMMIT, 'Upstream main has moved. Review before staging.')
+              run = api('actions/runs/'+str(RUN))
+              require((run['event'],run['head_branch'],run['head_sha'],run['run_attempt'],run['conclusion'],run['path']) ==
+                      ('workflow_dispatch','main',COMMIT,1,'success','.github/workflows/release.yml'), 'Wrong native workflow or attempt.')
+              require(not api('git/matching-refs/tags/'+TAG), 'A matching tag already exists. Stopped.')
+              def releases():
+                  return [r for r in api('releases?per_page=100') if r['tag_name']==TAG]
+              if not releases():
+                  with tempfile.TemporaryDirectory() as temp:
+                      dest = Path(temp)
+                      for name, data in files.items():
+                          (dest/name).write_bytes(data)
+                      (dest/'notes.md').write_bytes(notes)
+                      gh('release','create',TAG,'-R',REPO,'--draft','--target',COMMIT,
+                         '--title',TITLE,'--notes-file',str(dest/'notes.md'),*[str(dest/n) for n in files])
+              release, = releases()
+              require(release['draft'] and not release['prerelease'] and release['target_commitish']==COMMIT
+                      and release['name']==TITLE and release['body'].replace('\r\n','\n').strip()==notes.decode().strip(),
+                      'Existing release differs. No existing release was changed.')
+              assets = api('releases/'+str(release['id'])+'/assets?per_page=100')
+              require(sorted(a['name'] for a in assets)==sorted(files), 'Incomplete draft. Inspect before proceeding.')
+              for a in assets:
+                  data=files[a['name']]
+                  require(a['state']=='uploaded' and a['size']==len(data) and a.get('digest')=='sha256:'+digest(data),
+                          'GitHub digest mismatch for '+a['name'])
+                  if a['name']=='SHA256SUMS':
+                      require(gh('api','repos/'+REPO+'/releases/assets/'+str(a['id']),'-H','Accept: application/octet-stream')==data,
+                              'The staged checksum file changed.')
+              require(not api('git/matching-refs/tags/'+TAG), 'Unexpected tag. Inspect before proceeding.')
+              print('Verified unpublished draft',release['id'],release['html_url'])
+
+          RECEIPT = b'{\n  "repo": "soulsteads/soulsteads-chat-connector",\n  "run": 53250737111,\n  "attempt": 1,\n  "commit": "9448fbe40ae18677f7bca88e41fc4cc7c4b4b48f",\n  "tag": "v0.4.0",\n  "artifact": 18445504383,\n  "artifact_digest": "sha256:23b0827a0a9b256423a0ba46672e8638e491a07ae6fb208995fb797b23d36989",\n  "files": {\n    "SHA256SUMS": "a9866977d7b55ba76cec93948eeb7c2da59c6ccdb8b78cf72792b9d907d2ccb8",\n    "soulsteads-chat-connector-0.4.0.crate": "3a899311f8d0852ed43ba128e88a1764dd6abf0131a4949a6584accac0268b4e",\n    "soulsteads-chat-connector-v0.4.0-linux-aarch64.tar.gz": "0f67a753e76043a7fd8c9ce38ed97e08d7d0851d630671dc3fc0cdb2b54d50e9",\n    "soulsteads-chat-connector-v0.4.0-linux-x86_64.tar.gz": "9b6348b92fc67c352dc0d4f1bcf05aebca0c6d8adabc7d848f911e00a9139be3",\n    "soulsteads-chat-connector-v0.4.0-macos-arm64.tar.gz": "9a469546c87bfbf01d72827f27d23e1f534917555c0f5f67d05140fcd5799ea4",\n    "soulsteads-chat-connector-v0.4.0-macos-x86_64.tar.gz": "75d73e7180d34903ad6185428ea3b2df2ba6c5438024b885db421d9db038b067",\n    "soulsteads-chat-connector_0.4.0-1_amd64.deb": "a7bd593a3d1c4f5add3ad049bf1291ff5d98a416b029ee50fe5aaa3455175b22",\n    "soulsteads-chat-connector_0.4.0-1_arm64.deb": "e337c7475c065f47829cd88110b150bbb6532d538655caa5b7c79fc8f1d75639"\n  }\n}\n'
+          NOTES = b'# Soulsteads Chat Connector v0.4.0\n\nChat Connector now supports eleven chat adapters through a single Rust dependency. Enable just the features your app needs. The default build still leaves all providers off.\n\n## New providers\n\n| Provider | Cargo feature | What your app can do |\n| --- | --- | --- |\n| Microsoft Teams | `teams` | Supply a transport and route replies to the correct channel thread. |\n| Google Chat | `google-chat` | Handle commands, cards and reactions while preserving private reply audiences. |\n| WeChat Official Accounts | `wechat` | Reply to verified callbacks, handle menu selections and show typing status. |\n| Personal WeChat | `wechat-personal` | Pair through iLink and restore the owner\xe2\x80\x99s conversation after a restart. |\n\nYour app controls account credentials, request verification, sender permissions and approval decisions.\n\n## Existing integrations\n\nWhatsApp preserves quoted reply targets and processes messages, reactions, menu choices and approvals in delivery order. Linked-device reactions are opt-in and do not grant permission to run commands. This release also improves Telegram polling, Slack installation checks, Matrix restart handling and Mattermost slash commands.\n\n## Upgrade\n\nChange the Rust dependency requirement from `0.3` to `0.4` and keep your existing feature list. For example, to use Google Chat alone, add the following to Cargo.toml.\n\n```toml\n[dependencies]\nsoulsteads-chat-connector = { version = "0.4", default-features = false, features = ["google-chat"] }\n```\n\n[Provider guides](https://github.com/soulsteads/soulsteads-chat-connector/blob/v0.4.0/docs/README.md) \xc2\xb7 [Release and checksum instructions](https://github.com/soulsteads/soulsteads-chat-connector/blob/v0.4.0/docs/RELEASES.md) \xc2\xb7 [Changes since v0.3.0](https://github.com/soulsteads/soulsteads-chat-connector/compare/v0.3.0...v0.4.0)\n'
+
+          artifact = api('actions/artifacts/18445504383')
+          receipt = json.loads(RECEIPT)
+          name = 'connector-verified-' + COMMIT + '-attempt-1'
+          require(artifact['name']==name and artifact['digest']==receipt['artifact_digest']
+                  and not artifact['expired'] and artifact['workflow_run']['id']==RUN
+                  and artifact['workflow_run']['head_sha']==COMMIT, 'Wrong native aggregate.')
+          with tempfile.TemporaryDirectory() as directory:
+              gh('run','download',str(RUN),'--repo',REPO,'--name',name,'--dir',directory)
+              root = Path(directory)
+              require(sorted(p.name for p in root.iterdir())==sorted(receipt['files']), 'Unexpected file list.')
+              def read(name):
+                  if name=='receipt.json':
+                      return RECEIPT
+                  path = root/Path(name).name
+                  require(not path.is_symlink() and path.is_file(), 'Expected a regular file.')
+                  return path.read_bytes()
+              files = verified_files(read)
+              print('Verified all seven payloads and SHA256SUMS from the official release build.')
+              stage(files, NOTES)
+          PYTHON
