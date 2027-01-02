@@ -1,0 +1,151 @@
+name: Refresh the 0.4.0 draft and push the annotated tag
+on:
+  push:
+    branches: [release/tag-040-ae60870]
+permissions: {}
+jobs:
+  update:
+    if: github.repository == 'soulsteads/soulsteads-chat-connector' && github.actor == 'soulsteads' && github.event.created
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ae608700b891a53aafc7f9094abab5838a510e86
+          submodules: false
+      - name: Update only the reviewed draft and create the public tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PYTHON'
+          import hashlib, json, os, subprocess, tempfile
+          from pathlib import Path
+
+          repo = "soulsteads/soulsteads-chat-connector"
+          tag = "v0.4.0"
+          draft = "releases/507279120"
+          title = "Soulsteads Chat Connector v0.4.0"
+          prefix = "candidate-53259215962-"
+          backup = "previous-53250737111-"
+
+          def require(condition, reason):
+              if not condition:
+                  raise ValueError(reason)
+
+          def gh(*args, data=None):
+              return subprocess.check_output(["gh", *args], input=data, timeout=180)
+
+          def api(path, method="GET", data=None):
+              args=["api", "repos/"+repo+"/"+path, "-X", method]
+              if data is not None:
+                  args += ["--input","-"]
+              result=gh(*args, data=None if data is None else json.dumps(data).encode())
+              return json.loads(result) if result else None
+
+          def digest(data):
+              return hashlib.sha256(data).hexdigest()
+
+          def same_release():
+              r=api(draft)
+              require(r['id']==507279120 and r['draft'] and not r['prerelease'] and
+                      r['tag_name']==tag and r['name']==title, "The original draft is unavailable or changed.")
+              return r
+
+          def listed():
+              rows=api(draft+"/assets?per_page=100")
+              files={a["name"]:a for a in rows}
+              require(len(files)==len(rows), "Duplicate assets")
+              return files
+
+          def verify(row, expected):
+              require(row['state']=="uploaded" and row['size']>0 and row.get('digest')=="sha256:"+expected, "Unexpected asset "+row['name'])
+
+          def main_guard():
+              require(api('commits/main')['sha']==new['commit'], "Main changed")
+              require(not api("git/matching-refs/tags/"+tag), "A corresponding tag exists")
+
+          def verify_prepared():
+              rows=listed()
+              for n,h in new['files'].items():
+                  verify(rows[n],h)
+              manifest=gh("api","repos/"+repo+"/releases/assets/"+str(rows['SHA256SUMS']['id']),"-H","Accept: application/octet-stream")
+              require(digest(manifest)==new['files']['SHA256SUMS'], "Staged checksums changed")
+              return rows
+
+          def restore_name(asset_id, name):
+              return api("releases/assets/"+str(asset_id), "PATCH", {"name":name})
+
+          def run():
+              main_guard()
+              current=same_release()
+              require(current['target_commitish']==old['commit'] and digest(current['body'].replace('\r\n','\n').strip().encode())==previous_notes, "Draft changed since verification")
+              require(len(new['files'])==8 and new['files'].keys()==old['files'].keys(), "Wrong file set")
+              initial=listed()
+              require(initial.keys()==old['files'].keys(),"Unexpected existing assets")
+              for n,h in old['files'].items():
+                  verify(initial[n],h)
+              run=api("actions/runs/"+str(new['run']))
+              require((run['path'],run['head_sha'],run['head_branch'],run['event'],run['run_attempt'],run['conclusion']) ==
+                      ('.github/workflows/release.yml',new['commit'],'main','workflow_dispatch',1,'success'),"Wrong build")
+              artifact=api("actions/artifacts/"+str(new['artifact']))
+              require(artifact['digest']==new['artifact_digest'] and artifact['workflow_run']['id']==new['run'] and not artifact['expired'] and
+                      artifact['name']=='connector-verified-'+new['commit']+'-attempt-1',"Wrong aggregate")
+              changed=[n for n in new['files'] if old['files'][n]!=new['files'][n]]
+              with tempfile.TemporaryDirectory() as tmp:
+                  folder=Path(tmp)
+                  gh("run","download",str(new['run']),"-R",repo,"--name",artifact["name"],"--dir",tmp)
+                  require(sorted(a.name for a in folder.iterdir())==sorted(new['files']), "File list changed")
+                  for n,h in new['files'].items():
+                      p=folder/n
+                      require(p.is_file() and not p.is_symlink() and digest(p.read_bytes())==h,"Payload mismatch")
+                  for n in changed:
+                      (folder/n).rename(folder/(prefix+n))
+                  if changed:
+                      gh('release','upload',tag,'-R',repo,*[str(folder/(prefix+n)) for n in changed])
+              uploaded=listed()
+              require(set(uploaded)==set(initial)|{prefix+n for n in changed}, "Unexpected draft files")
+              for n in changed:
+                  verify(uploaded[prefix+n],new['files'][n])
+              main_guard()
+              prior=same_release()
+              require(prior['body']==current['body'] and prior['target_commitish']==old['commit'], "Concurrent draft change")
+              # Preserve every previous payload under a backup name until all replacements are verified.
+              for n in changed:
+                  restore_name(initial[n]['id'],backup+n)
+                  restore_name(uploaded[prefix+n]['id'],n)
+              rows=verify_prepared()
+              for n in changed:
+                  require(rows[backup+n]['id']==initial[n]['id'],"Backup mismatch")
+                  verify(rows[backup+n],old['files'][n])
+              same_release()
+              api(draft,'PATCH',dict(target_commitish=new['commit'],body=notes,draft=True))
+              r=same_release()
+              require(r['target_commitish']==new['commit'] and r['body'].strip()==notes.strip(),"Draft metadata mismatch")
+              for n in changed:
+                  api("releases/assets/"+str(initial[n]['id']),"DELETE")
+              require(verify_prepared().keys()==new['files'].keys(),"Final draft file list changed")
+              print('Verified eight files in unpublished draft',r['html_url'],flush=True)
+              main_guard()
+              require(subprocess.check_output(['git','rev-parse','HEAD']).decode().strip()==new['commit'],"Wrong checkout")
+              oid=subprocess.check_output(['git','mktag'],input=tag_text.encode()).decode().strip()
+              require(oid==tag_id,"Tag object changed")
+              subprocess.run(['git','push','origin',oid+':refs/tags/'+tag],check=True)
+              require(api('git/ref/tags/'+tag)['object']['sha']==oid,"Tag identity mismatch")
+              require(api('git/tags/'+oid)['object']['sha']==new['commit'],"Tag target mismatch")
+              r=same_release()
+              require(verify_prepared().keys()==new['files'].keys(),"Unexpected assets")
+              print('Verified annotated tag and draft',r['id'],r['html_url'])
+
+          old = {'repo': 'soulsteads/soulsteads-chat-connector', 'run': 53250737111, 'attempt': 1, 'commit': '9448fbe40ae18677f7bca88e41fc4cc7c4b4b48f', 'tag': 'v0.4.0', 'artifact': 18445504383, 'artifact_digest': 'sha256:23b0827a0a9b256423a0ba46672e8638e491a07ae6fb208995fb797b23d36989', 'files': {'SHA256SUMS': 'a9866977d7b55ba76cec93948eeb7c2da59c6ccdb8b78cf72792b9d907d2ccb8', 'soulsteads-chat-connector-0.4.0.crate': '3a899311f8d0852ed43ba128e88a1764dd6abf0131a4949a6584accac0268b4e', 'soulsteads-chat-connector-v0.4.0-linux-aarch64.tar.gz': '0f67a753e76043a7fd8c9ce38ed97e08d7d0851d630671dc3fc0cdb2b54d50e9', 'soulsteads-chat-connector-v0.4.0-linux-x86_64.tar.gz': '9b6348b92fc67c352dc0d4f1bcf05aebca0c6d8adabc7d848f911e00a9139be3', 'soulsteads-chat-connector-v0.4.0-macos-arm64.tar.gz': '9a469546c87bfbf01d72827f27d23e1f534917555c0f5f67d05140fcd5799ea4', 'soulsteads-chat-connector-v0.4.0-macos-x86_64.tar.gz': '75d73e7180d34903ad6185428ea3b2df2ba6c5438024b885db421d9db038b067', 'soulsteads-chat-connector_0.4.0-1_amd64.deb': 'a7bd593a3d1c4f5add3ad049bf1291ff5d98a416b029ee50fe5aaa3455175b22', 'soulsteads-chat-connector_0.4.0-1_arm64.deb': 'e337c7475c065f47829cd88110b150bbb6532d538655caa5b7c79fc8f1d75639'}}
+          new = {'repo': 'soulsteads/soulsteads-chat-connector', 'run': 53259215962, 'attempt': 1, 'commit': 'ae608700b891a53aafc7f9094abab5838a510e86', 'tag': 'v0.4.0', 'artifact': 18450540425, 'artifact_digest': 'sha256:4285bd76bebf9528b541c0fca9ed0950317fbaca2727c4423aec59e435b2ddc5', 'files': {'SHA256SUMS': 'f20b7a80f926f79535c55353e4daf4d828752c6b97ae13983f170da19fbb4e24', 'soulsteads-chat-connector-0.4.0.crate': 'bf9533ef76796d2aef904c0d4f4860c16bd0328cfcf9d767de02145d4e1e1c47', 'soulsteads-chat-connector-v0.4.0-linux-aarch64.tar.gz': '16716d7ef11eb3e1d16fa5eb2f488b120de34e98ceefe4449bcefe4fce159f2b', 'soulsteads-chat-connector-v0.4.0-linux-x86_64.tar.gz': 'a8de7c831937cfd085087859bbbf969b519dce47061480bf5892c911ca27fc90', 'soulsteads-chat-connector-v0.4.0-macos-arm64.tar.gz': '765fbb993514e9719edcfa7fb6f36d64459b5dd8410f441844f30dd7f64f5344', 'soulsteads-chat-connector-v0.4.0-macos-x86_64.tar.gz': 'a045f28fce7dd13a5206a956a3bea41b219c62258fdd940d233f29d2d03784a3', 'soulsteads-chat-connector_0.4.0-1_amd64.deb': '71d6311d751737851d0df5a294527ae43f5d80e4ea5e1d99a66c267d2dbaee2e', 'soulsteads-chat-connector_0.4.0-1_arm64.deb': '26c28690c71d13caabf88e26eb0ee8d186dcd8acecdc78c7a623526fc4e6f7ab'}}
+          previous_notes = 'd0e16468242bfcf9e39559262a41114b5921f58eba3dc98f72ef4784e7b115ba'
+          notes = '# Soulsteads Chat Connector v0.4.0\n\nChat Connector now supports eleven chat adapters through a single Rust dependency. Enable just the features your app needs. The default build still leaves all providers off.\n\n## New providers\n\n| Provider | Cargo feature | What your app can do |\n| --- | --- | --- |\n| Microsoft Teams | `teams` | Supply a transport and route replies to the correct channel thread. |\n| Google Chat | `google-chat` | Handle commands, cards and reactions while preserving private reply audiences. |\n| WeChat Official Accounts | `wechat` | Reply to verified callbacks, handle menu selections and show typing status. |\n| Personal WeChat | `wechat-personal` | Pair through iLink and restore the owner’s conversation after a restart. |\n\nYour app controls account credentials, request verification, sender permissions and approval decisions.\n\n## Existing integrations\n\nWhatsApp preserves quoted reply targets and processes messages, reactions, menu choices and approvals in delivery order. Linked-device reactions are opt-in and do not grant permission to run commands. This release also improves Telegram polling, Slack installation checks, Matrix restart handling and Mattermost slash commands.\n\n## WebChat\n\nThe WebChat test bench now preserves line breaks in attachment captions at the 4,096-unit input limit. The SDK counts captions in UTF-16 units even when they contain only whitespace.\n\nIn the local test bench you can scroll back through a long reply, jump to the latest message or clear the transcript without losing your draft. Scenario checks ignore unrelated replies. The approval example can recover a recorded decision after a lost response without submitting it again.\n\n## Upgrade\n\nChange the Rust dependency requirement from `0.3` to `0.4` and keep your existing feature list. For example, to use Google Chat alone, add the following to Cargo.toml.\n\n```toml\n[dependencies]\nsoulsteads-chat-connector = { version = "0.4", default-features = false, features = ["google-chat"] }\n```\n\n[Provider guides](https://github.com/soulsteads/soulsteads-chat-connector/blob/v0.4.0/docs/README.md) · [Release and checksum instructions](https://github.com/soulsteads/soulsteads-chat-connector/blob/v0.4.0/docs/RELEASES.md) · [Changes since v0.3.0](https://github.com/soulsteads/soulsteads-chat-connector/compare/v0.3.0...v0.4.0)\n'
+          tag_text = 'object ae608700b891a53aafc7f9094abab5838a510e86\ntype commit\ntag v0.4.0\ntagger Scott Glover <scottgl@gmail.com> 1798870756 +0000\n\nRelease Soulsteads Chat Connector 0.4.0\n\nAdd Teams, Google Chat and two WeChat adapters, improve WhatsApp commands, and preserve WebChat captions and approval results across retries.\n'
+          tag_id = '42915e9c12bb6d47f76771dc62e970c061f38cf7'
+          run()
+          PYTHON
