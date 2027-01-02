@@ -1,0 +1,106 @@
+name: Publish the verified Chat Connector 0.4.0 draft
+on:
+  push:
+    branches: [release/publish-040-ae60870]
+permissions: {}
+jobs:
+  publish:
+    if: github.repository == 'soulsteads/soulsteads-chat-connector' && github.actor == 'soulsteads' && github.event.created && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Verify the exact tag, summary and draft files before publishing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PYTHON'
+          import hashlib
+          import json
+          import subprocess
+
+          repo = 'soulsteads/soulsteads-chat-connector'
+          tag = 'v0.4.0'
+          target = 'ae608700b891a53aafc7f9094abab5838a510e86'
+          tag_object = '42915e9c12bb6d47f76771dc62e970c061f38cf7'
+          release_id = 507279120
+          title = 'Soulsteads Chat Connector v0.4.0'
+          path = 'releases/' + str(release_id)
+
+          def require(test, message):
+              if not test:
+                  raise ValueError(message)
+
+          def api(endpoint, data=None):
+              command = ['gh','api','repos/'+repo+'/'+endpoint]
+              if data is not None:
+                  command += ['-X','PATCH','--input','-']
+              return json.loads(subprocess.check_output(command, input=json.dumps(data).encode() if data is not None else None, timeout=40))
+
+          def digest(data):
+              return hashlib.sha256(data).hexdigest()
+
+          def check_release(r):
+              require(r['id']==release_id and r['name']==title and r['tag_name']==tag and r['target_commitish']==target and not r['prerelease'], 'Unexpected release, target or channel')
+              require(digest(r['body'].replace('\r\n','\n').strip().encode())==expected_notes,'Release summary changed')
+
+          def publish():
+              ref=api('git/ref/tags/'+tag)['object']
+              require(ref['type']=='tag' and ref['sha']==tag_object,'Tag changed')
+              annotated=api('git/tags/'+tag_object)
+              require(annotated['tag']==tag and annotated['object']['type']=='commit' and annotated['object']['sha']==target,'Wrong target')
+              build=api('actions/runs/53259215962')
+              require((build['head_sha'],build['run_attempt'],build['head_branch'],build['conclusion'],build['path'])==(target,1,'main','success','.github/workflows/release.yml'),'Build changed')
+              release=api(path)
+              check_release(release)
+              require(release['draft'],'Already published')
+              require(api('releases/latest')['tag_name']=='v0.3.0','Public release has changed')
+              files=api(path+'/assets?per_page=100')
+              require(sorted(a['name'] for a in files)==sorted(expected) and len(files)==8,'Unexpected file list')
+              for a in files:
+                  name=a['name']
+                  require(a['state']=='uploaded' and a['size']>0 and a['digest']=='sha256:'+expected[name], 'Unexpected file '+name)
+                  data=subprocess.check_output(['gh','api','repos/'+repo+'/releases/assets/'+str(a['id']),'-H','Accept: application/octet-stream'],timeout=45)
+                  require(len(data)==a['size'] and digest(data)==expected[name], 'Downloaded bytes differ for '+name)
+                  print('Verified',name,flush=True)
+              latest=api(path)
+              check_release(latest)
+              require(latest['draft'] and latest['updated_at']==release['updated_at'],'Concurrent change to draft')
+              require(api('git/ref/tags/'+tag)['object']['sha']==tag_object,'Tag changed during verification')
+              result=api(path,dict(tag_name=tag,target_commitish=target,name=title,body=release['body'],draft=False,prerelease=False,make_latest='true'))
+              check_release(result)
+              require(not result['draft'] and result['published_at'],'Publication did not finish')
+              print('Published',result['html_url'],flush=True)
+
+          expected_notes = 'd28af613b578553ad295103df0823bda5261a40d1655b4596d120b620519329e'
+          expected = {'SHA256SUMS': 'f20b7a80f926f79535c55353e4daf4d828752c6b97ae13983f170da19fbb4e24', 'soulsteads-chat-connector-0.4.0.crate': 'bf9533ef76796d2aef904c0d4f4860c16bd0328cfcf9d767de02145d4e1e1c47', 'soulsteads-chat-connector-v0.4.0-linux-aarch64.tar.gz': '16716d7ef11eb3e1d16fa5eb2f488b120de34e98ceefe4449bcefe4fce159f2b', 'soulsteads-chat-connector-v0.4.0-linux-x86_64.tar.gz': 'a8de7c831937cfd085087859bbbf969b519dce47061480bf5892c911ca27fc90', 'soulsteads-chat-connector-v0.4.0-macos-arm64.tar.gz': '765fbb993514e9719edcfa7fb6f36d64459b5dd8410f441844f30dd7f64f5344', 'soulsteads-chat-connector-v0.4.0-macos-x86_64.tar.gz': 'a045f28fce7dd13a5206a956a3bea41b219c62258fdd940d233f29d2d03784a3', 'soulsteads-chat-connector_0.4.0-1_amd64.deb': '71d6311d751737851d0df5a294527ae43f5d80e4ea5e1d99a66c267d2dbaee2e', 'soulsteads-chat-connector_0.4.0-1_arm64.deb': '26c28690c71d13caabf88e26eb0ee8d186dcd8acecdc78c7a623526fc4e6f7ab'}
+          publish()
+          PYTHON
+  verify:
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ae608700b891a53aafc7f9094abab5838a510e86
+          persist-credentials: false
+          submodules: false
+      - run: bash scripts/verify-platform-source.sh
+      - name: Verify the public manifest and downloads with the tagged code
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -B scripts/release-manifest.py verify-published v0.4.0 "$GITHUB_REPOSITORY" 507279120 "$(git rev-parse HEAD)"
+          mkdir public
+          cd public
+          gh release download v0.4.0 -R "$GITHUB_REPOSITORY"
+          sha256sum --strict -c SHA256SUMS
