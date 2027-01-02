@@ -85,7 +85,8 @@ class PolicyTests(unittest.TestCase):
 
     def test_release_guide_matches_the_generated_asset_names(self):
         guide = (ROOT / "docs/RELEASES.md").read_text()
-        for name in P["RELEASE"]["expected_names"]("v" + P["VERSION"]):
+        version = tomllib.loads((ROOT / "Cargo.toml").read_text())["package"]["version"]
+        for name in P["RELEASE"]["expected_names"]("v" + version):
             self.assertIn(name, guide)
 
     def test_empty_cache_rehearsal_fetches_before_offline_tests(self):

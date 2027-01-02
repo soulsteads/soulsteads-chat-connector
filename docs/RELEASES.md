@@ -63,8 +63,7 @@ Check [available versions](https://crates.io/crates/soulsteads-chat-connector/ve
 To try 0.4.0 before publication, use `path = "../soulsteads-chat-connector"`
 in place of `version` with this checkout next to your app.
 
-Add the SDK
-to your application's `Cargo.toml`. This example enables Telegram.
+Add the SDK to your application's `Cargo.toml`. This example enables Telegram.
 
 ```toml
 [dependencies]
