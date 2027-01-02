@@ -144,6 +144,32 @@ async fn agent_deltas_and_final_use_one_browser_reply() {
 }
 
 #[tokio::test]
+async fn attachment_captions_use_utf16_limits_even_when_blank() {
+    let (chat, mut inbox) = WebChat::new("room").unwrap();
+    let file = Attachment::new("sample.txt", vec![1]).unwrap();
+    let input = "\u{3000}".repeat(INPUT_LIMIT);
+    let output = "\u{3000}".repeat(OUTPUT_LIMIT);
+    assert_eq!(chat.submit("owner", &input), Err(Error::TextLimit));
+    assert_eq!(
+        chat.submit_with_attachment("owner", &format!("{input} "), file.clone()),
+        Err(Error::TextLimit)
+    );
+    chat.submit_with_attachment("owner", &input, file.clone())
+        .unwrap();
+    let event = inbox.recv().await.unwrap();
+    assert_eq!(event.text(), input);
+    assert!(matches!(
+        chat.reply_with_attachment(&event, &format!("{output} "), &file)
+            .await,
+        Err(Error::TextLimit)
+    ));
+    chat.reply_with_attachment(&event, &output, &file)
+        .await
+        .unwrap();
+    assert_eq!(chat.snapshot_after(0).unwrap().messages[1].text, output);
+}
+
+#[tokio::test]
 async fn attachment_round_trip_and_early_eviction_are_bound_to_the_web_instance() {
     let (chat, mut inbox) = WebChat::new("room").unwrap();
     let (other, _inbox) = WebChat::new("room").unwrap();
