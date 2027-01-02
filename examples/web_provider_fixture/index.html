@@ -11,12 +11,11 @@
   <main>
     <header>
       <svg aria-hidden="true" focusable="false" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 5H6Q3 5 3 8V15Q3 18 6 18V21L11 18H14M15 5V9M20 5V9M13 9H22V10A4.5 4.5 0 0 1 13 10ZM17.5 14.5V19"/></svg><h1>Soulsteads Chat Connector test bench</h1>
-      <p>Local only. The deterministic ACP fixture feeds a real WebChat provider. No model, shell tools, hosted workspace, or live accounts are used.</p>
+      <p>Local WebChat · Deterministic ACP fixture · No live accounts</p>
     </header>
-    <section id="scenario-panel" aria-labelledby="scenario-heading">
-      <h2 id="scenario-heading">Run an agent scenario</h2>
+    <section id="scenario-panel" aria-label="Run an agent scenario">
       <form id="scenario-form">
-        <label for="scenario">Scenario</label>
+        <label id="scenario-heading" for="scenario">Scenario</label>
         <select id="scenario">
           <option value="happy">Formatting</option>
           <option value="parallel">Parallel tools</option>
@@ -31,18 +30,24 @@
       <ul id="scenario-checks" aria-label="Scenario evidence" hidden></ul>
       <p id="scenario-error" role="alert" hidden></p>
     </section>
-    <p id="gap" role="status" hidden>Earlier messages are no longer available.</p>
-    <section id="transcript" aria-label="Conversation" aria-live="polite"></section>
-    <p id="typing" role="status" hidden>The agent is typing…</p>
-    <form id="composer">
-      <label for="message">Message</label>
-      <textarea id="message" rows="3" maxlength="4096"></textarea>
-      <label for="file">Attach a file <small>(optional, up to 2 MiB)</small></label>
-      <input type="file" id="file">
-      <button type="button" id="remove-file" hidden>Remove file</button>
-      <button type="submit">Send</button>
-    </form>
-    <p id="status" role="status"></p>
+    <div id="history">
+      <button type="button" id="clear" title="Clear this view until you reload" disabled>Clear transcript</button>
+      <button type="button" id="latest" hidden>Jump to latest</button>
+    </div>
+    <div id="chat">
+      <p id="gap" role="status" hidden>Earlier messages are no longer available.</p>
+      <section id="transcript" aria-label="Conversation" aria-live="polite" tabindex="0"></section>
+      <p id="typing" role="status" hidden>The agent is typing…</p>
+      <form id="composer">
+        <label for="message">Message</label>
+        <textarea id="message" rows="2" maxlength="4096"></textarea>
+        <label for="file">Attach a file <small>(up to 2 MiB)</small></label>
+        <input type="file" id="file">
+        <button type="button" id="remove-file" hidden>Remove file</button>
+        <button type="submit">Send</button>
+      </form>
+      <p id="status" role="status"></p>
+    </div>
   </main>
 </body>
 </html>

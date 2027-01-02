@@ -5,10 +5,17 @@ const field = document.getElementById("message");
 const button = composer.querySelector('button[type="submit"]');
 const file = document.getElementById("file");
 const removeFile = document.getElementById("remove-file");
+const clear = document.getElementById("clear");
+const latest = document.getElementById("latest");
+const status = document.getElementById("status");
 const maxAttachmentBytes = 2 * 1024 * 1024;
 
 function updateFileControl() {
   removeFile.hidden = !file.files.length;
+  if (status.dataset.kind === "file") {
+    status.textContent = "";
+    delete status.dataset.kind;
+  }
 }
 file.addEventListener("change", updateFileControl);
 removeFile.addEventListener("click", () => {
@@ -17,11 +24,31 @@ removeFile.addEventListener("click", () => {
   file.focus();
 });
 const typing = document.getElementById("typing");
-const status = document.getElementById("status");
 const gap = document.getElementById("gap");
 const nodes = new Map();
 let cursor = 0;
+let clearedThrough = 0;
 let loading = false;
+
+function followLatest() {
+  if (latest.hidden) transcript.scrollTop = transcript.scrollHeight;
+}
+transcript.addEventListener("scroll", () => {
+  latest.hidden = transcript.scrollHeight - transcript.scrollTop - transcript.clientHeight <= 8;
+});
+new ResizeObserver(followLatest).observe(transcript);
+latest.addEventListener("click", () => {
+  latest.hidden = true;
+  followLatest();
+  transcript.focus();
+});
+clear.addEventListener("click", () => {
+  clearedThrough = cursor;
+  nodes.clear();
+  transcript.replaceChildren();
+  gap.hidden = latest.hidden = clear.disabled = true;
+  field.focus();
+});
 const safeElements = new Set(["B", "STRONG", "I", "EM", "S", "DEL", "CODE", "PRE", "BR", "A", "BLOCKQUOTE", "P", "UL", "OL", "LI"]);
 
 function copyFormatted(node, parent) {
@@ -99,12 +126,15 @@ async function refresh() {
     const response = await fetch("/api/events?after=" + cursor, {cache: "no-store", signal: AbortSignal.timeout(5000)});
     if (!response.ok) throw new Error("unavailable");
     const page = await response.json();
+    if (page.cursor < cursor) clearedThrough = 0;
     if (page.gap) {
-      gap.hidden = false;
+      gap.hidden = clearedThrough > 0 && page.messages.some(row => row.id <= clearedThrough);
       transcript.replaceChildren();
       nodes.clear();
     }
-    for (const row of page.messages) upsert(row);
+    for (const row of page.messages) {
+      if (row.id > clearedThrough) upsert(row);
+    }
     while (nodes.size > 64) {
       const first = transcript.firstElementChild;
       nodes.delete(Number(first.dataset.id));
@@ -113,6 +143,8 @@ async function refresh() {
     }
     typing.hidden = !page.typing;
     cursor = page.cursor;
+    clear.disabled = nodes.size === 0;
+    if (page.messages.length) followLatest();
     if (status.dataset.kind === "poll") {
       status.textContent = "";
       delete status.dataset.kind;
@@ -139,6 +171,7 @@ composer.addEventListener("submit", async event => {
     return;
   }
   if (selected && selected.size > maxAttachmentBytes) {
+    status.dataset.kind = "file";
     status.textContent = "Choose a file up to 2 MiB.";
     return;
   }
@@ -164,6 +197,7 @@ composer.addEventListener("submit", async event => {
       if (response.status === 503) {
         status.textContent = "Chat is busy. Your message was not queued.";
       } else if (response.status === 413) {
+        status.dataset.kind = "file";
         status.textContent = "Choose a file up to 2 MiB.";
       } else {
         status.textContent = "The message was rejected.";
@@ -194,22 +228,31 @@ const scenarioError = document.getElementById("scenario-error");
 let scenarioLoading = false;
 let scenarioPosting = false;
 let lastReport = "";
-let expectedReport = "";
+let submission = 0;
 
 async function refreshScenario() {
   if (scenarioLoading || scenarioPosting) return;
   scenarioLoading = true;
+  const startedAt = submission;
   try {
     const response = await fetch("/api/scenario", {
       cache: "no-store", signal: AbortSignal.timeout(5000),
     });
     if (!response.ok) return;
     const report = await response.json();
-    if (!report || scenarioPosting || (expectedReport && report.id !== expectedReport)) return;
-    expectedReport = "";
+    // Ignore polls started before our POST. The endpoint holds only the
+    // latest run, so another tab can replace an unseen result.
+    if (startedAt !== submission) return;
     const key = JSON.stringify(report);
     if (key === lastReport) return;
     lastReport = key;
+    if (!report) {
+      scenarioButton.disabled = false;
+      scenarioStatus.textContent = "No scenario run yet.";
+      scenarioChecks.replaceChildren();
+      scenarioChecks.hidden = true;
+      return;
+    }
     const names = {queued: "Queued", running: "Running", passed: "Passed", failed: "Failed"};
     const busy = report.status === "queued" || report.status === "running";
     scenarioButton.disabled = busy;
@@ -233,6 +276,8 @@ scenarioForm.addEventListener("submit", async event => {
   if (scenarioButton.disabled) return;
   scenarioButton.disabled = true;
   scenarioPosting = true;
+  submission++;
+  lastReport = "";
   scenarioError.hidden = true;
   try {
     const response = await fetch("/api/scenario", {
@@ -247,8 +292,6 @@ scenarioForm.addEventListener("submit", async event => {
       scenarioButton.disabled = false;
       return;
     }
-    const accepted = await response.json();
-    expectedReport = accepted.message_id;
     scenarioStatus.textContent = "Queued…";
     scenarioChecks.replaceChildren();
     scenarioChecks.hidden = true;
