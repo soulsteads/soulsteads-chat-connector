@@ -191,6 +191,8 @@ serde_json = "1"
 sha2 = "0.10"
 TOML
 
+mkdir -p "$consumer/src/bin/support"
+cp "$crate/examples/support/seen.rs" "$consumer/src/bin/support/"
 for provider in telegram telegram_deferred slack discord mattermost matrix whatsapp wechat_personal; do
     cp "$crate/examples/$provider.rs" "$consumer/src/bin/$provider.rs"
 done
